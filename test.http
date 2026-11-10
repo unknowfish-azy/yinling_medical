@@ -1,0 +1,12 @@
+### 测试新增用药计划
+POST http://localhost:8080/plan/save
+Content-Type: application/json
+
+{
+  "elderlyName": "张爷爷",
+  "medicineName": "降压药",
+  "remindTime": "2026-10-24 08:00:00"
+}
+
+### 测试获取用药列表
+GET http://localhost:8080/plan/list

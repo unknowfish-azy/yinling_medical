@@ -1,0 +1,30 @@
+# 开发环境：本地或阿里云 MySQL
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: "jdbc:mysql://localhost:3306/ylysh_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
+    username: root
+    password:
+
+logging:
+  level:
+    com.example.ylysh: debug
+
+# 华为云 SIS（语音合成 TTS / 一句话识别 ASR），区域：cn-north-4 华北-北京四
+# 凭证只从环境变量读取，禁止写入代码仓库
+huawei:
+  cloud:
+    ak: ${HUAWEI_CLOUD_AK:}
+    sk: ${HUAWEI_CLOUD_SK:}
+    # 项目ID：控制台「我的凭证」获取，SIS 接口路径必填
+    project-id: ${HUAWEI_CLOUD_PROJECT_ID:}
+    # 仅临时访问密钥（AK 以 HPUA 开头）需要；永久 AK/SK 留空
+    security-token: ${HUAWEI_SECURITY_TOKEN:}
+    region: cn-north-4
+    tts:
+      # TTS 生成 MP3 的存放目录，留空则用系统临时目录下的 tts 文件夹
+      output-dir: ${HUAWEI_TTS_OUTPUT_DIR:}
+
+# 老人端确认录音的存放目录，留空则用系统临时目录下的 voice 文件夹
+voice:
+  upload-dir: ${VOICE_UPLOAD_DIR:}

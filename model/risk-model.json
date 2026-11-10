@@ -1,0 +1,227 @@
+{
+  "version" : "risk-lr-20261110-174917",
+  "algorithm" : "LogisticRegression（L2 正则、类别加权、梯度下降 600 轮）",
+  "trainedAt" : "2026-11-10 17:49:17",
+  "dataSource" : "voice_report 历史用药记录（标签：已确认=0，疑似/严重漏服=1）",
+  "featureKeys" : [ "missed7", "missed14", "missed3", "missStreak", "pendingBefore", "alertRate7", "sameSlotMissRate14", "samePlanMissRate14", "evening", "earlyMorning", "weekend" ],
+  "featureNames" : [ "近7天漏服率", "近14天漏服率", "近3天漏服率", "连续漏服次数", "近24h待确认", "近7天不适表达率", "同时段漏服率", "同药品漏服率", "晚间时段", "清晨时段", "周末" ],
+  "means" : [ 0.19863096815571493, 0.21141792100416051, 0.19834200289590648, 0.04163568773234199, 0.0, 0.0157369762804683, 0.218360668417466, 0.2156634366844177, 0.040892193308550186, 0.0, 0.2936802973977695 ],
+  "stds" : [ 0.14236835375204399, 0.13136140027993057, 0.1620726472932234, 0.08478444782244432, 1.0, 0.08228992074972112, 0.14996264044422158, 0.1520490190934034, 0.1980404550463522, 1.0, 0.45544723110161345 ],
+  "weights" : [ 0.2793985149120951, 0.20948419203221252, 0.6283590071690344, -0.9309425203534933, 0.0, -0.006386317410638255, 0.3420966104386931, -0.5349418714050632, -0.5463316554525903, 0.0, -0.08319875699442132 ],
+  "bias" : -0.4138393779397456,
+  "threshold" : 0.46,
+  "dataset" : {
+    "total" : 336,
+    "positives" : 70,
+    "negatives" : 266,
+    "trainSize" : 269,
+    "testSize" : 67,
+    "positiveRate" : 0.2083
+  },
+  "metrics" : {
+    "auc" : 0.7143,
+    "accuracy" : 0.7612,
+    "precision" : 0.4545,
+    "recall" : 0.7143,
+    "f1" : 0.5556,
+    "specificity" : 0.7736,
+    "tp" : 10,
+    "fp" : 12,
+    "tn" : 41,
+    "fn" : 4,
+    "threshold" : 0.5
+  },
+  "bestMetrics" : {
+    "auc" : 0.7143,
+    "accuracy" : 0.7761,
+    "precision" : 0.4783,
+    "recall" : 0.7857,
+    "f1" : 0.5946,
+    "specificity" : 0.7736,
+    "tp" : 11,
+    "fp" : 12,
+    "tn" : 41,
+    "fn" : 3,
+    "threshold" : 0.46
+  },
+  "bestThreshold" : 0.46,
+  "roc" : [ {
+    "threshold" : 0.9,
+    "tpr" : 0.0,
+    "fpr" : 0.0
+  }, {
+    "threshold" : 0.95,
+    "tpr" : 0.0,
+    "fpr" : 0.0
+  }, {
+    "threshold" : 1.0,
+    "tpr" : 0.0,
+    "fpr" : 0.0
+  }, {
+    "threshold" : 0.85,
+    "tpr" : 0.0714,
+    "fpr" : 0.0189
+  }, {
+    "threshold" : 0.75,
+    "tpr" : 0.2857,
+    "fpr" : 0.0566
+  }, {
+    "threshold" : 0.8,
+    "tpr" : 0.2143,
+    "fpr" : 0.0566
+  }, {
+    "threshold" : 0.7,
+    "tpr" : 0.2857,
+    "fpr" : 0.0943
+  }, {
+    "threshold" : 0.65,
+    "tpr" : 0.3571,
+    "fpr" : 0.1509
+  }, {
+    "threshold" : 0.6,
+    "tpr" : 0.5714,
+    "fpr" : 0.1698
+  }, {
+    "threshold" : 0.55,
+    "tpr" : 0.7143,
+    "fpr" : 0.2075
+  }, {
+    "threshold" : 0.5,
+    "tpr" : 0.7143,
+    "fpr" : 0.2264
+  }, {
+    "threshold" : 0.45,
+    "tpr" : 0.7857,
+    "fpr" : 0.2453
+  }, {
+    "threshold" : 0.4,
+    "tpr" : 0.7857,
+    "fpr" : 0.3019
+  }, {
+    "threshold" : 0.35,
+    "tpr" : 0.7857,
+    "fpr" : 0.3396
+  }, {
+    "threshold" : 0.3,
+    "tpr" : 0.7857,
+    "fpr" : 0.6415
+  }, {
+    "threshold" : 0.25,
+    "tpr" : 0.8571,
+    "fpr" : 0.7925
+  }, {
+    "threshold" : 0.2,
+    "tpr" : 0.9286,
+    "fpr" : 0.8679
+  }, {
+    "threshold" : 0.05,
+    "tpr" : 0.9286,
+    "fpr" : 0.9623
+  }, {
+    "threshold" : 0.1,
+    "tpr" : 0.9286,
+    "fpr" : 0.9623
+  }, {
+    "threshold" : 0.15,
+    "tpr" : 0.9286,
+    "fpr" : 0.9623
+  }, {
+    "threshold" : 0.0,
+    "tpr" : 1.0,
+    "fpr" : 1.0
+  } ],
+  "importance" : [ {
+    "key" : "missStreak",
+    "name" : "连续漏服次数",
+    "weight" : -0.9309,
+    "importance" : 26.1,
+    "direction" : "降低漏服风险"
+  }, {
+    "key" : "missed3",
+    "name" : "近3天漏服率",
+    "weight" : 0.6284,
+    "importance" : 17.6,
+    "direction" : "提高漏服风险"
+  }, {
+    "key" : "evening",
+    "name" : "晚间时段",
+    "weight" : -0.5463,
+    "importance" : 15.3,
+    "direction" : "降低漏服风险"
+  }, {
+    "key" : "samePlanMissRate14",
+    "name" : "同药品漏服率",
+    "weight" : -0.5349,
+    "importance" : 15.0,
+    "direction" : "降低漏服风险"
+  }, {
+    "key" : "sameSlotMissRate14",
+    "name" : "同时段漏服率",
+    "weight" : 0.3421,
+    "importance" : 9.6,
+    "direction" : "提高漏服风险"
+  }, {
+    "key" : "missed7",
+    "name" : "近7天漏服率",
+    "weight" : 0.2794,
+    "importance" : 7.8,
+    "direction" : "提高漏服风险"
+  }, {
+    "key" : "missed14",
+    "name" : "近14天漏服率",
+    "weight" : 0.2095,
+    "importance" : 5.9,
+    "direction" : "提高漏服风险"
+  }, {
+    "key" : "weekend",
+    "name" : "周末",
+    "weight" : -0.0832,
+    "importance" : 2.3,
+    "direction" : "降低漏服风险"
+  }, {
+    "key" : "alertRate7",
+    "name" : "近7天不适表达率",
+    "weight" : -0.0064,
+    "importance" : 0.2,
+    "direction" : "降低漏服风险"
+  }, {
+    "key" : "pendingBefore",
+    "name" : "近24h待确认",
+    "weight" : 0.0,
+    "importance" : 0.0,
+    "direction" : "提高漏服风险"
+  }, {
+    "key" : "earlyMorning",
+    "name" : "清晨时段",
+    "weight" : 0.0,
+    "importance" : 0.0,
+    "direction" : "提高漏服风险"
+  } ],
+  "lossCurve" : [ {
+    "epoch" : 1,
+    "loss" : 0.89752
+  }, {
+    "epoch" : 50,
+    "loss" : 0.55016
+  }, {
+    "epoch" : 100,
+    "loss" : 0.53727
+  }, {
+    "epoch" : 200,
+    "loss" : 0.53039
+  }, {
+    "epoch" : 300,
+    "loss" : 0.52808
+  }, {
+    "epoch" : 400,
+    "loss" : 0.52714
+  }, {
+    "epoch" : 500,
+    "loss" : 0.52672
+  }, {
+    "epoch" : 600,
+    "loss" : 0.52652
+  } ],
+  "warnings" : [ ],
+  "positiveRate" : 0.2083
+}

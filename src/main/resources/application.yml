@@ -1,0 +1,89 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: yinling-medguard
+  profiles:
+    # 本地/阿里云开发用 dev，华为云部署时改为 prod
+    active: dev
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+  task:
+    scheduling:
+      # 单线程执行定时任务：同一实例内不会出现上一轮扫描未结束又开下一轮
+      pool:
+        size: 1
+  jackson:
+    time-zone: GMT+8
+    default-property-inclusion: non_null
+
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.example.ylysh.entity
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    banner: false
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# 家属端登录令牌：HS256，密钥至少 32 字节，生产环境用环境变量覆盖
+jwt:
+  secret: ${JWT_SECRET:yinling-medguard-dev-secret-key-change-me-please}
+  expire-hours: ${JWT_EXPIRE_HOURS:12}
+
+# 华为云：AK/SK 一律由环境变量注入，禁止写死；本地演示值仅放在 application-dev.yml
+# 注意前缀必须是 huawei.cloud，与 HuaweiCloudService / HuaweiOcrService / ModerationService 的 @Value 保持一致
+huawei:
+  cloud:
+    region: ${HUAWEI_REGION:cn-north-4}
+    # 项目 ID：使用 endpoint 方式初始化客户端时需要
+    project-id: ${HUAWEI_PROJECT_ID:}
+    ak: ${HUAWEI_AK:}
+    sk: ${HUAWEI_SK:}
+    # 仅临时访问密钥（AK 以 HPUA 开头）需要；永久 AK/SK 留空
+    security-token: ${HUAWEI_SECURITY_TOKEN:}
+    sis:
+      endpoint: ${HUAWEI_SIS_ENDPOINT:https://sis-ext.cn-north-4.myhuaweicloud.com}
+    moderation:
+      endpoint: ${HUAWEI_MODERATION_ENDPOINT:https://moderation.cn-north-4.myhuaweicloud.com}
+    ocr:
+      region: ${HUAWEI_OCR_REGION:cn-north-4}
+    tts:
+      # TTS 生成的 MP3 存放目录，留空则使用系统临时目录
+      output-dir: ${HUAWEI_TTS_OUTPUT_DIR:}
+
+# IoT 设备上报签名：HMAC-SHA256 + 时间窗 + nonce 去重，本地联调可临时关闭
+iot:
+  signature:
+    required: ${IOT_SIGNATURE_REQUIRED:true}
+
+# AI 照护助手：默认使用本地规则编排（无需外部依赖）
+# 配置任意 OpenAI 兼容接口后，自动启用大模型润色，接口异常时自动降级回本地模板
+agent:
+  llm:
+    # 华为云 ModelArts Studio（MaaS）示例：
+    #   AGENT_LLM_ENABLED=true
+    #   AGENT_LLM_ENDPOINT=https://api.modelarts-maas.com/v1
+    #   AGENT_LLM_MODEL=deepseek-v3 / pangu-chat 等已开通的模型
+    #   AGENT_LLM_API_KEY=控制台创建的 API Key（勿写入仓库）
+    enabled: ${AGENT_LLM_ENABLED:false}
+    provider: ${AGENT_LLM_PROVIDER:auto}
+    endpoint: ${AGENT_LLM_ENDPOINT:}
+    api-key: ${AGENT_LLM_API_KEY:}
+    model: ${AGENT_LLM_MODEL:}
+    timeout-seconds: ${AGENT_LLM_TIMEOUT:20}
+    max-tokens: ${AGENT_LLM_MAX_TOKENS:500}
+
+# 用药风险模型：离线训练产物路径（首次训练后自动生成，可随包发布）
+# 未训练或文件损坏时自动回退规则评分，不影响演示
+risk:
+  model:
+    path: ${RISK_MODEL_PATH:./model/risk-model.json}

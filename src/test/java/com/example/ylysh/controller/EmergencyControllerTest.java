@@ -1,0 +1,160 @@
+package com.example.ylysh.controller;
+
+import com.example.ylysh.common.UserContext;
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.example.ylysh.entity.Elder;
+import com.example.ylysh.entity.EmergencyEvent;
+import com.example.ylysh.entity.FamilyUser;
+import com.example.ylysh.service.ElderService;
+import com.example.ylysh.service.EmergencyEventService;
+import com.example.ylysh.service.EventStreamService;
+import com.example.ylysh.service.FamilyElderService;
+import com.example.ylysh.service.FamilyUserService;
+import com.example.ylysh.service.CommunityWorkOrderService;
+import com.example.ylysh.service.NotificationService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * 紧急呼救接口测试：数据权限、处理人/备注闭环、SSE 推送。
+ */
+@ExtendWith(MockitoExtension.class)
+class EmergencyControllerTest {
+
+    @Mock
+    private EmergencyEventService emergencyEventService;
+    @Mock
+    private FamilyElderService familyElderService;
+    @Mock
+    private FamilyUserService familyUserService;
+    @Mock
+    private ElderService elderService;
+    @Mock
+    private EventStreamService eventStreamService;
+    @Mock
+    private CommunityWorkOrderService communityWorkOrderService;
+    @Mock
+    private NotificationService notificationService;
+
+    private MockMvc mockMvc;
+
+    private final Elder elder = new Elder();
+    private final Elder otherElder = new Elder();
+
+    @BeforeEach
+    void setUp() {
+        EmergencyController controller = new EmergencyController(
+                emergencyEventService, familyElderService, familyUserService,
+                elderService, eventStreamService, communityWorkOrderService, notificationService);
+        mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        UserContext.setUserId(9L);
+        UserContext.setRole(UserContext.ROLE_FAMILY);
+
+        elder.setId(1L);
+        elder.setName("王秀兰");
+        elder.setPhone("13800000001");
+        otherElder.setId(2L);
+        otherElder.setName("李建国");
+    }
+
+    @AfterEach
+    void tearDown() {
+        UserContext.clear();
+    }
+
+    @Test
+    void listOnlyReturnsBoundEldersEventsIncludingLegacyNameMatch() throws Exception {
+        when(familyElderService.eldersOf(9L)).thenReturn(List.of(elder));
+
+        EmergencyEvent own = event(11L, 1L, "王秀兰");
+        EmergencyEvent stranger = event(12L, 2L, "李建国");
+        EmergencyEvent legacy = event(13L, null, "王秀兰");
+        when(emergencyEventService.list(any(Wrapper.class))).thenReturn(List.of(own, stranger, legacy));
+
+        mockMvc.perform(get("/api/emergency/list"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].id").value(11))
+                .andExpect(jsonPath("$.data[0].phone").value("13800000001"))
+                .andExpect(jsonPath("$.data[1].id").value(13));
+    }
+
+    @Test
+    void handleWritesOperatorAndRemark() throws Exception {
+        EmergencyEvent target = event(11L, 1L, "王秀兰");
+        when(emergencyEventService.getById(11L)).thenReturn(target);
+        when(familyElderService.eldersOf(9L)).thenReturn(List.of(elder));
+        FamilyUser user = new FamilyUser();
+        user.setId(9L);
+        user.setNickname("小李");
+        when(familyUserService.getById(9L)).thenReturn(user);
+        when(familyElderService.userIdsOfElder(1L)).thenReturn(List.of(9L));
+        when(emergencyEventService.updateById(any())).thenReturn(true);
+
+        mockMvc.perform(post("/api/emergency/11/handle")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"remark\":\"已电话联系，老人已服药\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        ArgumentCaptor<EmergencyEvent> captor = ArgumentCaptor.forClass(EmergencyEvent.class);
+        verify(emergencyEventService).updateById(captor.capture());
+        EmergencyEvent saved = captor.getValue();
+        assertThat(saved.getStatus()).isEqualTo(1);
+        assertThat(saved.getHandleBy()).isEqualTo("小李");
+        assertThat(saved.getHandleRemark()).isEqualTo("已电话联系，老人已服药");
+        assertThat(saved.getHandleTime()).isNotNull();
+        assertThat(saved.getAckBy()).isEqualTo("小李");
+        // 处理后实时通知绑定家属
+        verify(eventStreamService).publishToUsers(eq(List.of(9L)), eq("sos"), any());
+    }
+
+    @Test
+    void handleRejectsEventOfUnboundElder() throws Exception {
+        when(emergencyEventService.getById(12L)).thenReturn(event(12L, 2L, "李建国"));
+        when(familyElderService.eldersOf(9L)).thenReturn(List.of(elder));
+
+        mockMvc.perform(post("/api/emergency/12/handle")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"remark\":\"越权处理\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(1));
+
+        verify(emergencyEventService, never()).updateById(any());
+    }
+
+    private EmergencyEvent event(Long id, Long elderId, String name) {
+        EmergencyEvent event = new EmergencyEvent();
+        event.setId(id);
+        event.setElderId(elderId);
+        event.setElderlyName(name);
+        event.setStatus(0);
+        event.setNotifyLevel(1);
+        event.setCreateTime(LocalDateTime.now());
+        return event;
+    }
+}

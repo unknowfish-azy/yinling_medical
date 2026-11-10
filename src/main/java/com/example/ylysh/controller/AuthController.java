@@ -1,0 +1,151 @@
+package com.example.ylysh.controller;
+
+import com.example.ylysh.common.Result;
+import com.example.ylysh.common.UserContext;
+import com.example.ylysh.config.JwtUtil;
+import com.example.ylysh.entity.Elder;
+import com.example.ylysh.entity.FamilyUser;
+import com.example.ylysh.service.ElderService;
+import com.example.ylysh.service.FamilyElderService;
+import com.example.ylysh.service.FamilyUserService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 家属端账号：注册、登录、当前登录信息。
+ */
+@RestController
+@RequestMapping("/api/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final FamilyUserService familyUserService;
+    private final FamilyElderService familyElderService;
+    private final ElderService elderService;
+    private final JwtUtil jwtUtil;
+
+    private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+
+    /**
+     * 登录：账号 + 密码，成功返回 token 与绑定的老人列表。
+     */
+    @PostMapping("/login")
+    public Result<Map<String, Object>> login(@RequestBody Map<String, String> body) {
+        String username = body.getOrDefault("username", "").trim();
+        String password = body.getOrDefault("password", "");
+        if (username.isEmpty() || password.isEmpty()) {
+            return Result.fail("请输入账号和密码");
+        }
+
+        FamilyUser user = familyUserService.findByUsername(username);
+        if (user == null || !passwordEncoder.matches(password, user.getPassword())) {
+            return Result.fail("账号或密码错误");
+        }
+        return Result.ok(buildLoginResult(user));
+    }
+
+    /**
+     * 注册：注册成功即返回 token，并可按需绑定老人。
+     */
+    @PostMapping("/register")
+    public Result<Map<String, Object>> register(@RequestBody Map<String, Object> body) {
+        String username = stringValue(body.get("username")).trim();
+        String password = stringValue(body.get("password"));
+        String nickname = stringValue(body.get("nickname")).trim();
+
+        if (username.length() < 3) {
+            return Result.fail("账号至少 3 个字符");
+        }
+        if (password.length() < 6) {
+            return Result.fail("密码至少 6 位");
+        }
+        if (familyUserService.findByUsername(username) != null) {
+            return Result.fail("该账号已被注册");
+        }
+
+        FamilyUser user = new FamilyUser();
+        user.setUsername(username);
+        user.setPassword(passwordEncoder.encode(password));
+        user.setNickname(nickname.isEmpty() ? username : nickname);
+        familyUserService.save(user);
+
+        if (body.get("elderIds") instanceof List<?> elderIds) {
+            for (Object id : elderIds) {
+                if (id instanceof Number number) {
+                    familyElderService.bind(user.getId(), number.longValue(), "家属");
+                }
+            }
+        }
+        return Result.ok(buildLoginResult(user));
+    }
+
+    /**
+     * 当前登录的家属信息与绑定的老人。
+     */
+    @GetMapping("/me")
+    public Result<Map<String, Object>> me() {
+        FamilyUser user = familyUserService.getById(UserContext.getUserId());
+        if (user == null) {
+            return Result.fail("账号不存在");
+        }
+        return Result.ok(buildLoginResult(user));
+    }
+
+    /**
+     * 老人端登录：账号 + 密码，成功返回老人端 token 与老人信息。
+     */
+    @PostMapping("/elder/login")
+    public Result<Map<String, Object>> elderLogin(@RequestBody Map<String, String> body) {
+        String username = body.getOrDefault("username", "").trim();
+        String password = body.getOrDefault("password", "");
+        if (username.isEmpty() || password.isEmpty()) {
+            return Result.fail("请输入账号和密码");
+        }
+
+        Elder elder = elderService.findByUsername(username);
+        if (elder == null || elder.getPassword() == null
+                || !passwordEncoder.matches(password, elder.getPassword())) {
+            return Result.fail("账号或密码错误");
+        }
+
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("id", elder.getId());
+        profile.put("username", elder.getUsername());
+        profile.put("name", elder.getName());
+        profile.put("age", elder.getAge());
+        profile.put("phone", elder.getPhone());
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("token", jwtUtil.generateElder(elder.getId(), elder.getUsername()));
+        data.put("user", profile);
+        return Result.ok(data);
+    }
+
+    private Map<String, Object> buildLoginResult(FamilyUser user) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("token", jwtUtil.generateFamily(user.getId(), user.getUsername()));
+
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("id", user.getId());
+        profile.put("username", user.getUsername());
+        profile.put("nickname", user.getNickname());
+        data.put("user", profile);
+        data.put("elders", familyElderService.eldersOf(user.getId()));
+        return data;
+    }
+
+    private String stringValue(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+}

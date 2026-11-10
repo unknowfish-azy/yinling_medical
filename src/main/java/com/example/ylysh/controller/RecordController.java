@@ -1,0 +1,248 @@
+package com.example.ylysh.controller;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.example.ylysh.common.Result;
+import com.example.ylysh.common.UserContext;
+import com.example.ylysh.entity.Elder;
+import com.example.ylysh.entity.MedicationPlan;
+import com.example.ylysh.entity.VoiceRecord;
+import com.example.ylysh.service.AuditLogService;
+import com.example.ylysh.service.ElderService;
+import com.example.ylysh.service.FamilyElderService;
+import com.example.ylysh.service.MedicationPlanService;
+import com.example.ylysh.service.VoiceRecordService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+/**
+ * 家属端用药/健康记录接口。
+ */
+@RestController
+@RequestMapping("/api/record")
+@RequiredArgsConstructor
+public class RecordController {
+
+    /** 语音记录状态：5-需关注 */
+    private static final int STATUS_ALERT = 5;
+    /** 语音记录状态：0-待确认 */
+    private static final int STATUS_PENDING = 0;
+    /** 语音记录状态：6-疑似漏服 */
+    private static final int STATUS_SUSPECTED = 6;
+    /** 语音记录状态：7-严重漏服 */
+    private static final int STATUS_SEVERE = 7;
+
+    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    private final VoiceRecordService voiceRecordService;
+    private final MedicationPlanService medicationPlanService;
+    private final FamilyElderService familyElderService;
+    private final ElderService elderService;
+    private final AuditLogService auditLogService;
+
+    /**
+     * 老人端：查询当前登录老人最近一条"待确认"的语音记录，用于老人端发起语音确认。
+     * 老人身份取自登录令牌，无需传 elderId。没有待确认记录时 data 为 null。
+     */
+    @GetMapping("/pending")
+    public Result<Map<String, Object>> pending() {
+        Long elderId = UserContext.getUserId();
+        List<VoiceRecord> records = voiceRecordService.list(Wrappers.<VoiceRecord>lambdaQuery()
+                .eq(VoiceRecord::getElderId, elderId)
+                .eq(VoiceRecord::getStatus, STATUS_PENDING)
+                .orderByDesc(VoiceRecord::getCreatedAt)
+                .last("LIMIT 1"));
+        if (records.isEmpty()) {
+            return Result.ok(null);
+        }
+
+        VoiceRecord record = records.get(0);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", record.getId());
+        data.put("elderId", record.getElderId());
+        data.put("planId", record.getPlanId());
+        data.put("time", record.getCreatedAt() == null ? null : record.getCreatedAt().format(TIME_FORMATTER));
+        data.put("status", record.getStatus());
+
+        if (record.getPlanId() != null) {
+            MedicationPlan plan = medicationPlanService.getById(record.getPlanId());
+            if (plan != null) {
+                data.put("medicineName", plan.getMedicineName());
+                data.put("dosage", plan.getDosage());
+                data.put("remindTime", plan.getRemindTime() == null ? null : plan.getRemindTime().toString());
+            }
+        }
+        return Result.ok(data);
+    }
+
+    /**
+     * 家属端预警列表：仅返回当前家属绑定老人的"需关注"记录，按时间倒序。
+     */
+    @GetMapping("/alerts")
+    public Result<List<Map<String, Object>>> alerts() {
+        List<Long> elderIds = familyElderService.elderIdsOf(UserContext.getUserId());
+        if (elderIds.isEmpty()) {
+            return Result.ok(List.of());
+        }
+
+        List<VoiceRecord> records = voiceRecordService.list(Wrappers.<VoiceRecord>lambdaQuery()
+                .in(VoiceRecord::getElderId, elderIds)
+                .eq(VoiceRecord::getStatus, STATUS_ALERT)
+                .orderByDesc(VoiceRecord::getCreatedAt));
+
+        Map<Long, String> elderNames = elderService.listByIds(elderIds).stream()
+                .collect(Collectors.toMap(Elder::getId, Elder::getName, (a, b) -> a));
+
+        List<Map<String, Object>> data = records.stream().map(r -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", r.getId());
+            item.put("elderId", r.getElderId());
+            item.put("elderName", elderNames.getOrDefault(r.getElderId(), "老人" + r.getElderId()));
+            item.put("time", r.getCreatedAt() == null ? null : r.getCreatedAt().format(TIME_FORMATTER));
+            item.put("asrText", r.getAsrText());
+            item.put("status", r.getStatus());
+            item.put("statusDesc", "需关注");
+            return item;
+        }).collect(Collectors.toList());
+
+        return Result.ok(data);
+    }
+
+    /**
+     * 家属端用药记录列表：当前家属绑定老人的语音记录，按生成时间倒序分页。
+     * 支持按状态与识别内容关键字筛选，返回 records / total 供前端分页。
+     */
+    @GetMapping("/list")
+    public Result<Map<String, Object>> list(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long elderId) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(50, Math.max(1, size));
+        boolean hasKeyword = keyword != null && !keyword.isBlank();
+
+        List<Long> elderIds = familyElderService.elderIdsOf(UserContext.getUserId());
+        // 大屏排行下钻时按单个老人筛选，必须校验该老人属于当前家属
+        List<Long> scopeIds = elderId == null
+                ? elderIds
+                : elderIds.stream().filter(elderId::equals).collect(Collectors.toList());
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("page", safePage);
+        data.put("size", safeSize);
+        if (scopeIds.isEmpty()) {
+            data.put("records", List.of());
+            data.put("total", 0);
+            data.put("stats", Map.of("severe", 0, "suspected", 0));
+            return Result.ok(data);
+        }
+
+        LambdaQueryWrapper<VoiceRecord> query = Wrappers.<VoiceRecord>lambdaQuery()
+                .in(VoiceRecord::getElderId, scopeIds)
+                .eq(status != null, VoiceRecord::getStatus, status)
+                .like(hasKeyword, VoiceRecord::getAsrText, hasKeyword ? keyword.trim() : "")
+                .orderByDesc(VoiceRecord::getCreatedAt);
+
+        long total = voiceRecordService.count(query);
+        List<VoiceRecord> records = voiceRecordService.list(
+                query.last("LIMIT " + safeSize + " OFFSET " + (long) (safePage - 1) * safeSize));
+
+        List<Elder> elders = elderService.listByIds(elderIds);
+        Map<Long, String> elderNames = elders.stream()
+                .collect(Collectors.toMap(Elder::getId, Elder::getName, (a, b) -> a));
+        Map<Long, String> elderPhones = elders.stream()
+                .collect(Collectors.toMap(Elder::getId, elder -> elder.getPhone() == null ? "" : elder.getPhone(),
+                        (a, b) -> a));
+
+        List<Long> planIds = records.stream()
+                .map(VoiceRecord::getPlanId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        Map<Long, String> medicineNames = planIds.isEmpty()
+                ? Map.of()
+                : medicationPlanService.listByIds(planIds).stream()
+                        .collect(Collectors.toMap(MedicationPlan::getId, MedicationPlan::getMedicineName));
+
+        List<Map<String, Object>> list = records.stream().map(record -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", record.getId());
+            item.put("elderId", record.getElderId());
+            item.put("elderName", elderNames.getOrDefault(record.getElderId(), "老人" + record.getElderId()));
+            item.put("elderPhone", elderPhones.getOrDefault(record.getElderId(), ""));
+            item.put("planId", record.getPlanId());
+            item.put("medicineName", record.getPlanId() == null ? null : medicineNames.get(record.getPlanId()));
+            item.put("time", record.getCreatedAt() == null ? null : record.getCreatedAt().format(TIME_FORMATTER));
+            item.put("asrText", record.getAsrText());
+            item.put("status", record.getStatus());
+            item.put("evidenceType", record.getEvidenceType());
+            item.put("hasPhoto", record.getPhotoPath() != null && !record.getPhotoPath().isBlank());
+            item.put("photoVerifyStatus", record.getPhotoVerifyStatus());
+            item.put("photoVerifyConfidence", record.getPhotoVerifyConfidence());
+            item.put("photoVerifyDetail", record.getPhotoVerifyDetail());
+            return item;
+        }).collect(Collectors.toList());
+
+        // 顶部风险提示使用全量统计，不受分页与筛选影响
+        long severe = voiceRecordService.count(Wrappers.<VoiceRecord>lambdaQuery()
+                .in(VoiceRecord::getElderId, scopeIds)
+                .eq(VoiceRecord::getStatus, STATUS_SEVERE));
+        long suspected = voiceRecordService.count(Wrappers.<VoiceRecord>lambdaQuery()
+                .in(VoiceRecord::getElderId, scopeIds)
+                .eq(VoiceRecord::getStatus, STATUS_SUSPECTED));
+
+        data.put("records", list);
+        data.put("total", total);
+        data.put("stats", Map.of("severe", severe, "suspected", suspected));
+        return Result.ok(data);
+    }
+
+    /**
+     * 家属端查看服药现场照片（证据链）。
+     * 仅允许查看当前账号绑定老人的记录，照片以二进制流返回。
+     */
+    @GetMapping("/{id}/photo")
+    public ResponseEntity<Resource> photo(@PathVariable Long id) {
+        VoiceRecord record = voiceRecordService.getById(id);
+        if (record == null || record.getPhotoPath() == null || record.getPhotoPath().isBlank()) {
+            return ResponseEntity.notFound().build();
+        }
+        List<Long> elderIds = familyElderService.elderIdsOf(UserContext.getUserId());
+        if (!elderIds.contains(record.getElderId())) {
+            auditLogService.record("record.photo.denied", "voice_record", id,
+                    "越权访问服药照片，记录所属老人 " + record.getElderId(), record.getElderId());
+            return ResponseEntity.status(403).build();
+        }
+        Path path = Paths.get(record.getPhotoPath());
+        if (!Files.isRegularFile(path)) {
+            return ResponseEntity.notFound().build();
+        }
+        auditLogService.record("record.photo.view", "voice_record", id,
+                "查看服药照片，老人ID " + record.getElderId() + "，证据类型 " + record.getEvidenceType(),
+                record.getElderId());
+        String lower = record.getPhotoPath().toLowerCase();
+        MediaType type = lower.endsWith(".png") ? MediaType.IMAGE_PNG
+                : lower.endsWith(".webp") ? MediaType.parseMediaType("image/webp")
+                : MediaType.IMAGE_JPEG;
+        return ResponseEntity.ok().contentType(type).body(new FileSystemResource(path));
+    }
+}

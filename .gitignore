@@ -1,0 +1,34 @@
+# 构建产物
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# 前端依赖与构建产物
+ylysh-web/node_modules/
+ylysh-web/dist/
+ylysh-web/.vite/
+npm-debug.log*
+yarn-error.log*
+
+# IDE 与本地工作区文件
+.idea/
+*.iml
+.vscode/
+.screenshots/
+
+# 运行日志与临时文件
+logs/
+*.log
+*.tmp
+*.pid
+
+# 本地环境变量与敏感配置（不要提交真实密钥）
+.env
+.env.*
+application-local.yml
+application-prod.yml
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
