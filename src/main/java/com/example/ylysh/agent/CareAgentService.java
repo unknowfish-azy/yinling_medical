@@ -239,6 +239,10 @@ public class CareAgentService {
                 Map<String, Object> cachedBody = shortAnswer(cached.reply(), elder, targetId, sessionId, role);
                 cachedBody.put("provider", "语义缓存（" + cached.provider() + "）");
                 cachedBody.put("cached", true);
+                Map<String, Object> cachedCheck = cachedAnswerCheck(cached);
+                if (cachedCheck != null) {
+                    cachedBody.put("answerCheck", cachedCheck);
+                }
                 cachedBody.put("memoryRounds", cachedSession.getRounds());
                 // 缓存只存了答复文本，没有存执行过的工具；用本轮规划的工具补页面入口，
                 // 保证「再问一次」时入口不丢
@@ -322,9 +326,11 @@ public class CareAgentService {
         provider = finalized.provider();
 
         if (cacheKey != null && pendingAction == null && factCheck.grounded()
-                && finalized.relevance().onTopic() && !containsMutating(executedTools)) {
+                && finalized.relevance().onTopic() && finalized.safety().safe()
+                && !containsMutating(executedTools)) {
             answerCache.put(cacheKey, reply, provider,
-                    AgentEvidenceChain.build(steps, results, factCheck, finalized.relevance()));
+                    AgentEvidenceChain.build(steps, results, factCheck,
+                            finalized.relevance(), finalized.safety()));
         }
 
         AgentMemoryStore.Session session = memoryStore.remember(sessionKey, targetId,
@@ -342,7 +348,8 @@ public class CareAgentService {
                 System.currentTimeMillis() - start);
 
         return responseBody(reply, provider, elder, targetId, steps, pendingAction, executedTools,
-                role, failedTools, factCheck, finalized.relevance(), session, sessionId, start, wake, results);
+                role, failedTools, factCheck, finalized.relevance(), finalized.safety(),
+                session, sessionId, start, wake, results);
     }
 
     /**
@@ -429,6 +436,10 @@ public class CareAgentService {
                     Map<String, Object> cachedBody = shortAnswer(cached.reply(), elder, targetId, sessionId, role);
                     cachedBody.put("provider", "语义缓存（" + cached.provider() + "）");
                     cachedBody.put("cached", true);
+                    Map<String, Object> cachedCheck = cachedAnswerCheck(cached);
+                    if (cachedCheck != null) {
+                        cachedBody.put("answerCheck", cachedCheck);
+                    }
                     cachedBody.put("memoryRounds", cachedSession.getRounds());
                     cachedBody.put("quickLinks", AgentQuickLinks.toMaps(plannedTools));
                     Map<String, Object> cachedEvidence =
@@ -562,9 +573,10 @@ public class CareAgentService {
             streamed = finalized.streamed();
 
             Map<String, Object> evidenceChain = AgentEvidenceChain.build(
-                    steps, results, factCheck, finalized.relevance());
+                    steps, results, factCheck, finalized.relevance(), finalized.safety());
             if (cacheKey != null && pendingAction == null && factCheck.grounded()
-                    && finalized.relevance().onTopic() && !containsMutating(executedTools)) {
+                    && finalized.relevance().onTopic() && finalized.safety().safe()
+                    && !containsMutating(executedTools)) {
                 answerCache.put(cacheKey, reply, provider, evidenceChain);
             }
 
@@ -588,7 +600,7 @@ public class CareAgentService {
 
             Map<String, Object> data = responseBody(reply, provider, elder, targetId, steps,
                     pendingAction, executedTools, role, failedTools, factCheck,
-                    finalized.relevance(), session, sessionId, start, wake, results);
+                    finalized.relevance(), finalized.safety(), session, sessionId, start, wake, results);
             // 证据链先于终态下发：工具步骤 + 知识引用 + 校验结论，前端可展开核对
             sink.send(AgentStreamProtocol.EVENT_EVIDENCE, evidenceChain);
             // 断线恢复：同一用户同一会话保留 60 秒完整结果
@@ -812,7 +824,11 @@ public class CareAgentService {
                 return null;
             }
         }
-        return answerCache.key(UserContext.getUserId(), targetId, role.key(), page, question);
+        // 版本参与缓存键：提示词或安全规则升级后，旧答复不能继续复用。
+        // 否则一次灰度上线，用户仍会在 TTL 内看到上一版提示词生成的越界回答。
+        return answerCache.key(UserContext.getUserId(), targetId, role.key(), page, question)
+                + "|prompt:" + AgentPrompt.VERSION
+                + "|safety:" + AnswerSafetyGuard.VERSION;
     }
 
     private boolean containsMutating(List<String> tools) {
@@ -3118,7 +3134,7 @@ public class CareAgentService {
 
     /** 定稿后的结果：答复、最终事实校验、通道标记、相关性结论与"是否由模型原生产生" */
     private record FinalReply(String reply, GroundingGuard.Check check, String provider, boolean streamed,
-                              AnswerRelevanceGuard.Verdict relevance) {
+                              AnswerRelevanceGuard.Verdict relevance, AnswerSafetyGuard.Verdict safety) {
     }
 
     /**
@@ -3163,6 +3179,25 @@ public class CareAgentService {
                 streamed = false;
             }
         }
+        // 用药安全底线：模型可以把「已确认 0 剂」讲成「今天没吃药」，并进一步建议「立即补服」。
+        // 这类表述比普通答非所问更危险，命中后直接回退证据模板，不交给模型再解释一遍。
+        AnswerSafetyGuard.Verdict safety = AnswerSafetyGuard.skip();
+        if (pendingAction == null && !results.isEmpty()) {
+            safety = AnswerSafetyGuard.check(results, reply);
+            if (!safety.safe()) {
+                String fallback = compose(question, results, elder, null, List.of());
+                if (fallback != null && !fallback.isBlank() && !fallback.equals(reply)) {
+                    reply = fallback;
+                    factCheck = GroundingGuard.check(reply, results);
+                    provider = provider + " · 越界表述已回退证据模板";
+                    streamed = false;
+                }
+                safety = AnswerSafetyGuard.check(results, reply);
+                if (!safety.safe()) {
+                    log.warn("用药安全校验未通过：{}；question={}", safety.reasons(), abbreviate(question));
+                }
+            }
+        }
         // 确定性相关性闸门：模型复核可能关闭、超时或格式错误，这里不依赖模型再做一次底线校验。
         // 未通过时优先用「本轮证据」重写：知识类问题只保留命中的知识条目，避免拿数据读数凑答案。
         AnswerRelevanceGuard.Verdict relevance = AnswerRelevanceGuard.skip();
@@ -3182,7 +3217,8 @@ public class CareAgentService {
                 }
             }
         }
-        return new FinalReply(appendFailureNote(reply, failedTools), factCheck, provider, streamed, relevance);
+        return new FinalReply(appendFailureNote(reply, failedTools), factCheck, provider, streamed,
+                relevance, safety);
     }
 
     /**
@@ -3226,6 +3262,7 @@ public class CareAgentService {
                                              List<String> executedTools, AgentRole.Role role,
                                              List<String> failedTools, GroundingGuard.Check factCheck,
                                              AnswerRelevanceGuard.Verdict relevance,
+                                             AnswerSafetyGuard.Verdict safety,
                                              AgentMemoryStore.Session session, String sessionId,
                                              long start, WakeWordDetector.Result wake,
                                              List<Map<String, Object>> results) {
@@ -3253,7 +3290,7 @@ public class CareAgentService {
             data.put("notice", "大模型暂时不可用，本次已切换为本地规则回答");
         }
         data.put("factCheck", factCheckMap(factCheck));
-        data.put("answerCheck", answerCheckMap(relevance));
+        data.put("answerCheck", answerCheckMap(relevance, safety));
         data.put("evidence", AgentEvidence.summarize(results));
         data.put("failedTools", distinctFailures);
         data.put("dataIncomplete", !distinctFailures.isEmpty());
@@ -3282,15 +3319,39 @@ public class CareAgentService {
         return data;
     }
 
-    /** 相关性校验结果：前端证据面板与评测可看到「有没有答到点上」的确定性结论 */
-    private Map<String, Object> answerCheckMap(AnswerRelevanceGuard.Verdict verdict) {
+    /** 缓存命中时从证据快照恢复校验结论，避免前端只看到答复、看不到为什么可信 */
+    private Map<String, Object> cachedAnswerCheck(AgentAnswerCache.Cached cached) {
+        if (cached == null) {
+            return null;
+        }
+        Object verification = cached.evidence().get("verification");
+        if (!(verification instanceof Map<?, ?> source)) {
+            return null;
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("onTopic", source.get("onTopic"));
+        data.put("reasons", source.get("relevanceReasons"));
+        data.put("safe", source.get("safe"));
+        data.put("safetyReasons", source.get("safetyReasons"));
+        data.put("scope", AnswerRelevanceGuard.SCOPE + "；" + AnswerSafetyGuard.SCOPE);
+        return data;
+    }
+
+    /** 相关性 + 用药安全校验结果：前端证据面板与评测可看到「有没有答到点上、有没有越界」的确定性结论 */
+    private Map<String, Object> answerCheckMap(AnswerRelevanceGuard.Verdict verdict,
+                                               AnswerSafetyGuard.Verdict safetyVerdict) {
         AnswerRelevanceGuard.Verdict check = verdict == null
                 ? AnswerRelevanceGuard.skip() : verdict;
+        AnswerSafetyGuard.Verdict safety = safetyVerdict == null
+                ? AnswerSafetyGuard.skip() : safetyVerdict;
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("onTopic", check.onTopic());
         data.put("reasons", check.reasons());
         data.put("text", check.text());
-        data.put("scope", check.scope());
+        data.put("safe", safety.safe());
+        data.put("safetyReasons", safety.reasons());
+        data.put("safetyText", safety.text());
+        data.put("scope", check.scope() + "；" + AnswerSafetyGuard.SCOPE);
         return data;
     }
 

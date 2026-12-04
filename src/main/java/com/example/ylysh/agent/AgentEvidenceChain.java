@@ -38,11 +38,20 @@ public final class AgentEvidenceChain {
                                             List<Map<String, Object>> results,
                                             GroundingGuard.Check check,
                                             AnswerRelevanceGuard.Verdict relevance) {
+        return build(steps, results, check, relevance, AnswerSafetyGuard.skip());
+    }
+
+    /** 带相关性 + 用药安全校验的证据链 */
+    public static Map<String, Object> build(List<Map<String, Object>> steps,
+                                            List<Map<String, Object>> results,
+                                            GroundingGuard.Check check,
+                                            AnswerRelevanceGuard.Verdict relevance,
+                                            AnswerSafetyGuard.Verdict safety) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("tools", tools(steps));
         data.put("citations", citations(results));
         data.put("sources", AgentEvidence.summarize(results));
-        data.put("verification", verification(check, relevance));
+        data.put("verification", verification(check, relevance, safety));
         data.put("note", NOTE);
         return data;
     }
@@ -133,17 +142,20 @@ public final class AgentEvidenceChain {
     }
 
     private static Map<String, Object> verification(GroundingGuard.Check check,
-                                                    AnswerRelevanceGuard.Verdict relevance) {
+                                                    AnswerRelevanceGuard.Verdict relevance,
+                                                    AnswerSafetyGuard.Verdict safety) {
         Map<String, Object> data = new LinkedHashMap<>();
         boolean grounded = check == null || check.grounded();
         boolean onTopic = relevance == null || relevance.onTopic();
-        data.put("passed", grounded && onTopic);
+        boolean safe = safety == null || safety.safe();
+        data.put("passed", grounded && onTopic && safe);
         List<String> checks = new ArrayList<>();
         checks.add("grounding");
         if (check != null && check.attributed() > 0) {
             checks.add("fact-attribution");
         }
         checks.add("answer-relevance");
+        checks.add("answer-safety");
         data.put("checks", checks);
         data.put("groundedRate", check == null ? 100.0 : check.groundedRate());
         data.put("checked", check == null ? 0 : check.checked());
@@ -151,6 +163,8 @@ public final class AgentEvidenceChain {
         data.put("ungrounded", check == null ? 0 : check.ungrounded().size());
         data.put("onTopic", onTopic);
         data.put("relevanceReasons", relevance == null ? List.of() : relevance.reasons());
+        data.put("safe", safe);
+        data.put("safetyReasons", safety == null ? List.of() : safety.reasons());
         return data;
     }
 
