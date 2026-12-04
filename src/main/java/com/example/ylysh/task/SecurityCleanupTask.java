@@ -8,6 +8,7 @@ import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.LocationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -31,6 +32,7 @@ public class SecurityCleanupTask {
     private final LocationService locationService;
 
     @Scheduled(cron = "0 30 3 * * ?")
+    @SchedulerLock(name = "securityCleanup", lockAtMostFor = "PT1H")
     public void cleanup() {
         LocalDateTime nonceBefore = LocalDateTime.now().minusHours(NONCE_RETAIN_HOURS);
         int nonces = iotReportNonceMapper.delete(Wrappers.<IotReportNonce>lambdaQuery()

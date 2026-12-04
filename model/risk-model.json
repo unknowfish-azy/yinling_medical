@@ -1,51 +1,228 @@
 {
-  "version" : "risk-lr-20261110-174917",
-  "algorithm" : "LogisticRegression（L2 正则、类别加权、梯度下降 600 轮）",
-  "trainedAt" : "2026-11-10 17:49:17",
+  "version" : "risk-lr-20261113-101316",
+  "algorithm" : "LogisticRegression（L2 正则、类别加权、梯度下降 600 轮）+ Platt 校准",
+  "trainedAt" : "2026-11-13 10:13:16",
   "dataSource" : "voice_report 历史用药记录（标签：已确认=0，疑似/严重漏服=1）",
   "featureKeys" : [ "missed7", "missed14", "missed3", "missStreak", "pendingBefore", "alertRate7", "sameSlotMissRate14", "samePlanMissRate14", "evening", "earlyMorning", "weekend" ],
   "featureNames" : [ "近7天漏服率", "近14天漏服率", "近3天漏服率", "连续漏服次数", "近24h待确认", "近7天不适表达率", "同时段漏服率", "同药品漏服率", "晚间时段", "清晨时段", "周末" ],
-  "means" : [ 0.19863096815571493, 0.21141792100416051, 0.19834200289590648, 0.04163568773234199, 0.0, 0.0157369762804683, 0.218360668417466, 0.2156634366844177, 0.040892193308550186, 0.0, 0.2936802973977695 ],
-  "stds" : [ 0.14236835375204399, 0.13136140027993057, 0.1620726472932234, 0.08478444782244432, 1.0, 0.08228992074972112, 0.14996264044422158, 0.1520490190934034, 0.1980404550463522, 1.0, 0.45544723110161345 ],
-  "weights" : [ 0.2793985149120951, 0.20948419203221252, 0.6283590071690344, -0.9309425203534933, 0.0, -0.006386317410638255, 0.3420966104386931, -0.5349418714050632, -0.5463316554525903, 0.0, -0.08319875699442132 ],
-  "bias" : -0.4138393779397456,
-  "threshold" : 0.46,
+  "means" : [ 0.19950379065709326, 0.21649584707240574, 0.1948870702342926, 0.03611111111111113, 0.0, 0.017217527223079787, 0.22038922607760353, 0.21886922910314704, 0.027777777777777776, 0.0, 0.28703703703703703 ],
+  "stds" : [ 0.14113564593957223, 0.1292102211477795, 0.16183811638202894, 0.07930056902011237, 0.0, 0.09031434875922753, 0.13923501742555952, 0.1493636961180387, 0.16433554953054472, 0.0, 0.45237901852985585 ],
+  "weights" : [ 0.011832446527489599, 0.2564229193651512, 0.7015279173877406, -1.1036479971503124, 0.0, -0.0900671842999336, 0.5863714695933796, -0.5800944716713209, -0.4650307636895764, 0.0, 0.0854679317795735 ],
+  "bias" : -0.45306504524040736,
+  "threshold" : 0.27,
+  "calibrationA" : 0.6267806869998034,
+  "calibrationB" : -1.013680155601983,
+  "calibration" : {
+    "method" : "Platt scaling",
+    "calibrationSize" : 67,
+    "brierBefore" : 0.1878,
+    "brierAfter" : 0.1439,
+    "eceBefore" : 0.2284,
+    "eceAfter" : 0.1246,
+    "curve" : [ {
+      "range" : "0.0-0.2",
+      "count" : 37,
+      "predictedMean" : 0.1296,
+      "actualRate" : 0.0811
+    }, {
+      "range" : "0.2-0.4",
+      "count" : 22,
+      "predictedMean" : 0.2911,
+      "actualRate" : 0.2273
+    }, {
+      "range" : "0.4-0.6",
+      "count" : 8,
+      "predictedMean" : 0.4822,
+      "actualRate" : 0.75
+    }, {
+      "range" : "0.6-0.8",
+      "count" : 0
+    }, {
+      "range" : "0.8-1.0",
+      "count" : 0
+    } ]
+  },
+  "crossValidation" : {
+    "folds" : 5,
+    "meanAuc" : 0.7465,
+    "stdAuc" : 0.1073,
+    "minAuc" : 0.6272,
+    "maxAuc" : 0.8801,
+    "meanRecall" : 0.7771,
+    "meanF1" : 0.5845,
+    "details" : [ {
+      "fold" : 1,
+      "trainSize" : 268,
+      "testSize" : 69,
+      "positives" : 15,
+      "auc" : 0.6272,
+      "recall" : 0.6,
+      "f1" : 0.5
+    }, {
+      "fold" : 2,
+      "trainSize" : 270,
+      "testSize" : 67,
+      "positives" : 14,
+      "auc" : 0.8268,
+      "recall" : 0.8571,
+      "f1" : 0.6486
+    }, {
+      "fold" : 3,
+      "trainSize" : 270,
+      "testSize" : 67,
+      "positives" : 14,
+      "auc" : 0.8801,
+      "recall" : 0.9286,
+      "f1" : 0.7027
+    }, {
+      "fold" : 4,
+      "trainSize" : 270,
+      "testSize" : 67,
+      "positives" : 14,
+      "auc" : 0.7379,
+      "recall" : 0.7143,
+      "f1" : 0.5714
+    }, {
+      "fold" : 5,
+      "trainSize" : 270,
+      "testSize" : 67,
+      "positives" : 14,
+      "auc" : 0.6604,
+      "recall" : 0.7857,
+      "f1" : 0.5
+    } ]
+  },
+  "validation" : {
+    "stratified" : {
+      "available" : true,
+      "label" : "分层随机留出",
+      "testSize" : 67,
+      "testPositives" : 14,
+      "auc" : 0.7251,
+      "recall" : 0.0714,
+      "f1" : 0.125
+    },
+    "group" : {
+      "available" : false,
+      "note" : "老人数量不足，无法按人分组留出"
+    },
+    "temporal" : {
+      "available" : true,
+      "label" : "按时间外推",
+      "testSize" : 67,
+      "testPositives" : 14,
+      "auc" : 0.4602,
+      "recall" : 0.2857,
+      "f1" : 0.3077,
+      "key" : "temporal",
+      "trainSize" : 270,
+      "note" : "用早期记录训练、最近 20% 记录测试，更接近上线后的真实表现"
+    }
+  },
+  "benchmark" : {
+    "available" : true,
+    "algorithm" : "GBDT-stump（60 轮，深度 1）",
+    "meanAuc" : 0.8017,
+    "stdAuc" : 0.082,
+    "minAuc" : 0.7109,
+    "maxAuc" : 0.8794,
+    "meanRecall" : 0.0286,
+    "folds" : 5,
+    "details" : [ {
+      "fold" : 1,
+      "testSize" : 69,
+      "auc" : 0.8704,
+      "recall" : 0.0
+    }, {
+      "fold" : 2,
+      "testSize" : 67,
+      "auc" : 0.8302,
+      "recall" : 0.0
+    }, {
+      "fold" : 3,
+      "testSize" : 67,
+      "auc" : 0.7109,
+      "recall" : 0.0
+    }, {
+      "fold" : 4,
+      "testSize" : 67,
+      "auc" : 0.8794,
+      "recall" : 0.0
+    }, {
+      "fold" : 5,
+      "testSize" : 67,
+      "auc" : 0.7177,
+      "recall" : 0.1429
+    } ],
+    "note" : "树桩集成对非线性与特征交互更敏感，若指标优于逻辑回归可优先用于信号挖掘；线上仍保留可解释的线性模型"
+  },
+  "aucCiLower" : 0.5384625,
+  "aucCiUpper" : 0.8846875,
   "dataset" : {
-    "total" : 336,
-    "positives" : 70,
+    "total" : 337,
+    "positives" : 71,
     "negatives" : 266,
-    "trainSize" : 269,
+    "trainSize" : 216,
+    "calibrationSize" : 54,
     "testSize" : 67,
-    "positiveRate" : 0.2083
+    "positiveRate" : 0.2107
   },
   "metrics" : {
-    "auc" : 0.7143,
-    "accuracy" : 0.7612,
-    "precision" : 0.4545,
-    "recall" : 0.7143,
-    "f1" : 0.5556,
-    "specificity" : 0.7736,
-    "tp" : 10,
-    "fp" : 12,
-    "tn" : 41,
-    "fn" : 4,
+    "auc" : 0.7251,
+    "accuracy" : 0.791,
+    "precision" : 0.5,
+    "recall" : 0.0714,
+    "f1" : 0.125,
+    "specificity" : 0.9811,
+    "tp" : 1,
+    "fp" : 1,
+    "tn" : 52,
+    "fn" : 13,
     "threshold" : 0.5
   },
   "bestMetrics" : {
-    "auc" : 0.7143,
-    "accuracy" : 0.7761,
-    "precision" : 0.4783,
-    "recall" : 0.7857,
-    "f1" : 0.5946,
+    "auc" : 0.7251,
+    "accuracy" : 0.7463,
+    "precision" : 0.4286,
+    "recall" : 0.6429,
+    "f1" : 0.5143,
     "specificity" : 0.7736,
-    "tp" : 11,
+    "tp" : 9,
     "fp" : 12,
     "tn" : 41,
-    "fn" : 3,
-    "threshold" : 0.46
+    "fn" : 5,
+    "threshold" : 0.27
   },
-  "bestThreshold" : 0.46,
+  "bestThreshold" : 0.27,
   "roc" : [ {
+    "threshold" : 0.55,
+    "tpr" : 0.0,
+    "fpr" : 0.0
+  }, {
+    "threshold" : 0.6,
+    "tpr" : 0.0,
+    "fpr" : 0.0
+  }, {
+    "threshold" : 0.65,
+    "tpr" : 0.0,
+    "fpr" : 0.0
+  }, {
+    "threshold" : 0.7,
+    "tpr" : 0.0,
+    "fpr" : 0.0
+  }, {
+    "threshold" : 0.75,
+    "tpr" : 0.0,
+    "fpr" : 0.0
+  }, {
+    "threshold" : 0.8,
+    "tpr" : 0.0,
+    "fpr" : 0.0
+  }, {
+    "threshold" : 0.85,
+    "tpr" : 0.0,
+    "fpr" : 0.0
+  }, {
     "threshold" : 0.9,
     "tpr" : 0.0,
     "fpr" : 0.0
@@ -58,73 +235,45 @@
     "tpr" : 0.0,
     "fpr" : 0.0
   }, {
-    "threshold" : 0.85,
+    "threshold" : 0.5,
     "tpr" : 0.0714,
     "fpr" : 0.0189
   }, {
-    "threshold" : 0.75,
-    "tpr" : 0.2857,
-    "fpr" : 0.0566
-  }, {
-    "threshold" : 0.8,
-    "tpr" : 0.2143,
-    "fpr" : 0.0566
-  }, {
-    "threshold" : 0.7,
-    "tpr" : 0.2857,
-    "fpr" : 0.0943
-  }, {
-    "threshold" : 0.65,
-    "tpr" : 0.3571,
-    "fpr" : 0.1509
-  }, {
-    "threshold" : 0.6,
-    "tpr" : 0.5714,
-    "fpr" : 0.1698
-  }, {
-    "threshold" : 0.55,
-    "tpr" : 0.7143,
-    "fpr" : 0.2075
-  }, {
-    "threshold" : 0.5,
-    "tpr" : 0.7143,
-    "fpr" : 0.2264
+    "threshold" : 0.4,
+    "tpr" : 0.4286,
+    "fpr" : 0.0377
   }, {
     "threshold" : 0.45,
-    "tpr" : 0.7857,
-    "fpr" : 0.2453
-  }, {
-    "threshold" : 0.4,
-    "tpr" : 0.7857,
-    "fpr" : 0.3019
+    "tpr" : 0.2857,
+    "fpr" : 0.0377
   }, {
     "threshold" : 0.35,
-    "tpr" : 0.7857,
-    "fpr" : 0.3396
+    "tpr" : 0.4286,
+    "fpr" : 0.1321
   }, {
     "threshold" : 0.3,
-    "tpr" : 0.7857,
-    "fpr" : 0.6415
+    "tpr" : 0.6429,
+    "fpr" : 0.1698
   }, {
     "threshold" : 0.25,
-    "tpr" : 0.8571,
-    "fpr" : 0.7925
+    "tpr" : 0.6429,
+    "fpr" : 0.2453
   }, {
     "threshold" : 0.2,
-    "tpr" : 0.9286,
-    "fpr" : 0.8679
-  }, {
-    "threshold" : 0.05,
-    "tpr" : 0.9286,
-    "fpr" : 0.9623
-  }, {
-    "threshold" : 0.1,
-    "tpr" : 0.9286,
-    "fpr" : 0.9623
+    "tpr" : 0.7857,
+    "fpr" : 0.3585
   }, {
     "threshold" : 0.15,
-    "tpr" : 0.9286,
-    "fpr" : 0.9623
+    "tpr" : 0.8571,
+    "fpr" : 0.6981
+  }, {
+    "threshold" : 0.1,
+    "tpr" : 0.8571,
+    "fpr" : 0.8302
+  }, {
+    "threshold" : 0.05,
+    "tpr" : 0.8571,
+    "fpr" : 0.9057
   }, {
     "threshold" : 0.0,
     "tpr" : 1.0,
@@ -133,57 +282,57 @@
   "importance" : [ {
     "key" : "missStreak",
     "name" : "连续漏服次数",
-    "weight" : -0.9309,
-    "importance" : 26.1,
+    "weight" : -1.1036,
+    "importance" : 28.4,
     "direction" : "降低漏服风险"
   }, {
     "key" : "missed3",
     "name" : "近3天漏服率",
-    "weight" : 0.6284,
-    "importance" : 17.6,
+    "weight" : 0.7015,
+    "importance" : 18.1,
     "direction" : "提高漏服风险"
-  }, {
-    "key" : "evening",
-    "name" : "晚间时段",
-    "weight" : -0.5463,
-    "importance" : 15.3,
-    "direction" : "降低漏服风险"
-  }, {
-    "key" : "samePlanMissRate14",
-    "name" : "同药品漏服率",
-    "weight" : -0.5349,
-    "importance" : 15.0,
-    "direction" : "降低漏服风险"
   }, {
     "key" : "sameSlotMissRate14",
     "name" : "同时段漏服率",
-    "weight" : 0.3421,
-    "importance" : 9.6,
+    "weight" : 0.5864,
+    "importance" : 15.1,
+    "direction" : "提高漏服风险"
+  }, {
+    "key" : "samePlanMissRate14",
+    "name" : "同药品漏服率",
+    "weight" : -0.5801,
+    "importance" : 14.9,
+    "direction" : "降低漏服风险"
+  }, {
+    "key" : "evening",
+    "name" : "晚间时段",
+    "weight" : -0.465,
+    "importance" : 12.0,
+    "direction" : "降低漏服风险"
+  }, {
+    "key" : "missed14",
+    "name" : "近14天漏服率",
+    "weight" : 0.2564,
+    "importance" : 6.6,
+    "direction" : "提高漏服风险"
+  }, {
+    "key" : "alertRate7",
+    "name" : "近7天不适表达率",
+    "weight" : -0.0901,
+    "importance" : 2.3,
+    "direction" : "降低漏服风险"
+  }, {
+    "key" : "weekend",
+    "name" : "周末",
+    "weight" : 0.0855,
+    "importance" : 2.2,
     "direction" : "提高漏服风险"
   }, {
     "key" : "missed7",
     "name" : "近7天漏服率",
-    "weight" : 0.2794,
-    "importance" : 7.8,
+    "weight" : 0.0118,
+    "importance" : 0.3,
     "direction" : "提高漏服风险"
-  }, {
-    "key" : "missed14",
-    "name" : "近14天漏服率",
-    "weight" : 0.2095,
-    "importance" : 5.9,
-    "direction" : "提高漏服风险"
-  }, {
-    "key" : "weekend",
-    "name" : "周末",
-    "weight" : -0.0832,
-    "importance" : 2.3,
-    "direction" : "降低漏服风险"
-  }, {
-    "key" : "alertRate7",
-    "name" : "近7天不适表达率",
-    "weight" : -0.0064,
-    "importance" : 0.2,
-    "direction" : "降低漏服风险"
   }, {
     "key" : "pendingBefore",
     "name" : "近24h待确认",
@@ -199,29 +348,29 @@
   } ],
   "lossCurve" : [ {
     "epoch" : 1,
-    "loss" : 0.89752
+    "loss" : 0.88859
   }, {
     "epoch" : 50,
-    "loss" : 0.55016
+    "loss" : 0.53556
   }, {
     "epoch" : 100,
-    "loss" : 0.53727
+    "loss" : 0.52002
   }, {
     "epoch" : 200,
-    "loss" : 0.53039
+    "loss" : 0.51105
   }, {
     "epoch" : 300,
-    "loss" : 0.52808
+    "loss" : 0.50769
   }, {
     "epoch" : 400,
-    "loss" : 0.52714
+    "loss" : 0.5061
   }, {
     "epoch" : 500,
-    "loss" : 0.52672
+    "loss" : 0.50528
   }, {
     "epoch" : 600,
-    "loss" : 0.52652
+    "loss" : 0.50484
   } ],
-  "warnings" : [ ],
-  "positiveRate" : 0.2083
+  "warnings" : [ "参与训练的老人不足 4 位，按老人分组验证已跳过。" ],
+  "positiveRate" : 0.2107
 }

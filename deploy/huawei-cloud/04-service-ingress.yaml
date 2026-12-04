@@ -1,0 +1,41 @@
+# 只暴露 API；数据库、缓存、对象存储全部走内网，Worker 不暴露 Service。
+apiVersion: v1
+kind: Service
+metadata:
+  name: ylysh-api
+  namespace: ylysh
+spec:
+  type: ClusterIP
+  selector:
+    app: ylysh-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# 公网入口：按需换成 ELB/Ingress，并在此处接 WAF 与证书
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ylysh-api
+  namespace: ylysh
+  annotations:
+    kubernetes.io/elb.class: union
+    kubernetes.io/elb.port: "443"
+spec:
+  ingressClassName: cce
+  tls:
+    - hosts:
+        - ylysh.example.com
+      secretName: ylysh-tls
+  rules:
+    - host: ylysh.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: ylysh-api
+                port:
+                  number: 8080

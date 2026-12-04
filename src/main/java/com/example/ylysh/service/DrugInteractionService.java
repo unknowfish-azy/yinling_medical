@@ -1,10 +1,12 @@
 package com.example.ylysh.service;
 
+import com.example.ylysh.catalog.DrugCatalog;
 import com.example.ylysh.entity.MedicationPlan;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -13,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 用药冲突检测：内置老年慢病常见药物相互作用规则库 v1。
@@ -27,7 +31,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class DrugInteractionService {
 
-    private static final int PLAN_STATUS_ENABLED = 1;
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     /**
@@ -35,6 +38,16 @@ public class DrugInteractionService {
      */
     private record Rule(String level, String category, String effect, String advice,
                         String[] sideA, String[] sideB) {
+    }
+
+    /**
+     * 规则的只读出口（用药知识图谱用）。
+     * <p>
+     * 图谱的「药—药」风险边直接来自这份规则，不再单独维护一份，
+     * 免得改了规则忘了改图，家属看到的图和真正拦截时用的规则不是一回事。
+     */
+    public record InteractionRule(String level, String category, String effect, String advice,
+                                  List<String> sideA, List<String> sideB) {
     }
 
     private static final List<Rule> RULES = List.of(
@@ -102,6 +115,18 @@ public class DrugInteractionService {
 
     private final MedicationPlanService medicationPlanService;
 
+    private final DrugKnowledgeService drugKnowledgeService;
+
+    /** 规则清单只读出口，供用药知识图谱构建风险边 */
+    public List<InteractionRule> rules() {
+        List<InteractionRule> list = new ArrayList<>();
+        for (Rule rule : RULES) {
+            list.add(new InteractionRule(rule.level(), rule.category(), rule.effect(), rule.advice(),
+                    List.of(rule.sideA()), List.of(rule.sideB())));
+        }
+        return list;
+    }
+
     /**
      * 检测「拟新增药品」与老人已启用用药计划之间的冲突。
      *
@@ -111,10 +136,12 @@ public class DrugInteractionService {
      */
     public Map<String, Object> check(Long elderId, String medicineName) {
         String input = normalize(medicineName);
+        // 归一后的成分名：把「拜阿司匹灵」还原成「阿司匹林」，跨品牌才能查重与查相互作用
+        String inputIngredient = DrugCatalog.ingredientOf(medicineName);
         List<Map<String, Object>> conflicts = new ArrayList<>();
 
         List<MedicationPlan> plans = medicationPlanService.listByElderId(elderId).stream()
-                .filter(plan -> Integer.valueOf(PLAN_STATUS_ENABLED).equals(plan.getStatus()))
+                .filter(plan -> Integer.valueOf(MedicationPlan.STATUS_ENABLED).equals(plan.getStatus()))
                 .filter(plan -> plan.getMedicineName() != null && !plan.getMedicineName().isBlank())
                 .toList();
 
@@ -124,20 +151,28 @@ public class DrugInteractionService {
                 if (existing.isEmpty()) {
                     continue;
                 }
-                // 1. 同一成分重复开药
-                if (existing.equals(input)) {
-                    conflicts.add(conflict("high", "重复用药",
-                            plan.getMedicineName() + " 已在用药计划中，重复服用可能造成药物过量。",
+                String existingIngredient = DrugCatalog.ingredientOf(plan.getMedicineName());
+                // 1. 同一成分重复开药（含不同商品名，如阿司匹林 vs 拜阿司匹灵）
+                if (existing.equals(input) || DrugCatalog.sameIngredient(medicineName, plan.getMedicineName())) {
+                    Map<String, Object> conflict = conflict("high", "重复用药",
+                            plan.getMedicineName() + " 与 " + medicineName
+                                    + " 为同一成分（" + existingIngredient + "），重复服用可能造成药物过量。",
                             "请先核对现有计划剂量与提醒时间，避免同一种药重复添加。",
-                            medicineName, plan));
+                            medicineName, plan);
+                    conflict.put("ingredient", existingIngredient);
+                    conflicts.add(conflict);
                     continue;
                 }
-                // 2. 规则库匹配
+                // 2. 规则库匹配：先按成分比对，未收录的药品退回原文关键词比对
                 for (Rule rule : RULES) {
-                    if (matches(input, rule.sideA(), existing, rule.sideB())
-                            || matches(input, rule.sideB(), existing, rule.sideA())) {
-                        conflicts.add(conflict(rule.level(), rule.category(), rule.effect(),
-                                rule.advice(), medicineName, plan));
+                    if (matches(inputIngredient, rule.sideA(), existingIngredient, rule.sideB())
+                            || matches(inputIngredient, rule.sideB(), existingIngredient, rule.sideA())) {
+                        Map<String, Object> conflict = conflict(rule.level(), rule.category(), rule.effect(),
+                                rule.advice(), medicineName, plan);
+                        conflict.put("newIngredient", inputIngredient);
+                        conflict.put("ingredient", existingIngredient);
+                        conflict.put("criticality", DrugCatalog.criticalityOf(plan.getMedicineName()));
+                        conflicts.add(conflict);
                     }
                 }
             }
@@ -166,7 +201,7 @@ public class DrugInteractionService {
         }
         for (Long elderId : elderIds) {
             List<MedicationPlan> plans = medicationPlanService.listByElderId(elderId).stream()
-                    .filter(plan -> Integer.valueOf(PLAN_STATUS_ENABLED).equals(plan.getStatus()))
+                    .filter(plan -> Integer.valueOf(MedicationPlan.STATUS_ENABLED).equals(plan.getStatus()))
                     .filter(plan -> plan.getMedicineName() != null && !plan.getMedicineName().isBlank())
                     .toList();
             Map<String, Map<String, Object>> unique = new LinkedHashMap<>();
@@ -189,20 +224,160 @@ public class DrugInteractionService {
         return result;
     }
 
+    /**
+     * 在服药物安全视图：在服清单 + 两两冲突 + 可执行的错开建议。
+     * <p>
+     * 和 {@link #overview} 的分工：overview 只回答「有没有冲突」，用于列表页一行提示；
+     * 这里回答「现在都在吃什么、哪两条撞了、按规则要隔多久、提醒时间怎么挪」。
+     * 冲突仍由同一份 {@code RULES} 与同一段两两比对得出，不另存一份结论。
+     * <p>
+     * <b>口径</b>：只在内置规则库范围内比对，没命中表示「规则库未收录这对组合」，
+     * 不等于「可以同服」，页面必须按这个说法呈现。
+     */
+    public Map<String, Object> safetyView(Long elderId) {
+        List<MedicationPlan> plans = medicationPlanService.listByElderId(elderId).stream()
+                .filter(plan -> Integer.valueOf(MedicationPlan.STATUS_ENABLED).equals(plan.getStatus()))
+                .filter(plan -> plan.getMedicineName() != null && !plan.getMedicineName().isBlank())
+                .toList();
+
+        List<Map<String, Object>> active = new ArrayList<>();
+        Set<String> ingredients = new HashSet<>();
+        for (MedicationPlan plan : plans) {
+            String criticality = drugKnowledgeService.criticalityOf(plan.getMedicineName());
+            String ingredient = drugKnowledgeService.ingredientOf(plan.getMedicineName());
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("planId", plan.getId());
+            row.put("medicineName", plan.getMedicineName());
+            row.put("dosage", plan.getDosage());
+            row.put("remindTime", plan.getRemindTime() == null ? null : plan.getRemindTime().toString());
+            row.put("ingredient", ingredient);
+            row.put("criticality", criticality);
+            row.put("criticalityText", criticalityText(criticality));
+            row.put("mealAdvice", drugKnowledgeService.mealAdviceOf(plan.getMedicineName()));
+            active.add(row);
+            if (ingredient != null && !ingredient.isBlank()) {
+                ingredients.add(ingredient);
+            }
+        }
+        active.sort(Comparator.comparing(row -> {
+            Object time = row.get("remindTime");
+            return time == null ? "99:99" : time.toString();
+        }));
+
+        Map<String, Map<String, Object>> unique = new LinkedHashMap<>();
+        for (int i = 0; i < plans.size(); i++) {
+            for (int j = i + 1; j < plans.size(); j++) {
+                collectPairConflicts(plans.get(i), plans.get(j), unique);
+            }
+        }
+        List<Map<String, Object>> conflicts = new ArrayList<>(unique.values());
+        for (Map<String, Object> conflict : conflicts) {
+            attachGapAdvice(conflict);
+        }
+        conflicts.sort(Comparator.comparing(item -> "high".equals(item.get("level")) ? 0 : 1));
+
+        long highCount = conflicts.stream().filter(c -> "high".equals(c.get("level"))).count();
+        long criticalCount = active.stream().filter(row -> DrugCatalog.L1.equals(row.get("criticality"))).count();
+
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("planCount", plans.size());
+        stats.put("drugCount", ingredients.size());
+        stats.put("conflictCount", conflicts.size());
+        stats.put("highCount", highCount);
+        stats.put("criticalCount", criticalCount);
+        stats.put("ruleCount", RULES.size());
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("elderId", elderId);
+        data.put("checkedAt", LocalDateTime.now().format(TIME_FORMATTER));
+        data.put("activePlans", active);
+        data.put("conflicts", conflicts);
+        data.put("stats", stats);
+        data.put("hasHighRisk", highCount > 0);
+        return data;
+    }
+
+    private String criticalityText(String criticality) {
+        if (DrugCatalog.L1.equals(criticality)) {
+            return "L1 关键";
+        }
+        if (DrugCatalog.L3.equals(criticality)) {
+            return "L3 低风险";
+        }
+        return "L2 常规";
+    }
+
+    /**
+     * 从规则的处置建议里取「至少间隔几小时」，折算成提醒时间怎么挪。
+     * <p>
+     * 只认建议文本里的「N 小时」：规则是唯一真相，不再单独维护一张时间表，
+     * 否则改了建议忘了改表，页面给的挪法和真正的原因对不上。
+     */
+    static int suggestGapHours(String advice) {
+        if (advice == null || advice.isBlank()) {
+            return 0;
+        }
+        Matcher matcher = Pattern.compile("(\\d+)\\s*小时").matcher(advice);
+        if (!matcher.find()) {
+            return 0;
+        }
+        return Math.min(Math.max(Integer.parseInt(matcher.group(1)), 1), 12);
+    }
+
+    /** 给冲突补上 gapHours 与 shiftSuggestion；不适用间隔规则的冲突只留 gapHours=0。 */
+    private void attachGapAdvice(Map<String, Object> conflict) {
+        int gapHours = suggestGapHours((String) conflict.get("advice"));
+        conflict.put("gapHours", gapHours);
+        if (gapHours <= 0) {
+            return;
+        }
+        LocalTime source = parseTime(conflict.get("sourceRemindTime"));
+        LocalTime existing = parseTime(conflict.get("existingRemindTime"));
+        if (source == null || existing == null) {
+            conflict.put("shiftSuggestion", "两者需间隔至少 " + gapHours + " 小时，请核对目前的提醒时间。");
+            return;
+        }
+        boolean sourceFirst = source.isBefore(existing);
+        String laterName = sourceFirst ? (String) conflict.get("existingMedicine")
+                : (String) conflict.get("sourceMedicine");
+        LocalTime later = sourceFirst ? existing : source;
+        LocalTime earlier = sourceFirst ? source : existing;
+        LocalTime target = earlier.plusHours(gapHours);
+        if (later.isBefore(target)) {
+            conflict.put("shiftSuggestion", "两者需间隔至少 " + gapHours + " 小时：「" + laterName
+                    + "」当前提醒 " + later + "，建议移到 " + target + " 之后。");
+        } else {
+            conflict.put("shiftSuggestion", "两者需间隔至少 " + gapHours
+                    + " 小时：当前提醒时间已错开（" + earlier + " / " + later + "），按现有时刻即可。");
+        }
+    }
+
+    private LocalTime parseTime(Object value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return LocalTime.parse(value.toString());
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     private void collectPairConflicts(MedicationPlan planA, MedicationPlan planB,
                                       Map<String, Map<String, Object>> unique) {
-        String a = normalize(planA.getMedicineName());
-        String b = normalize(planB.getMedicineName());
+        // 用成分而不是商品名做比对：阿司匹林与拜阿司匹灵、络活喜与氨氯地平都能对上
+        String a = DrugCatalog.ingredientOf(planA.getMedicineName());
+        String b = DrugCatalog.ingredientOf(planB.getMedicineName());
         if (a.isEmpty() || b.isEmpty()) {
             return;
         }
         String pairKey = a.compareTo(b) <= 0 ? a + "|" + b : b + "|" + a;
-        if (a.equals(b)) {
-            unique.putIfAbsent(pairKey + "|重复用药", conflict("high", "重复用药",
+        if (DrugCatalog.sameIngredient(planA.getMedicineName(), planB.getMedicineName())) {
+            unique.putIfAbsent(pairKey + "|重复用药", withSource(conflict("high", "重复用药",
                     planA.getMedicineName() + " 与 " + planB.getMedicineName()
-                            + " 成分相同，同时服用可能造成药物过量。",
+                            + " 为同一成分（" + a + "），同时服用可能造成药物过量。",
                     "核对两条计划的剂量与提醒时间，确认为同一种药时保留一条即可。",
-                    planA.getMedicineName(), planB));
+                    planA.getMedicineName(), planB), planA));
             return;
         }
         Set<String> seenCategory = new HashSet<>();
@@ -210,11 +385,22 @@ public class DrugInteractionService {
             boolean hit = matches(a, rule.sideA(), b, rule.sideB())
                     || matches(a, rule.sideB(), b, rule.sideA());
             if (hit && seenCategory.add(rule.category())) {
-                unique.putIfAbsent(pairKey + "|" + rule.category(),
-                        conflict(rule.level(), rule.category(), rule.effect(), rule.advice(),
-                                planA.getMedicineName(), planB));
+                Map<String, Object> conflict = withSource(conflict(rule.level(), rule.category(), rule.effect(),
+                        rule.advice(), planA.getMedicineName(), planB), planA);
+                conflict.put("newIngredient", a);
+                conflict.put("ingredient", b);
+                unique.putIfAbsent(pairKey + "|" + rule.category(), conflict);
             }
         }
+    }
+
+    /** 补上冲突前半条（planA）的计划信息，错开建议要同时看两条计划的提醒时间。 */
+    private Map<String, Object> withSource(Map<String, Object> conflict, MedicationPlan source) {
+        conflict.put("sourcePlanId", source.getId());
+        conflict.put("sourceMedicine", source.getMedicineName());
+        conflict.put("sourceRemindTime",
+                source.getRemindTime() == null ? null : source.getRemindTime().toString());
+        return conflict;
     }
 
     private Map<String, Object> conflict(String level, String category, String effect, String advice,

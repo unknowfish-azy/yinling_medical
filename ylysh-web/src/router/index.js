@@ -1,8 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { getCommunityToken, getElderToken, getToken } from '../utils/auth'
+import { nextTick } from 'vue'
+import { getAdminToken, getCommunityToken, getElderToken, getToken } from '../utils/auth'
 
 const routes = [
-  { path: '/', redirect: '/dashboard' },
+  { path: '/', redirect: '/home' },
   {
     path: '/login',
     name: 'Login',
@@ -22,6 +23,18 @@ const routes = [
     meta: { title: '社区工作台登录', standalone: true }
   },
   {
+    path: '/admin/login',
+    name: 'AdminLogin',
+    component: () => import('../views/AdminLoginView.vue'),
+    meta: { title: '管理后台登录', standalone: true }
+  },
+  {
+    path: '/admin',
+    name: 'AdminConsole',
+    component: () => import('../views/AdminConsole.vue'),
+    meta: { title: '系统管理后台', standalone: true, requiresAdmin: true }
+  },
+  {
     path: '/community',
     name: 'CommunityWorkbench',
     component: () => import('../views/CommunityWorkbench.vue'),
@@ -31,7 +44,14 @@ const routes = [
     path: '/screen',
     name: 'BigScreen',
     component: () => import('../views/BigScreen.vue'),
-    meta: { title: '用药数据驾驶舱', standalone: true, requiresFamily: true }
+    meta: { title: '照护态势驾驶舱', standalone: true, requiresFamily: true }
+  },
+  {
+    path: '/home',
+    name: 'HomeIndex',
+    component: () => import('../views/HomeIndex.vue'),
+    // 首页自带门户侧栏，不再叠加全局上下文栏
+    meta: { title: '照护智能入口', hideContext: true }
   },
   {
     path: '/dashboard',
@@ -43,7 +63,14 @@ const routes = [
     path: '/agent',
     name: 'AgentAssistant',
     component: () => import('../views/AgentAssistant.vue'),
-    meta: { title: 'AI 照护助手' }
+    // 对话页本身带右侧依据栏，避免与全局上下文栏重复
+    meta: { title: '照护决策智能体', hideContext: true }
+  },
+  {
+    path: '/tasks',
+    name: 'EdaTaskCenter',
+    component: () => import('../views/EdaTaskCenter.vue'),
+    meta: { title: '智能体任务中心' }
   },
   {
     path: '/weekly',
@@ -52,16 +79,69 @@ const routes = [
     meta: { title: '健康周报' }
   },
   {
+    path: '/medical-report',
+    name: 'MedicalReport',
+    component: () => import('../views/MedicalReport.vue'),
+    meta: { title: '就诊报告' }
+  },
+  {
+    // 家属上传的病历原件：只有本家庭绑定的老人可见，社区端据此做护理
+    path: '/cases',
+    name: 'MedicalCaseArchive',
+    component: () => import('../views/MedicalCaseArchive.vue'),
+    meta: { title: '病例档案' }
+  },
+  {
+    path: '/care',
+    name: 'FamilyCare',
+    component: () => import('../views/FamilyCare.vue'),
+    meta: { title: '家庭协作' }
+  },
+  {
     path: '/plan',
     name: 'PlanManage',
     component: () => import('../views/PlanManage.vue'),
     meta: { title: '用药计划管理' }
   },
   {
+    path: '/plan/safety',
+    name: 'MedicationSafety',
+    component: () => import('../views/MedicationSafety.vue'),
+    meta: { title: '在服用药安全' }
+  },
+  {
     path: '/records',
     name: 'RecordList',
     component: () => import('../views/RecordList.vue'),
     meta: { title: '用药记录列表' }
+  },
+  {
+    // 家属主动提醒：老人端数字护士朗读并回执
+    path: '/remind',
+    name: 'FamilyReminder',
+    component: () => import('../views/FamilyReminder.vue'),
+    meta: { title: '提醒与关怀' }
+  },
+  {
+    // 体征记录 + 复诊日程
+    path: '/health-track',
+    name: 'HealthTrack',
+    component: () => import('../views/HealthTrack.vue'),
+    meta: { title: '健康跟踪' }
+  },
+  {
+    // 一页式就医摘要，可打印/另存 PDF
+    path: '/travel-pack',
+    name: 'TravelPack',
+    component: () => import('../views/TravelPack.vue'),
+    meta: { title: '就医随身包' }
+  },
+  {
+    // 照护者负担评估与分工建议
+    path: '/caregiver',
+    name: 'CaregiverSupport',
+    component: () => import('../views/CaregiverSupport.vue'),
+    meta: { title: '照护者支持' }
   },
   {
     path: '/location',
@@ -97,31 +177,76 @@ const routes = [
     path: '/effect',
     name: 'EffectCenter',
     component: () => import('../views/EffectCenter.vue'),
-    meta: { title: '效果评估中心' }
+    meta: { title: '照护效果' }
+  },
+  {
+    // 决策深度：不确定性 / 因果稳健性 / 最优分配 / 知识推理
+    path: '/depth',
+    name: 'DepthCenter',
+    component: () => import('../views/DepthCenter.vue'),
+    meta: { title: '决策深度' }
+  },
+  {
+    // 用药知识：照顾者侧的用药素养（图谱 + 测评 + 掌握度），不进老人端
+    path: '/kg',
+    name: 'KnowledgeGraph',
+    component: () => import('../views/KnowledgeGraph.vue'),
+    meta: { title: '用药知识图谱' }
+  },
+  {
+    path: '/kg/library',
+    name: 'DrugLibrary',
+    component: () => import('../views/DrugLibrary.vue'),
+    meta: { title: '用药知识库' }
+  },
+  {
+    path: '/kg/quiz',
+    name: 'KnowledgeQuiz',
+    component: () => import('../views/KnowledgeQuiz.vue'),
+    meta: { title: '用药知识测评' }
+  },
+  {
+    path: '/kg/review',
+    name: 'KnowledgeReview',
+    component: () => import('../views/KnowledgeReview.vue'),
+    meta: { title: '错题本与成长档案' }
+  },
+  {
+    path: '/rehearsal',
+    name: 'RehearsalPractice',
+    component: () => import('../views/RehearsalPractice.vue'),
+    // 演练页自带场景侧栏，保证对话区宽度
+    meta: { title: '照护沟通演练', hideContext: true }
+  },
+  {
+    path: '/community-care',
+    name: 'CommunityCare',
+    component: () => import('../views/CommunityCare.vue'),
+    meta: { title: '社区关怀' }
   },
   {
     path: '/model',
     name: 'ModelCenter',
     component: () => import('../views/ModelCenter.vue'),
-    meta: { title: 'AI 模型中心' }
+    meta: { title: 'AI 模型中心', requiresAdmin: true, hideContext: true }
   },
   {
     path: '/cloud',
     name: 'CloudCenter',
     component: () => import('../views/CloudCenter.vue'),
-    meta: { title: '华为云能力中心' }
+    meta: { title: '华为云能力中心', requiresAdmin: true, hideContext: true }
   },
   {
     path: '/audit',
     name: 'AuditLog',
     component: () => import('../views/AuditLog.vue'),
-    meta: { title: '安全审计日志' }
+    meta: { title: '隐私与访问记录' }
   },
   {
     path: '/device',
     name: 'DeviceSimulator',
     component: () => import('../views/DeviceSimulator.vue'),
-    meta: { title: 'IoT 设备模拟器' }
+    meta: { title: 'IoT 设备管理', requiresAdmin: true, hideContext: true }
   },
   {
     path: '/elderly',
@@ -136,7 +261,27 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach((to) => {
+/**
+ * View Transitions 渐进增强
+ * 只有家庭端同布局页面之间才做原生转场；支持度不足或用户减少动效时直接跳过。
+ */
+function canUseViewTransition(to, from) {
+  if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return false
+  if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false
+  if (!from || !from.name || to.path === from.path) return false
+  if (to.meta.standalone || from.meta.standalone) return false
+  if (to.meta.requiresAdmin || from.meta.requiresAdmin) return false
+  if (to.meta.requiresCommunity || from.meta.requiresCommunity) return false
+  return true
+}
+
+router.beforeEach(async (to, from) => {
+  // 管理后台使用独立账号体系
+  if (to.meta.requiresAdmin && !getAdminToken()) {
+    return { path: '/admin/login', query: { redirect: to.fullPath } }
+  }
+  // 仅管理员可进的页面（如 /model、/cloud、/device）只需管理员令牌，不再要求家属端登录
+  if (to.meta.requiresAdmin) return true
   // 社区工作台使用独立账号体系
   if (to.meta.requiresCommunity && !getCommunityToken()) {
     return { path: '/community/login', query: { redirect: to.fullPath } }
@@ -154,12 +299,26 @@ router.beforeEach((to) => {
   if (!getToken()) {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
+  if (canUseViewTransition(to, from)) {
+    await new Promise((resolve) => {
+      try {
+        document.startViewTransition(async () => {
+          document.body.classList.add('vt-active')
+          resolve()
+          await nextTick()
+          window.setTimeout(() => document.body.classList.remove('vt-active'), 420)
+        })
+      } catch {
+        resolve()
+      }
+    })
+  }
   return true
 })
 
 router.afterEach((to) => {
   const title = to.meta.title
-  document.title = title ? `${title} · 银铃药守` : '银铃药守 · 家属看板'
+  document.title = title ? `${title} · 银铃药守` : '银铃药守 · 照护决策智能体'
 })
 
 export default router

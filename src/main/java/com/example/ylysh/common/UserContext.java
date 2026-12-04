@@ -13,6 +13,8 @@ public final class UserContext {
     public static final String ROLE_ELDER = "elder";
     /** 社区端角色（网格员 / 社区医生） */
     public static final String ROLE_COMMUNITY = "community";
+    /** 管理员角色：仅可访问管理后台接口 */
+    public static final String ROLE_ADMIN = "admin";
 
     private static final ThreadLocal<Long> USER_ID = new ThreadLocal<>();
     private static final ThreadLocal<String> ROLE = new ThreadLocal<>();
@@ -42,6 +44,10 @@ public final class UserContext {
 
     public static boolean isCommunity() {
         return ROLE_COMMUNITY.equals(ROLE.get());
+    }
+
+    public static boolean isAdmin() {
+        return ROLE_ADMIN.equals(ROLE.get());
     }
 
     public static void clear() {

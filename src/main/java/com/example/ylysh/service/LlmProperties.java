@@ -1,0 +1,99 @@
+package com.example.ylysh.service;
+
+import lombok.Data;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 大模型配置：主端点 + 备用端点链。
+ * <p>
+ * 为什么要有备用端点：云上大模型是外部依赖，限流、欠费、地域故障都会让主端点整体不可用。
+ * 之前只有一个端点，一失败整条问答链路就退回规则引擎；有了备用端点，
+ * 主端点失败时可以先换一家继续答，规则引擎变成最后一道兜底而不是第一反应。
+ * <p>
+ * 备用端点用 YAML 列表声明（环境变量不方便表达列表），格式见 {@code application.yml} 的
+ * {@code agent.llm.fallbacks}；endpoint 或 model 留空的条目会被自动忽略，便于用 Profile 覆盖。
+ */
+@Data
+@Component
+@ConfigurationProperties(prefix = "agent.llm")
+public class LlmProperties {
+
+    /** 总开关：关闭时所有调用直接抛错，由上层降级 */
+    private boolean enabled = false;
+
+    /** 主端点（OpenAI 兼容），如 https://api.modelarts-maas.com/v1 */
+    private String endpoint = "";
+
+    private String apiKey = "";
+
+    private String model = "";
+
+    /**
+     * 轻量模型（可选）：短问题、结果润色等低复杂度调用走这里，降低时延与成本。
+     * 留空则全部走 {@link #model}，不影响现有部署。
+     */
+    private String lightModel = "";
+
+    /** 展示用的提供方标签，如 modelarts / pangu / openai */
+    private String provider = "auto";
+
+    /**
+     * 推理强度：low / medium / high，仅对支持 {@code reasoning_effort} 的推理模型发送。
+     * <p>
+     * 留空表示请求体不带该字段，普通对话模型（deepseek-chat、pangu-chat 等）不受影响；
+     * 配置后推理模型会在回答前投入更多思考预算，适合复杂取数与多约束问答。
+     */
+    private String reasoningEffort = "";
+
+    private int timeoutSeconds = 20;
+
+    private int maxTokens = 500;
+
+    /** 向量模型，留空则知识库只用关键词检索 */
+    private String embeddingModel = "";
+
+    /** 路由策略：priority=按配置顺序；least-inflight=同优先级内按当前并发最少优先 */
+    private String routing = "priority";
+
+    /** 轻量模型调用失败时，是否在同一端点回退主模型再试一次 */
+    private boolean lightFallbackToPrimary = true;
+
+    /** 备用端点，按声明顺序尝试 */
+    private List<Fallback> fallbacks = new ArrayList<>();
+
+    private Circuit circuit = new Circuit();
+
+    /** 一个备用端点 */
+    @Data
+    public static class Fallback {
+
+        /** 展示名，如 deepseek / spark；留空则用 model 代替 */
+        private String name;
+
+        private String endpoint;
+
+        private String apiKey;
+
+        private String model;
+
+        /** 留空继承主端点配置 */
+        private Integer timeoutSeconds;
+
+        private Integer maxTokens;
+
+        private String embeddingModel;
+    }
+
+    /** 熔断参数：连续失败几次开始冷却、冷却多久 */
+    @Data
+    public static class Circuit {
+
+        private int failureThreshold = 2;
+
+        private int cooldownSeconds = 60;
+    }
+}

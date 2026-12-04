@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -15,9 +16,13 @@ import java.io.IOException;
 
 /**
  * 药盒图片识别接口，供家属端「拍照识别 / 本地上传」调用。
+ * <p>
+ * 路径必须在 {@code /api/**} 之下：鉴权拦截器只拦这一段，挂在根路径的 {@code /ocr}
+ * 等于把付费的云 OCR 变成匿名可刷的公开代理。
  */
 @Slf4j
 @RestController
+@RequestMapping("/api")
 @RequiredArgsConstructor
 public class OcrController {
 

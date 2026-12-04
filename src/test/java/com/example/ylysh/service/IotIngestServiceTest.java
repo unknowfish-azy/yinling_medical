@@ -53,6 +53,12 @@ class IotIngestServiceTest {
     private CommunityWorkOrderService communityWorkOrderService;
     @Mock
     private LocationService locationService;
+    @Mock
+    private NotifyBlockRuleService notifyBlockRuleService;
+    @Mock
+    private IotEventDeduper iotEventDeduper;
+    @Mock
+    private AlertRuleService alertRuleService;
 
     private IotIngestService service;
     private IotDevice band;
@@ -63,7 +69,10 @@ class IotIngestServiceTest {
     void setUp() {
         service = new IotIngestService(iotDeviceService, iotEventService, elderService,
                 voiceRecordService, emergencyEventService, familyElderService,
-                eventStreamService, communityWorkOrderService, locationService);
+                eventStreamService, communityWorkOrderService, locationService,
+                notifyBlockRuleService, iotEventDeduper, alertRuleService);
+        when(iotEventDeduper.inspect(any(), anyString(), any(), any()))
+                .thenReturn(new IotEventDeduper.Result("fp-test", false, null, null, 0.8));
 
         elder = new Elder();
         elder.setId(1L);

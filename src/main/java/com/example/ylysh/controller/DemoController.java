@@ -57,10 +57,13 @@ public class DemoController {
      */
     @PostMapping("/location-trail")
     public Result<Map<String, Object>> simulateLocationTrail(
-            @RequestParam(required = false) String date) {
-        Elder elder = firstBoundElder();
+            @RequestParam(required = false) String date,
+            @RequestParam(required = false) Long elderId) {
+        Elder elder = writableElderOrFirst(elderId);
         if (elder == null) {
-            return Result.fail("当前账号还没有绑定老人，请先到「老人绑定」页添加");
+            return Result.fail(elderId == null
+                    ? "当前账号还没有绑定老人，请先到「老人绑定」页添加"
+                    : "该老人不在您的绑定范围内，或您没有写入权限");
         }
         try {
             LocalDate day = LocalDate.now();
@@ -183,12 +186,36 @@ public class DemoController {
         return Result.ok(data);
     }
 
+    /**
+     * 演示接口会写入轨迹、呼救与用药记录，{@code /reset-all} 还会物理删除近 60 天数据，
+     * 所以这里只挑「可写」的老人；只读成员不该因为绑定关系就拿到演示写权限。
+     */
     private Elder firstBoundElder() {
         List<Long> elderIds = familyElderService.elderIdsOf(UserContext.getUserId());
         if (elderIds.isEmpty()) {
             return null;
         }
-        return elderService.getById(elderIds.get(0));
+        Long writableId = elderIds.stream()
+                .filter(elderId -> familyElderService.canWrite(UserContext.getUserId(), elderId))
+                .findFirst()
+                .orElse(null);
+        return writableId == null ? null : elderService.getById(writableId);
+    }
+
+    /**
+     * 指定老人时先校验绑定与写权限，避免前端下拉选了谁、演示数据却写到第一位老人名下。
+     * 未指定时沿用原有「第一位可写老人」行为。
+     */
+    private Elder writableElderOrFirst(Long elderId) {
+        if (elderId == null) {
+            return firstBoundElder();
+        }
+        Long userId = UserContext.getUserId();
+        if (!familyElderService.elderIdsOf(userId).contains(elderId)
+                || !familyElderService.canWrite(userId, elderId)) {
+            return null;
+        }
+        return elderService.getById(elderId);
     }
 
     /**
@@ -197,9 +224,12 @@ public class DemoController {
      */
     @PostMapping("/reset-all")
     public Result<Map<String, Object>> resetAll() {
-        List<Elder> elders = familyElderService.eldersOf(UserContext.getUserId());
+        List<Elder> elders = familyElderService.eldersOf(UserContext.getUserId()).stream()
+                // 重建演示数据会物理删除近 60 天记录，只读成员不能触发
+                .filter(elder -> familyElderService.canWrite(UserContext.getUserId(), elder.getId()))
+                .toList();
         if (elders.isEmpty()) {
-            return Result.fail("当前账号还没有绑定老人，请先到「老人绑定」页添加");
+            return Result.fail("当前账号没有可操作的老人（只读成员不能重建演示数据）");
         }
         List<Long> elderIds = elders.stream().map(Elder::getId).toList();
         LocalDateTime windowStart = LocalDate.now().minusDays(59).atStartOfDay();

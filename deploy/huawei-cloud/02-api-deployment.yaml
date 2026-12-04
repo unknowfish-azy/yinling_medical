@@ -1,0 +1,81 @@
+# API 角色：只创建、查询、取消任务与处理审批，不执行任务。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ylysh-api
+  namespace: ylysh
+  labels:
+    app: ylysh-api
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: ylysh-api
+  template:
+    metadata:
+      labels:
+        app: ylysh-api
+      annotations:
+        # 让 AOM 采集 stdout 日志；文件日志另由 hostPath/obs 侧车处理
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/actuator/prometheus"
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: api
+          image: swr.cn-north-4.myhuaweicloud.com/ylysh/yinling-medguard:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: ylysh-config
+            - secretRef:
+                name: ylysh-secret
+          env:
+            - name: EDA_WORKER_ENABLED
+              value: "false"
+            - name: EDA_WATCHDOG_ENABLED
+              value: "true"
+            - name: JAVA_OPTS
+              value: "-XX:MaxRAMPercentage=70 -XX:+UseG1GC"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "768Mi"
+            limits:
+              cpu: "2"
+              memory: "1536Mi"
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            failureThreshold: 30
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                # 先摘流量再停机，配合 graceful shutdown 把在途请求处理完
+                command: ["sh", "-c", "sleep 5"]

@@ -1,9 +1,10 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { resetAllDemo } from '../api/demo'
 
+const route = useRoute()
 const router = useRouter()
 const visible = ref(false)
 const resetting = ref(false)
@@ -57,7 +58,7 @@ async function resetAll() {
 
 <template>
   <div class="demo-guide">
-    <button type="button" class="guide-fab" @click="visible = true">演示引导</button>
+    <button v-if="route.path !== '/home'" type="button" class="guide-fab" @click="visible = true">演示引导</button>
 
     <el-drawer v-model="visible" title="演示引导" size="380px">
       <p class="guide-intro">
@@ -99,26 +100,26 @@ async function resetAll() {
   z-index: 1500;
   padding: 11px 20px;
   font-size: 14px;
-  font-weight: 600;
-  color: #ffffff;
-  background: linear-gradient(135deg, #0d9488, #14b8a6);
-  border: none;
+  font-weight: 650;
+  color: #06322c;
+  background: linear-gradient(135deg, #d8fff7, #8ff2e2);
+  border: 1px solid rgba(255, 255, 255, 0.7);
   border-radius: 999px;
-  box-shadow: 0 8px 22px rgba(13, 148, 136, 0.32);
+  box-shadow: 0 14px 28px -14px rgba(15, 118, 110, 0.5);
   cursor: pointer;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .guide-fab:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 26px rgba(13, 148, 136, 0.4);
+  box-shadow: 0 18px 32px -14px rgba(15, 118, 110, 0.55);
 }
 
 .guide-intro {
   margin: 0 0 16px;
   font-size: 13px;
   line-height: 1.7;
-  color: #5b6b73;
+  color: var(--app-text-sub, #4d605b);
 }
 
 .guide-steps {
@@ -132,31 +133,32 @@ async function resetAll() {
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 12px 14px;
+  padding: 13px 15px;
   text-align: left;
-  background: #f7fafa;
-  border: 1px solid #e6efef;
-  border-radius: 12px;
+  background: var(--app-surface-2, #faf7ef);
+  border: 1px solid var(--app-border, rgba(16, 39, 36, 0.09));
+  border-radius: 14px;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
 }
 
 .guide-step:hover {
-  background: #ecfdf5;
-  border-color: #a7f3d0;
+  background: var(--app-surface, #fffdf8);
+  border-color: var(--app-border-strong, rgba(16, 39, 36, 0.16));
+  transform: translateY(-1px);
 }
 
 .step-index {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: 25px;
+  height: 25px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 12px;
   font-weight: 700;
-  color: #0f766e;
-  background: #d1fae5;
+  color: var(--app-primary, #0f766e);
+  background: var(--app-primary-soft, #e9f4f1);
   border-radius: 50%;
 }
 
@@ -169,32 +171,32 @@ async function resetAll() {
 
 .step-title {
   font-size: 14px;
-  font-weight: 600;
-  color: #10302c;
+  font-weight: 650;
+  color: var(--app-text, #102724);
 }
 
 .step-desc {
   font-size: 12px;
-  color: #7c8b93;
+  color: var(--app-text-muted, #8a9a94);
 }
 
 .step-arrow {
-  color: #9fb0b6;
+  color: var(--app-text-muted, #8a9a94);
   font-size: 18px;
 }
 
 .reset-title {
   margin: 0 0 6px;
   font-size: 14px;
-  font-weight: 600;
-  color: #10302c;
+  font-weight: 650;
+  color: var(--app-text, #102724);
 }
 
 .reset-desc {
   margin: 0 0 12px;
   font-size: 12px;
   line-height: 1.6;
-  color: #7c8b93;
+  color: var(--app-text-muted, #8a9a94);
 }
 
 .reset-btn {

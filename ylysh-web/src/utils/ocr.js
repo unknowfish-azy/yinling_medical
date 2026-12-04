@@ -9,10 +9,10 @@ function extractOcrText(payload, depth = 0) {
   return extractOcrText(payload.data, depth + 1)
 }
 
-/** 上传药盒图片到 /ocr，返回识别出的文字 */
+/** 上传药盒图片到 /api/ocr，返回识别出的文字 */
 export async function recognizeMedicineBox(file) {
   const formData = new FormData()
   formData.append('file', file)
-  const response = await request.post('/ocr', formData, { timeout: 30000 })
+  const response = await request.post('/api/ocr', formData, { timeout: 30000 })
   return extractOcrText(response?.data)
 }

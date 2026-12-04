@@ -6,7 +6,9 @@ import com.example.ylysh.entity.AuditLog;
 import com.example.ylysh.entity.CommunityUser;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.FamilyUser;
+import com.example.ylysh.entity.AdminUser;
 import com.example.ylysh.mapper.AuditLogMapper;
+import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.CommunityUserService;
 import com.example.ylysh.service.ElderService;
@@ -34,6 +36,7 @@ public class AuditLogServiceImpl extends ServiceImpl<AuditLogMapper, AuditLog>
     private final FamilyUserService familyUserService;
     private final ElderService elderService;
     private final CommunityUserService communityUserService;
+    private final AdminUserService adminUserService;
 
     @Override
     public void record(String action, String targetType, Object targetId, String detail, Long elderId) {
@@ -48,6 +51,26 @@ public class AuditLogServiceImpl extends ServiceImpl<AuditLogMapper, AuditLog>
             logEntity.setTargetType(targetType);
             logEntity.setTargetId(targetId == null ? null : String.valueOf(targetId));
             logEntity.setElderId(elderId);
+            logEntity.setDetail(truncate(detail));
+            logEntity.setIp(resolveIp());
+            logEntity.setCreateTime(LocalDateTime.now());
+            save(logEntity);
+        } catch (Exception e) {
+            log.warn("审计日志写入失败：action={}，target={}:{}", action, targetType, targetId, e);
+        }
+    }
+
+    @Override
+    public void recordAs(String role, Long userId, String username, String action,
+                         String targetType, Object targetId, String detail) {
+        try {
+            AuditLog logEntity = new AuditLog();
+            logEntity.setUserId(userId);
+            logEntity.setRole(role);
+            logEntity.setUsername(username);
+            logEntity.setAction(action);
+            logEntity.setTargetType(targetType);
+            logEntity.setTargetId(targetId == null ? null : String.valueOf(targetId));
             logEntity.setDetail(truncate(detail));
             logEntity.setIp(resolveIp());
             logEntity.setCreateTime(LocalDateTime.now());
@@ -72,6 +95,11 @@ public class AuditLogServiceImpl extends ServiceImpl<AuditLogMapper, AuditLog>
                 CommunityUser user = communityUserService.getById(userId);
                 if (user != null) {
                     return user.getRealName() != null ? user.getRealName() : user.getUsername();
+                }
+            } else if (UserContext.ROLE_ADMIN.equals(role)) {
+                AdminUser admin = adminUserService.getById(userId);
+                if (admin != null) {
+                    return admin.getRealName() != null ? admin.getRealName() : admin.getUsername();
                 }
             } else {
                 FamilyUser user = familyUserService.getById(userId);

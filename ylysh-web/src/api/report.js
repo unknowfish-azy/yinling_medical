@@ -12,3 +12,16 @@ export async function getWeeklyReport(elderId) {
   }
   return body?.data ?? {}
 }
+
+// GET /api/report/medical?elderId=&days=30
+// 就诊报告：用药清单、依从率、异常事件与风险提示，可打印或另存 PDF
+export async function getMedicalReport(elderId, days = 30) {
+  const response = await request.get('/api/report/medical', {
+    params: { ...(elderId ? { elderId } : {}), days }
+  })
+  const body = response?.data ?? {}
+  if (body?.code !== 0) {
+    throw new Error(body?.message || '就诊报告生成失败')
+  }
+  return body?.data ?? {}
+}

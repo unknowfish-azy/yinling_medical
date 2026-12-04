@@ -10,6 +10,10 @@ const ELDER_USER_KEY = 'ylysh_elder_user'
 const COMMUNITY_TOKEN_KEY = 'ylysh_community_token'
 const COMMUNITY_USER_KEY = 'ylysh_community_user'
 
+// 管理后台登录态独立存储，仅可访问 /api/admin/**
+const ADMIN_TOKEN_KEY = 'ylysh_admin_token'
+const ADMIN_USER_KEY = 'ylysh_admin_user'
+
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY) || ''
 }
@@ -85,4 +89,26 @@ export function setCommunityAuth({ token, user }) {
 export function clearCommunityAuth() {
   localStorage.removeItem(COMMUNITY_TOKEN_KEY)
   localStorage.removeItem(COMMUNITY_USER_KEY)
+}
+
+export function getAdminToken() {
+  return localStorage.getItem(ADMIN_TOKEN_KEY) || ''
+}
+
+export function getAdminUser() {
+  try {
+    return JSON.parse(localStorage.getItem(ADMIN_USER_KEY) || 'null')
+  } catch {
+    return null
+  }
+}
+
+export function setAdminAuth({ token, user }) {
+  if (token) localStorage.setItem(ADMIN_TOKEN_KEY, token)
+  if (user) localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(user))
+}
+
+export function clearAdminAuth() {
+  localStorage.removeItem(ADMIN_TOKEN_KEY)
+  localStorage.removeItem(ADMIN_USER_KEY)
 }

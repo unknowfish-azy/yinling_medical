@@ -37,6 +37,9 @@ public class NotifyPreference {
     /** 最低推送级别：info / warning / critical */
     private String minSeverity;
 
+    /** 每小时最多触达条数（各通道合计），0 表示不限制；critical 级不受此限制 */
+    private Integer maxPerHour;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updatedAt;
 }

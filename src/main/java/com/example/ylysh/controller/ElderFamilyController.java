@@ -35,16 +35,6 @@ import java.util.stream.Collectors;
 public class ElderFamilyController {
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
-    /** 用药计划状态：1-启用 */
-    private static final int PLAN_STATUS_ENABLED = 1;
-    /** 语音记录状态：3-已确认 */
-    private static final int RECORD_STATUS_CONFIRMED = 3;
-    /** 语音记录状态：5-需关注 */
-    private static final int RECORD_STATUS_ALERT = 5;
-    /** 语音记录状态：6-疑似漏服，7-严重漏服 */
-    private static final int RECORD_STATUS_SUSPECTED = 6;
-    private static final int RECORD_STATUS_SEVERE = 7;
-
     private final FamilyElderService familyElderService;
     private final FamilyUserService familyUserService;
     private final MedicationPlanService medicationPlanService;
@@ -53,7 +43,9 @@ public class ElderFamilyController {
     @GetMapping("/family")
     public Result<List<Map<String, Object>>> family() {
         List<FamilyElder> bindings = familyElderService.list(
-                Wrappers.<FamilyElder>lambdaQuery().eq(FamilyElder::getElderId, UserContext.getUserId()));
+                Wrappers.<FamilyElder>lambdaQuery()
+                        .eq(FamilyElder::getElderId, UserContext.getUserId())
+                        .eq(FamilyElder::getStatus, FamilyElder.STATUS_ACTIVE));
 
         List<Map<String, Object>> families = new ArrayList<>();
         for (FamilyElder binding : bindings) {
@@ -91,7 +83,7 @@ public class ElderFamilyController {
 
         List<MedicationPlan> plans = medicationPlanService.list(Wrappers.<MedicationPlan>lambdaQuery()
                 .eq(MedicationPlan::getElderId, elderId)
-                .eq(MedicationPlan::getStatus, PLAN_STATUS_ENABLED)
+                .eq(MedicationPlan::getStatus, MedicationPlan.STATUS_ENABLED)
                 .orderByAsc(MedicationPlan::getRemindTime));
 
         Map<Long, VoiceRecord> latestRecords = new HashMap<>();
@@ -141,13 +133,13 @@ public class ElderFamilyController {
     private String resolveState(MedicationPlan plan, VoiceRecord record, LocalTime now) {
         if (record != null && record.getStatus() != null) {
             int status = record.getStatus();
-            if (status == RECORD_STATUS_CONFIRMED) {
+            if (status == VoiceRecord.STATUS_CONFIRMED) {
                 return "taken";
             }
-            if (status == RECORD_STATUS_SUSPECTED || status == RECORD_STATUS_SEVERE) {
+            if (status == VoiceRecord.STATUS_SUSPECTED || status == VoiceRecord.STATUS_SEVERE) {
                 return "missed";
             }
-            if (status == RECORD_STATUS_ALERT) {
+            if (status == VoiceRecord.STATUS_ALERT) {
                 return "attention";
             }
             return "pending";

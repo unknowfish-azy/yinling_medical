@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import { getEmergencyList, handleEmergency, ackEmergency } from '../api/emergency'
 import { useEventStream } from '../composables/useEventStream'
@@ -22,6 +23,7 @@ const soundOn = ref(true)
 // 呼救升级链详情抽屉
 const detailVisible = ref(false)
 const detailRow = ref(null)
+const router = useRouter()
 
 let timer = null
 // SSE 事件合并刷新：短时间多次推送只触发一次加载
@@ -171,11 +173,16 @@ function detectEscalation(list) {
   playBeep()
 }
 
+// 轮询/SSE/手动刷新可能并发，旧响应后到会用旧状态覆盖新状态；只接受最新一次
+let loadSeq = 0
+
 async function loadEvents(silent = false) {
   if (silent && document.hidden) return
+  const seq = ++loadSeq
   if (!silent) loading.value = true
   try {
     const list = await getEmergencyList(undefined, { silent })
+    if (seq !== loadSeq) return
     allEvents.value = list
     detectNewPending(list)
     detectEscalation(list)
@@ -184,9 +191,10 @@ async function loadEvents(silent = false) {
       if (fresh) detailRow.value = fresh
     }
   } catch {
+    if (seq !== loadSeq) return
     // 网络/服务异常已由 request 拦截器统一提示
   } finally {
-    if (!silent) loading.value = false
+    if (!silent && seq === loadSeq) loading.value = false
   }
 }
 
@@ -208,6 +216,13 @@ async function ackEvent(row) {
 function openDetail(row) {
   detailRow.value = row
   detailVisible.value = true
+}
+
+/** 从呼救详情直接查看该老人的用药记录，减少二次查找 */
+function goElderRecords() {
+  const elderId = detailRow.value?.elderId
+  if (!elderId) return
+  router.push({ path: '/records', query: { elderId } })
 }
 
 async function markHandled(row) {
@@ -335,16 +350,31 @@ onBeforeUnmount(() => {
         stripe
         style="width: 100%"
         :row-class-name="({ row }) => (row.status === 0 ? 'pending-row' : '')"
+        @row-click="openDetail"
       >
         <template #empty>
           <el-empty description="暂无呼救事件，一切正常" :image-size="90" />
         </template>
         <el-table-column label="老人姓名" min-width="120">
-          <template #default="{ row }">{{ row.elderlyName || '未填写' }}</template>
+          <template #default="{ row }">
+            <button
+              type="button"
+              class="name-btn"
+              title="查看呼救详情"
+              @click.stop="openDetail(row)"
+            >
+              {{ row.elderlyName || '未填写' }}
+            </button>
+          </template>
         </el-table-column>
         <el-table-column label="联系电话" width="140">
           <template #default="{ row }">
-            <a v-if="row.phone" class="tel-link" :href="`tel:${row.phone}`">{{ row.phone }}</a>
+            <a
+              v-if="row.phone"
+              class="tel-link"
+              :href="`tel:${row.phone}`"
+              @click.stop
+            >{{ row.phone }}</a>
             <span v-else class="done-text">-</span>
           </template>
         </el-table-column>
@@ -383,16 +413,16 @@ onBeforeUnmount(() => {
                 v-if="!row.ackTime"
                 type="warning"
                 size="small"
-                @click="ackEvent(row)"
+                @click.stop="ackEvent(row)"
               >
                 我已知晓
               </el-button>
-              <el-button type="danger" size="small" @click="markHandled(row)">
+              <el-button type="danger" size="small" @click.stop="markHandled(row)">
                 标记已处理
               </el-button>
             </template>
             <span v-else class="done-text">已完成</span>
-            <el-button link type="primary" size="small" @click="openDetail(row)">链路</el-button>
+            <el-button link type="primary" size="small" @click.stop="openDetail(row)">链路</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -422,6 +452,21 @@ onBeforeUnmount(() => {
         </el-tag>
       </div>
 
+      <div v-if="detailRow" class="detail-meta">
+        <div class="meta-item">
+          <span class="meta-label">处理人</span>
+          <span>{{ detailRow.handleBy || (detailRow.status === 1 ? '家属' : '待处理') }}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">处理备注</span>
+          <span>{{ detailRow.handleRemark || '—' }}</span>
+        </div>
+        <div v-if="detailRow.secondContact" class="meta-item">
+          <span class="meta-label">第二联系人</span>
+          <span>{{ detailRow.secondContact }}</span>
+        </div>
+      </div>
+
       <el-timeline class="detail-timeline">
         <el-timeline-item
           v-for="(node, index) in timeline"
@@ -435,6 +480,16 @@ onBeforeUnmount(() => {
       </el-timeline>
 
       <div v-if="detailRow" class="detail-actions">
+        <a v-if="detailRow.phone" class="detail-call" :href="`tel:${detailRow.phone}`">
+          拨打电话 {{ detailRow.phone }}
+        </a>
+        <el-button
+          v-if="detailRow.elderId"
+          plain
+          @click="goElderRecords"
+        >
+          查看老人记录
+        </el-button>
         <el-button
           v-if="detailRow.status === 0 && !detailRow.ackTime"
           type="warning"
@@ -582,5 +637,190 @@ onBeforeUnmount(() => {
 
 :deep(.pending-row) {
   background: #fff5f5;
+}
+
+/* ===== 2026-11 视觉改版：静谧医疗科技 ===== */
+/* 告警条保留醒目度，但收敛为浅珊瑚底 + 左侧竖条，不铺满大红 */
+.sos-banner {
+  margin-bottom: 18px;
+  border-radius: var(--app-radius-md, 14px);
+  border-left: 3px solid var(--app-danger, #d95563);
+  background: rgba(217, 85, 99, 0.08);
+  box-shadow: var(--app-shadow-sm, 0 1px 2px rgba(10, 47, 43, 0.04), 0 10px 26px -20px rgba(10, 47, 43, 0.3));
+}
+
+.sos-banner :deep(.el-alert__title) {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #8f2f3a;
+}
+
+.sos-banner :deep(.el-alert__description) {
+  color: #7d4a50;
+}
+
+.stat-card {
+  background: var(--app-surface, #fffdf8);
+  border: 1px solid var(--app-border, rgba(16, 39, 36, 0.09));
+  border-radius: var(--app-radius-lg, 22px);
+  box-shadow: var(--app-shadow-sm, 0 1px 2px rgba(10, 47, 43, 0.04), 0 10px 26px -20px rgba(10, 47, 43, 0.3));
+}
+
+.stat-label {
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.stat-value {
+  font-size: 32px;
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--app-text, #102724);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-value.danger {
+  color: var(--app-danger, #d95563);
+}
+
+.stat-value.success {
+  color: var(--app-primary, #0f766e);
+}
+
+/* 未处理呼救行：浅珊瑚底 + 首列 3px 珊瑚竖条 */
+:deep(.pending-row > td.el-table__cell) {
+  background: rgba(217, 85, 99, 0.05);
+}
+
+:deep(.pending-row > td.el-table__cell:first-child) {
+  box-shadow: inset 3px 0 0 var(--app-danger, #d95563);
+}
+
+.done-text {
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.tel-link {
+  color: var(--app-primary, #0f766e);
+}
+
+.ack-done {
+  color: var(--app-primary, #0f766e);
+}
+
+.ack-waiting {
+  color: var(--app-danger, #d95563);
+}
+
+.detail-head {
+  border-bottom-color: var(--app-border, rgba(16, 39, 36, 0.09));
+}
+
+.detail-name {
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--app-text, #102724);
+}
+
+.detail-sub {
+  font-size: 12px;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.node-title {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--app-text, #102724);
+}
+
+.node-desc {
+  color: var(--app-text-muted, #8a9a94);
+}
+
+/* 整行可点开链路详情；表格内的操作仍各自独立触发 */
+:deep(.el-table__row) {
+  cursor: pointer;
+}
+
+.name-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-bottom: 1px dashed transparent;
+  transition: color var(--app-transition, 0.2s ease), border-color var(--app-transition, 0.2s ease);
+}
+
+.name-btn:hover,
+.name-btn:focus-visible {
+  color: var(--app-primary, #0f766e);
+  border-bottom-color: currentColor;
+}
+
+.name-btn:focus-visible {
+  outline: 2px solid var(--app-primary, #0f766e);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.detail-meta {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--app-border, rgba(16, 39, 36, 0.09));
+  border-radius: var(--app-radius-md, 14px);
+  background: var(--app-surface-2, #faf7ef);
+  font-size: 12px;
+  color: var(--app-text-sub, #4d605b);
+}
+
+.meta-item {
+  display: flex;
+  gap: 10px;
+}
+
+.meta-label {
+  flex: 0 0 68px;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.detail-actions {
+  flex-wrap: wrap;
+}
+
+.detail-call {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 15px;
+  border: 1px solid var(--page-accent-border, rgba(15, 118, 110, 0.28));
+  border-radius: 8px;
+  background: var(--page-accent-soft, rgba(15, 118, 110, 0.1));
+  color: var(--app-primary, #0f766e);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background var(--app-transition, 0.2s ease), border-color var(--app-transition, 0.2s ease);
+}
+
+.detail-call:hover,
+.detail-call:focus-visible {
+  border-color: var(--app-primary, #0f766e);
+  background: rgba(15, 118, 110, 0.16);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .name-btn,
+  .detail-call {
+    transition: none;
+  }
 }
 </style>

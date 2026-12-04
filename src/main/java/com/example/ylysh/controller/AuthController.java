@@ -1,5 +1,6 @@
 package com.example.ylysh.controller;
 
+import com.example.ylysh.common.RateLimitService;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.config.JwtUtil;
@@ -34,6 +35,7 @@ public class AuthController {
     private final FamilyElderService familyElderService;
     private final ElderService elderService;
     private final JwtUtil jwtUtil;
+    private final RateLimitService rateLimitService;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -46,6 +48,10 @@ public class AuthController {
         String password = body.getOrDefault("password", "");
         if (username.isEmpty() || password.isEmpty()) {
             return Result.fail("请输入账号和密码");
+        }
+        // 同一账号 5 分钟内最多尝试 10 次，避免脚本暴力猜测密码
+        if (!rateLimitService.tryAcquire("login:" + username.toLowerCase(), 10, 5 * 60 * 1000L)) {
+            return Result.fail("登录尝试过于频繁，请 5 分钟后再试");
         }
 
         FamilyUser user = familyUserService.findByUsername(username);
@@ -80,12 +86,9 @@ public class AuthController {
         user.setNickname(nickname.isEmpty() ? username : nickname);
         familyUserService.save(user);
 
-        if (body.get("elderIds") instanceof List<?> elderIds) {
-            for (Object id : elderIds) {
-                if (id instanceof Number number) {
-                    familyElderService.bind(user.getId(), number.longValue(), "家属");
-                }
-            }
+        // 注册时可选填绑定码：仅凭码申请，不再接受直接传 elderIds 绑定
+        if (body.get("bindCode") instanceof String bindCode && !bindCode.isBlank()) {
+            familyElderService.bindByCode(user.getId(), bindCode.trim(), "家属");
         }
         return Result.ok(buildLoginResult(user));
     }

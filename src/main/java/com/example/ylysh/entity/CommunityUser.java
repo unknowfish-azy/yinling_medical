@@ -42,6 +42,10 @@ public class CommunityUser {
     /** 0-停用，1-启用 */
     private Integer status;
 
+    /** 最后登录时间 */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime lastLoginAt;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createdAt;
 

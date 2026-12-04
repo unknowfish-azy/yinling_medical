@@ -1,17 +1,24 @@
 package com.example.ylysh.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.example.ylysh.entity.CommunityUser;
 import com.example.ylysh.entity.CommunityWorkOrder;
+import com.example.ylysh.entity.CommunityWorkOrderEvent;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.mapper.CommunityWorkOrderMapper;
+import com.example.ylysh.mapper.CommunityWorkOrderSeqMapper;
+import com.example.ylysh.service.CommunityNotificationService;
 import com.example.ylysh.service.CommunityUserService;
+import com.example.ylysh.service.CommunityWorkOrderEventService;
 import com.example.ylysh.service.CommunityWorkOrderService;
 import com.example.ylysh.service.ElderService;
+import com.example.ylysh.service.EventStreamService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -19,6 +26,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,14 +42,11 @@ import java.util.stream.Collectors;
 public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrderMapper, CommunityWorkOrder>
         implements CommunityWorkOrderService {
 
-    /** 0-待接单 */
-    private static final int STATUS_PENDING = 0;
-    /** 1-处理中 */
-    private static final int STATUS_PROCESSING = 1;
-    /** 2-已完成 */
-    private static final int STATUS_DONE = 2;
-    /** 3-已超时（等待重派后接单） */
-    private static final int STATUS_OVERDUE = 3;
+    /**
+     * 列表筛选用查询态：1 小时内临期且尚未超时。
+     * 不是工单状态，绝不落库，因此用 QUERY_ 前缀与 STATUS_ 区分开。
+     */
+    private static final int QUERY_DUE_SOON = 4;
 
     /** 超时重派后的二次处理时限（分钟） */
     private static final int REDISPATCH_MINUTES = 30;
@@ -50,8 +55,13 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
 
     private final CommunityUserService communityUserService;
     private final ElderService elderService;
+    private final EventStreamService eventStreamService;
+    private final CommunityWorkOrderEventService eventService;
+    private final CommunityNotificationService notificationService;
+    private final CommunityWorkOrderSeqMapper seqMapper;
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public CommunityWorkOrder createOrder(Long elderId, String elderName, String elderPhone,
                                           String source, String title, String content, String riskLevel) {
         CommunityWorkOrder order = new CommunityWorkOrder();
@@ -70,15 +80,18 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
         order.setSlaMinutes(sla);
         order.setCreateTime(now);
         order.setDeadline(now.plusMinutes(sla));
-        order.setStatus(STATUS_PENDING);
+        order.setStatus(CommunityWorkOrder.STATUS_PENDING);
 
         CommunityUser assignee = pickAssignee(order.getSource(), null, communityOf(elderId));
         if (assignee != null) {
             fillAssignee(order, assignee);
         }
         save(order);
+        eventService.record(order.getId(), "created", "工单创建", null, "系统", "system",
+                "来源：" + sourceLabel(order.getSource()) + "，SLA " + order.getSlaMinutes() + " 分钟");
         log.info("社区工单已创建并派单：{}，老人={}，处理人={}", order.getOrderNo(), elderName,
                 assignee == null ? "待抢单" : assignee.getRealName());
+        notifyCommunity(order, "created");
         return order;
     }
 
@@ -88,61 +101,371 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
         if (elderIds == null || elderIds.isEmpty()) {
             return List.of();
         }
+        LocalDateTime now = LocalDateTime.now();
+        boolean dueSoon = status != null && status == QUERY_DUE_SOON;
         List<CommunityWorkOrder> orders = list(Wrappers.<CommunityWorkOrder>lambdaQuery()
                 .in(CommunityWorkOrder::getElderId, elderIds)
-                .eq(status != null, CommunityWorkOrder::getStatus, status)
+                .eq(status != null && !dueSoon && status != CommunityWorkOrder.STATUS_OVERDUE, CommunityWorkOrder::getStatus, status)
+                .ne(status != null && (status == CommunityWorkOrder.STATUS_OVERDUE || dueSoon),
+                        CommunityWorkOrder::getStatus, CommunityWorkOrder.STATUS_DONE)
+                .lt(status != null && status == CommunityWorkOrder.STATUS_OVERDUE, CommunityWorkOrder::getDeadline, now)
+                // 临期：尚未超时但 1 小时内到期，与今日工作台「1 小时内临期」口径一致
+                .gt(dueSoon, CommunityWorkOrder::getDeadline, now)
+                .le(dueSoon, CommunityWorkOrder::getDeadline, now.plusHours(1))
                 .eq(onlyMine && viewerId != null, CommunityWorkOrder::getAssigneeId, viewerId)
-                .orderByDesc(CommunityWorkOrder::getCreateTime));
-        LocalDateTime now = LocalDateTime.now();
+                .orderByDesc(CommunityWorkOrder::getCreateTime)
+                .last("LIMIT 300"));
         List<Map<String, Object>> data = new ArrayList<>(orders.size());
+        boolean viewerAdmin = isAdminUser(viewerId);
         for (CommunityWorkOrder order : orders) {
-            data.add(toVo(order, viewerId, now));
+            data.add(toVo(order, viewerId, viewerAdmin, now));
         }
         return data;
     }
 
     @Override
-    public boolean accept(Long id, Long userId) {
+    public Map<String, Object> pageOrders(Integer status, boolean onlyMine, Long viewerId, List<Long> elderIds,
+                                          String keyword, String source, String from, String to,
+                                          int page, int size) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        int current = Math.max(page, 1);
+        int pageSize = Math.min(Math.max(size, 1), 100);
+        result.put("page", current);
+        result.put("size", pageSize);
+        if (elderIds == null || elderIds.isEmpty()) {
+            result.put("records", List.of());
+            result.put("total", 0);
+            result.put("pages", 0);
+            return result;
+        }
+        LocalDateTime fromTime = parseDayStart(from);
+        LocalDateTime toTime = parseDayStart(to);
+        String trimmedKeyword = keyword == null ? "" : keyword.trim();
+        String trimmedSource = source == null ? "" : source.trim();
+
+        Page<CommunityWorkOrder> query = new Page<>(current, pageSize);
+        LocalDateTime queryNow = LocalDateTime.now();
+        boolean dueSoon = status != null && status == QUERY_DUE_SOON;
+        Page<CommunityWorkOrder> pageData = page(query, Wrappers.<CommunityWorkOrder>lambdaQuery()
+                .in(CommunityWorkOrder::getElderId, elderIds)
+                .eq(status != null && !dueSoon && status != CommunityWorkOrder.STATUS_OVERDUE, CommunityWorkOrder::getStatus, status)
+                .ne(status != null && (status == CommunityWorkOrder.STATUS_OVERDUE || dueSoon),
+                        CommunityWorkOrder::getStatus, CommunityWorkOrder.STATUS_DONE)
+                .lt(status != null && status == CommunityWorkOrder.STATUS_OVERDUE, CommunityWorkOrder::getDeadline, queryNow)
+                .gt(dueSoon, CommunityWorkOrder::getDeadline, queryNow)
+                .le(dueSoon, CommunityWorkOrder::getDeadline, queryNow.plusHours(1))
+                .eq(onlyMine && viewerId != null, CommunityWorkOrder::getAssigneeId, viewerId)
+                .eq(!trimmedSource.isEmpty(), CommunityWorkOrder::getSource, trimmedSource)
+                .ge(fromTime != null, CommunityWorkOrder::getCreateTime, fromTime)
+                .lt(toTime != null, CommunityWorkOrder::getCreateTime,
+                        toTime == null ? null : toTime.plusDays(1))
+                .and(!trimmedKeyword.isEmpty(), wrapper -> wrapper
+                        .like(CommunityWorkOrder::getOrderNo, trimmedKeyword)
+                        .or().like(CommunityWorkOrder::getElderName, trimmedKeyword)
+                        .or().like(CommunityWorkOrder::getTitle, trimmedKeyword))
+                .orderByDesc(CommunityWorkOrder::getCreateTime)
+                .orderByDesc(CommunityWorkOrder::getId));
+
+        List<CommunityWorkOrder> records = pageData.getRecords();
+        List<Long> orderIds = records.stream().map(CommunityWorkOrder::getId).collect(Collectors.toList());
+        Map<Long, CommunityWorkOrderEvent> latestEvents = eventService.latestByOrderIds(orderIds).stream()
+                .collect(Collectors.toMap(CommunityWorkOrderEvent::getOrderId, event -> event, (a, b) -> b));
+        LocalDateTime now = LocalDateTime.now();
+        boolean viewerAdmin = isAdminUser(viewerId);
+        List<Map<String, Object>> data = new ArrayList<>(records.size());
+        for (CommunityWorkOrder order : records) {
+            Map<String, Object> vo = toVo(order, viewerId, viewerAdmin, now);
+            CommunityWorkOrderEvent latest = latestEvents.get(order.getId());
+            if (latest != null) {
+                vo.put("latestAction", latest.getActionLabel());
+                vo.put("latestRemark", latest.getRemark());
+                vo.put("latestTime", latest.getCreatedAt());
+            }
+            data.add(vo);
+        }
+        result.put("records", data);
+        result.put("total", pageData.getTotal());
+        result.put("pages", pageData.getPages());
+        return result;
+    }
+
+    @Override
+    public List<Map<String, Object>> listForFamily(List<Long> elderIds, int limit) {
+        if (elderIds == null || elderIds.isEmpty()) {
+            return List.of();
+        }
+        int size = Math.min(Math.max(limit, 1), 200);
+        List<CommunityWorkOrder> orders = list(Wrappers.<CommunityWorkOrder>lambdaQuery()
+                .in(CommunityWorkOrder::getElderId, elderIds)
+                .orderByDesc(CommunityWorkOrder::getCreateTime)
+                .last("LIMIT " + size));
+        LocalDateTime now = LocalDateTime.now();
+        List<Map<String, Object>> data = new ArrayList<>(orders.size());
+        for (CommunityWorkOrder order : orders) {
+            Map<String, Object> vo = toVo(order, null, false, now);
+            // 家属端只读，不暴露任何社区操作能力
+            vo.put("canAccept", false);
+            vo.put("canFinish", false);
+            vo.put("canEscalate", false);
+            vo.put("canConfirm", Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus())
+                    && Integer.valueOf(0).equals(order.getConfirmStatus()));
+            data.add(vo);
+        }
+        return data;
+    }
+
+    @Override
+    public boolean escalate(Long id, Long operatorId, String level, String reason, boolean visitRequired) {
         CommunityWorkOrder order = getById(id);
-        if (order == null || Integer.valueOf(STATUS_DONE).equals(order.getStatus())) {
+        if (order == null || Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus())) {
             return false;
         }
-        if (order.getAssigneeId() != null && !order.getAssigneeId().equals(userId)) {
+        // 与本社区其他处置动作同一口径：未派单、当前处理人、社区管理员才可升级
+        if (!canOperate(order, operatorId)) {
+            return false;
+        }
+        String escalateLevel = switch (level == null ? "" : level) {
+            case "street" -> "street";
+            case "emergency" -> "emergency";
+            default -> "street";
+        };
+        CommunityUser operator = operatorId == null ? null : communityUserService.getById(operatorId);
+        CommunityWorkOrder patch = new CommunityWorkOrder();
+        patch.setEscalateLevel(escalateLevel);
+        patch.setEscalateReason(reason == null || reason.isBlank() ? "工单需升级协同处置" : reason.trim());
+        patch.setEscalateTime(LocalDateTime.now());
+        patch.setEscalateBy(operatorId);
+        patch.setVisitRequired(visitRequired ? 1 : 0);
+        boolean ok = updateIfUnchanged(order, patch);
+        if (ok) {
+            CommunityWorkOrder fresh = getById(id);
+            if (fresh != null) {
+                order = fresh;
+            }
+            eventService.record(order.getId(), "escalated", "升级上报", operatorId,
+                    operator == null ? "社区工作人员" : operator.getRealName(),
+                    operator == null ? "system" : operator.getRole(),
+                    (visitRequired ? "需上门｜" : "") + "升级至" + escalateLabel(escalateLevel)
+                            + "：" + order.getEscalateReason());
+            notifyCommunity(order, "escalated");
+        }
+        return ok;
+    }
+
+    @Override
+    public boolean confirm(Long id, Long familyUserId, String familyName, int confirmStatus, String remark) {
+        if (familyUserId == null) {
+            return false;
+        }
+        return applyConfirm(id, familyUserId, familyName, "family", confirmStatus, remark);
+    }
+
+    @Override
+    public boolean confirmByStaff(Long id, Long staffId, String staffName, String role,
+                                  int confirmStatus, String remark) {
+        if (staffId == null) {
+            return false;
+        }
+        // 代登记沿用与完成/转派一致的归属校验，避免任意同事改写他人闭环记录
+        CommunityWorkOrder order = getById(id);
+        if (order == null || !canOperate(order, staffId)) {
+            return false;
+        }
+        return applyConfirm(id, staffId, staffName, role == null ? "grid" : role, confirmStatus, remark);
+    }
+
+    /**
+     * 回访确认的唯一实现：家属自证与社区代登记走同一条路径，
+     * 只在事件流里用 role 区分来源，避免两套逻辑各写一遍确认时间与通知。
+     */
+    private boolean applyConfirm(Long id, Long operatorId, String operatorName, String role,
+                                 int confirmStatus, String remark) {
+        CommunityWorkOrder order = getById(id);
+        if (order == null || !Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus())) {
+            return false;
+        }
+        if (confirmStatus != CommunityWorkOrder.CONFIRM_STATUS_CONFIRMED
+                && confirmStatus != CommunityWorkOrder.CONFIRM_STATUS_DISPUTED) {
+            return false;
+        }
+        CommunityWorkOrder patch = new CommunityWorkOrder();
+        patch.setConfirmStatus(confirmStatus);
+        patch.setConfirmRemark(remark == null ? null : remark.trim());
+        patch.setConfirmTime(LocalDateTime.now());
+        patch.setConfirmBy(operatorId);
+        boolean ok = updateIfUnchanged(order, patch);
+        if (ok) {
+            String fallbackName = "family".equals(role) ? "家属" : "社区人员";
+            String content = confirmStatus == CommunityWorkOrder.CONFIRM_STATUS_CONFIRMED
+                    ? ("family".equals(role) ? "家属确认" : "社区代登记：家属已确认")
+                    : ("family".equals(role) ? "家属提出异议" : "社区代登记：家属提出异议");
+            eventService.record(order.getId(), "confirmed", content,
+                    operatorId, operatorName == null ? fallbackName : operatorName, role,
+                    remark == null || remark.isBlank() ? null : remark.trim());
+            notifyCommunity(order, "confirmed");
+        }
+        return ok;
+    }
+
+    @Override
+    public boolean accept(Long id, Long userId) {
+        CommunityWorkOrder order = getById(id);
+        if (order == null || Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus())) {
+            return false;
+        }
+        if (!canOperate(order, userId)) {
             return false;
         }
         CommunityUser user = communityUserService.getById(userId);
         if (user == null) {
             return false;
         }
-        order.setStatus(STATUS_PROCESSING);
+        CommunityWorkOrder.assertCanTransit(order.getStatus(), CommunityWorkOrder.STATUS_PROCESSING);
+        CommunityWorkOrder patch = new CommunityWorkOrder();
+        patch.setStatus(CommunityWorkOrder.STATUS_PROCESSING);
         if (order.getAcceptTime() == null) {
-            order.setAcceptTime(LocalDateTime.now());
+            patch.setAcceptTime(LocalDateTime.now());
         }
-        fillAssignee(order, user);
-        return updateById(order);
+        patch.setAssigneeId(user.getId());
+        patch.setAssigneeName(user.getRealName());
+        patch.setAssigneeRole(user.getRole());
+        // 两个网格员同时接单时只有第一个能成功；后到者 updatedAt 已变，条件更新落空
+        boolean ok = updateIfUnchanged(order, patch);
+        if (ok) {
+            CommunityWorkOrder fresh = getById(id);
+            if (fresh != null) {
+                order = fresh;
+            }
+            eventService.record(order.getId(), "accepted", "工单接单", user.getId(), user.getRealName(),
+                    user.getRole(), "已接单，开始跟进");
+            notifyCommunity(order, "accepted");
+        }
+        return ok;
     }
 
     @Override
     public boolean finish(Long id, Long userId, String remark) {
         CommunityWorkOrder order = getById(id);
-        if (order == null || Integer.valueOf(STATUS_DONE).equals(order.getStatus())) {
+        if (order == null || Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus())) {
             return false;
         }
-        if (order.getAssigneeId() != null && !order.getAssigneeId().equals(userId)) {
+        if (!canOperate(order, userId)) {
             return false;
         }
         CommunityUser user = communityUserService.getById(userId);
         LocalDateTime now = LocalDateTime.now();
-        order.setStatus(STATUS_DONE);
-        order.setFinishTime(now);
-        order.setFinishRemark(remark == null || remark.isBlank() ? "已联系老人并确认情况" : remark.trim());
+        CommunityWorkOrder.assertCanTransit(order.getStatus(), CommunityWorkOrder.STATUS_DONE);
+        CommunityWorkOrder patch = new CommunityWorkOrder();
+        patch.setStatus(CommunityWorkOrder.STATUS_DONE);
+        patch.setFinishTime(now);
+        patch.setFinishRemark(remark == null || remark.isBlank() ? "已联系老人并确认情况" : remark.trim());
         if (order.getAcceptTime() == null) {
-            order.setAcceptTime(now);
+            patch.setAcceptTime(now);
         }
         if (order.getAssigneeId() == null && user != null) {
-            fillAssignee(order, user);
+            patch.setAssigneeId(user.getId());
+            patch.setAssigneeName(user.getRealName());
+            patch.setAssigneeRole(user.getRole());
         }
-        return updateById(order);
+        // 只写本次变更字段：整实体回写会把别人刚转派/刚填的完成时间冲掉
+        boolean ok = updateIfUnchanged(order, patch);
+        if (ok) {
+            CommunityWorkOrder fresh = getById(id);
+            if (fresh != null) {
+                order = fresh;
+            }
+            eventService.record(order.getId(), "finished", "处置完成",
+                    user == null ? null : user.getId(), user == null ? null : user.getRealName(),
+                    user == null ? "system" : user.getRole(), order.getFinishRemark());
+            notifyCommunity(order, "finished");
+        }
+        return ok;
+    }
+
+    @Override
+    public boolean transfer(Long id, Long operatorId, Long targetUserId) {
+        CommunityWorkOrder order = getById(id);
+        if (order == null || Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus())) {
+            return false;
+        }
+        if (!canOperate(order, operatorId)) {
+            return false;
+        }
+        CommunityUser target = targetUserId == null ? null : communityUserService.getById(targetUserId);
+        if (target == null || !Integer.valueOf(1).equals(target.getStatus())) {
+            return false;
+        }
+        String community = communityOf(order.getElderId());
+        if (community == null || community.isBlank()
+                || target.getCommunity() == null || !community.equals(target.getCommunity())) {
+            return false;
+        }
+        // 转派给当前处理人时直接视为成功，避免无意义的重写
+        if (targetUserId.equals(order.getAssigneeId())) {
+            return true;
+        }
+        CommunityWorkOrder patch = new CommunityWorkOrder();
+        patch.setAssigneeId(target.getId());
+        patch.setAssigneeName(target.getRealName());
+        patch.setAssigneeRole(target.getRole());
+        // 已完成排除在外；已超时工单保留超时标记，由巡检继续跟进
+        if (!Integer.valueOf(CommunityWorkOrder.STATUS_OVERDUE).equals(order.getStatus())) {
+            int nextStatus = order.getAcceptTime() == null
+                    ? CommunityWorkOrder.STATUS_PENDING : CommunityWorkOrder.STATUS_PROCESSING;
+            CommunityWorkOrder.assertCanTransit(order.getStatus(), nextStatus);
+            patch.setStatus(nextStatus);
+        }
+        boolean ok = updateIfUnchanged(order, patch);
+        if (ok) {
+            CommunityWorkOrder fresh = getById(id);
+            if (fresh != null) {
+                order = fresh;
+            }
+            CommunityUser operator = communityUserService.getById(operatorId);
+            eventService.record(order.getId(), "transferred", "工单转派", operatorId,
+                    operator == null ? null : operator.getRealName(),
+                    operator == null ? "system" : operator.getRole(),
+                    "转派给 " + target.getRealName() + "（" + ("doctor".equals(target.getRole()) ? "社区医生" : "网格员") + "）");
+            log.info("工单 {} 已转派给 {}（{}）", order.getOrderNo(), target.getRealName(), target.getRole());
+            notifyCommunity(order, "transferred");
+        }
+        return ok;
+    }
+
+    @Override
+    public int reassignUnfinished(Long fromUserId, Long toUserId) {
+        if (fromUserId == null || toUserId == null) {
+            return 0;
+        }
+        CommunityUser target = communityUserService.getById(toUserId);
+        if (target == null || !Integer.valueOf(1).equals(target.getStatus())) {
+            return 0;
+        }
+        List<CommunityWorkOrder> orders = list(Wrappers.<CommunityWorkOrder>lambdaQuery()
+                .eq(CommunityWorkOrder::getAssigneeId, fromUserId)
+                .in(CommunityWorkOrder::getStatus, CommunityWorkOrder.STATUS_PENDING, CommunityWorkOrder.STATUS_PROCESSING));
+        int moved = 0;
+        for (CommunityWorkOrder order : orders) {
+            CommunityWorkOrder patch = new CommunityWorkOrder();
+            patch.setAssigneeId(target.getId());
+            patch.setAssigneeName(target.getRealName());
+            patch.setAssigneeRole(target.getRole());
+            // 条件更新：交接期间若工单已被本人接单/完成，updated_at 已变则跳过，不覆盖别人刚做的处置
+            if (updateIfUnchanged(order, patch)) {
+                moved++;
+                eventService.record(order.getId(), "transferred", "离职交接",
+                        null, "系统", "system",
+                        "原处理人离职，工单自动转派给 " + target.getRealName());
+                notifyCommunity(order, "transferred");
+            }
+        }
+        return moved;
+    }
+
+    @Override
+    public boolean canOperate(Long orderId, Long userId) {
+        CommunityWorkOrder order = orderId == null ? null : getById(orderId);
+        return order != null && canOperate(order, userId);
     }
 
     @Override
@@ -154,11 +477,11 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
                 : list(Wrappers.<CommunityWorkOrder>lambdaQuery()
                         .in(CommunityWorkOrder::getElderId, elderIds));
 
-        long pending = orders.stream().filter(o -> Integer.valueOf(STATUS_PENDING).equals(o.getStatus())).count();
-        long processing = orders.stream().filter(o -> Integer.valueOf(STATUS_PROCESSING).equals(o.getStatus())).count();
-        long done = orders.stream().filter(o -> Integer.valueOf(STATUS_DONE).equals(o.getStatus())).count();
+        long pending = orders.stream().filter(o -> Integer.valueOf(CommunityWorkOrder.STATUS_PENDING).equals(o.getStatus())).count();
+        long processing = orders.stream().filter(o -> Integer.valueOf(CommunityWorkOrder.STATUS_PROCESSING).equals(o.getStatus())).count();
+        long done = orders.stream().filter(o -> Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(o.getStatus())).count();
         long overdue = orders.stream()
-                .filter(o -> !Integer.valueOf(STATUS_DONE).equals(o.getStatus()))
+                .filter(o -> !Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(o.getStatus()))
                 .filter(o -> o.getDeadline() != null && o.getDeadline().isBefore(now))
                 .count();
         long todayNew = orders.stream()
@@ -167,11 +490,11 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
                 .filter(o -> o.getFinishTime() != null && !o.getFinishTime().isBefore(todayStart)).count();
         long mineOpen = viewerId == null ? 0 : orders.stream()
                 .filter(o -> viewerId.equals(o.getAssigneeId()))
-                .filter(o -> !Integer.valueOf(STATUS_DONE).equals(o.getStatus()))
+                .filter(o -> !Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(o.getStatus()))
                 .count();
 
-        double avgAccept = avgMinutes(orders, true);
-        double avgFinish = avgMinutes(orders, false);
+        Double avgAccept = avgMinutes(orders, true);
+        Double avgFinish = avgMinutes(orders, false);
 
         // 近 7 天每日接单/完成，用于工作台趋势
         List<Map<String, Object>> trend = new ArrayList<>();
@@ -201,37 +524,150 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
         data.put("total", orders.size());
         data.put("avgAcceptMinutes", avgAccept);
         data.put("avgFinishMinutes", avgFinish);
-        data.put("completionRate", orders.isEmpty() ? 100.0
+        data.put("completionRate", orders.isEmpty() ? null
                 : round(done * 100.0 / orders.size()));
         data.put("trend", trend);
         return data;
     }
 
     @Override
+    public Map<String, Object> performance(List<Long> elderIds, int days, List<CommunityUser> staff) {
+        int span = days <= 7 ? 7 : 30;
+        LocalDateTime start = LocalDate.now().minusDays(span - 1L).atStartOfDay();
+        LocalDateTime now = LocalDateTime.now();
+        List<CommunityWorkOrder> orders = elderIds == null || elderIds.isEmpty()
+                ? List.of()
+                : list(Wrappers.<CommunityWorkOrder>lambdaQuery()
+                        .in(CommunityWorkOrder::getElderId, elderIds)
+                        .ge(CommunityWorkOrder::getCreateTime, start));
+        List<CommunityUser> users = staff == null ? List.of() : staff;
+
+        List<Map<String, Object>> members = new ArrayList<>(users.size());
+        for (CommunityUser user : users) {
+            List<CommunityWorkOrder> mine = orders.stream()
+                    .filter(order -> user.getId().equals(order.getAssigneeId()))
+                    .collect(Collectors.toList());
+            members.add(memberMetrics(user, mine, now));
+        }
+        members.sort((left, right) -> Double.compare(numberValue(right.get("score")), numberValue(left.get("score"))));
+
+        long assigned = orders.stream().filter(order -> order.getAssigneeId() != null).count();
+        long done = orders.stream().filter(order -> Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus())).count();
+        long overdue = orders.stream()
+                .filter(order -> !Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus()))
+                .filter(order -> order.getDeadline() != null && order.getDeadline().isBefore(now))
+                .count();
+        Map<String, Object> team = new LinkedHashMap<>();
+        team.put("assigned", assigned);
+        team.put("done", done);
+        team.put("open", assigned - done);
+        team.put("overdue", overdue);
+        team.put("avgAcceptMinutes", avgMinutes(orders, true));
+        team.put("avgFinishMinutes", avgMinutes(orders, false));
+        team.put("completionRate", assigned == 0 ? null : round(done * 100.0 / assigned));
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("days", span);
+        data.put("start", start.toLocalDate().toString());
+        data.put("team", team);
+        data.put("members", members);
+        return data;
+    }
+
+    /** 单人考核指标：完成率 70% + 准时率 30%，用于名单排序 */
+    private Map<String, Object> memberMetrics(CommunityUser user, List<CommunityWorkOrder> mine, LocalDateTime now) {
+        long assigned = mine.size();
+        long done = mine.stream().filter(order -> Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus())).count();
+        long overdue = mine.stream()
+                .filter(order -> !Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus()))
+                .filter(order -> order.getDeadline() != null && order.getDeadline().isBefore(now))
+                .count();
+        long onTime = mine.stream()
+                .filter(order -> Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus()))
+                .filter(order -> order.getDeadline() == null
+                        || (order.getFinishTime() != null && !order.getFinishTime().isAfter(order.getDeadline())))
+                .count();
+        // 没被派到单的人不是「完成率 100%」的标兵，是样本不足；给满分会让他稳居考核榜第一
+        Double completionRate = assigned == 0 ? null : round(done * 100.0 / assigned);
+        Double punctuality = done == 0 ? null : round(onTime * 100.0 / done);
+        // 有派单但一单没结时，准时率没有样本可算：不补满分，只按完成率给保守分
+        Double score = assigned == 0 ? null
+                : round(completionRate * 0.7 + (punctuality == null ? 0 : punctuality * 0.3));
+
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("id", user.getId());
+        item.put("realName", user.getRealName());
+        item.put("role", user.getRole());
+        item.put("roleLabel", "doctor".equals(user.getRole()) ? "社区医生" : "网格员");
+        item.put("assigned", assigned);
+        item.put("done", done);
+        item.put("open", assigned - done);
+        item.put("overdue", overdue);
+        item.put("avgAcceptMinutes", avgMinutes(mine, true));
+        item.put("avgFinishMinutes", avgMinutes(mine, false));
+        item.put("completionRate", completionRate);
+        item.put("punctuality", punctuality);
+        item.put("score", score);
+        return item;
+    }
+
+    private double numberValue(Object value) {
+        return value instanceof Number number ? number.doubleValue() : 0;
+    }
+
+    @Override
     public int redispatchOverdue() {
         LocalDateTime now = LocalDateTime.now();
         List<CommunityWorkOrder> orders = list(Wrappers.<CommunityWorkOrder>lambdaQuery()
-                .in(CommunityWorkOrder::getStatus, STATUS_PENDING, STATUS_OVERDUE)
+                .in(CommunityWorkOrder::getStatus, CommunityWorkOrder.STATUS_PENDING, CommunityWorkOrder.STATUS_OVERDUE)
                 .lt(CommunityWorkOrder::getDeadline, now));
+        // 人员、在办负荷、老人社区都按批取：巡检每分钟跑一次，逐单查会把数据库拖成瓶颈
+        List<CommunityUser> onDuty = communityUserService.list(Wrappers.<CommunityUser>lambdaQuery()
+                .eq(CommunityUser::getStatus, 1));
+        Map<Long, Long> load = openLoadByUser();
+        List<Long> involved = orders.stream().map(CommunityWorkOrder::getElderId)
+                .filter(Objects::nonNull).distinct().toList();
+        Map<Long, String> communityByElder = involved.isEmpty() ? Map.of()
+                : elderService.listByIds(involved).stream()
+                        .filter(elder -> elder.getId() != null)
+                        .collect(Collectors.toMap(Elder::getId, Elder::getCommunity, (a, b) -> a));
+
         int count = 0;
         for (CommunityWorkOrder order : orders) {
             CommunityUser assignee = pickAssignee(order.getSource(), order.getAssigneeId(),
-                    communityOf(order.getElderId()));
+                    communityByElder.get(order.getElderId()), onDuty, load);
             if (assignee == null) {
                 continue;
             }
-            order.setStatus(STATUS_OVERDUE);
-            order.setDeadline(now.plusMinutes(REDISPATCH_MINUTES));
-            order.setSlaMinutes(REDISPATCH_MINUTES);
+            CommunityWorkOrder.assertCanTransit(order.getStatus(), CommunityWorkOrder.STATUS_OVERDUE);
+            CommunityWorkOrder patch = new CommunityWorkOrder();
+            patch.setStatus(CommunityWorkOrder.STATUS_OVERDUE);
+            patch.setDeadline(now.plusMinutes(REDISPATCH_MINUTES));
+            patch.setSlaMinutes(REDISPATCH_MINUTES);
             if (order.getContent() == null || !order.getContent().contains("SLA超时")) {
-                order.setContent((order.getContent() == null ? "" : order.getContent())
+                patch.setContent((order.getContent() == null ? "" : order.getContent())
                         + "｜SLA超时，已自动升级重派");
             }
-            fillAssignee(order, assignee);
-            if (updateById(order)) {
+            patch.setAssigneeId(assignee.getId());
+            patch.setAssigneeName(assignee.getRealName());
+            patch.setAssigneeRole(assignee.getRole());
+            // 条件更新：巡检读单后如果处理人刚好接单/完成，本轮重派直接落空，不能把别人的结果冲掉
+            if (updateIfUnchanged(order, patch)) {
+                if (patch.getContent() != null) {
+                    order.setContent(patch.getContent());
+                }
+                order.setStatus(CommunityWorkOrder.STATUS_OVERDUE);
+                order.setDeadline(patch.getDeadline());
+                order.setSlaMinutes(REDISPATCH_MINUTES);
+                fillAssignee(order, assignee);
                 count++;
+                // 同一轮重派里也要把刚分出去的单算进负荷，否则几十单会全压给同一个空闲人
+                load.merge(assignee.getId(), 1L, Long::sum);
+                eventService.record(order.getId(), "overdue", "SLA 超时重派", null, "系统", "system",
+                        "超过 SLA 时限，已自动升级重派给 " + assignee.getRealName());
                 log.warn("工单 {} SLA 超时，已自动重派给 {}（{}）", order.getOrderNo(),
                         assignee.getRealName(), assignee.getRole());
+                notifyCommunity(order, "overdue");
             }
         }
         return count;
@@ -247,7 +683,7 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
                 .lt(CommunityWorkOrder::getFinishTime, end));
         LocalDateTime now = LocalDateTime.now();
         long overdue = created.stream()
-                .filter(o -> !Integer.valueOf(STATUS_DONE).equals(o.getStatus()))
+                .filter(o -> !Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(o.getStatus()))
                 .filter(o -> o.getDeadline() != null && o.getDeadline().isBefore(now))
                 .count();
 
@@ -257,17 +693,20 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
         data.put("overdue", overdue);
         data.put("avgAcceptMinutes", avgMinutes(created, true));
         data.put("avgFinishMinutes", avgMinutes(finished, false));
-        data.put("completionRate", created.isEmpty() ? 100.0
+        data.put("completionRate", created.isEmpty() ? null
                 : round(finished.size() * 100.0 / created.size()));
         return data;
     }
 
-    private Map<String, Object> toVo(CommunityWorkOrder order, Long viewerId, LocalDateTime now) {
+    private Map<String, Object> toVo(CommunityWorkOrder order, Long viewerId, boolean viewerAdmin,
+                                     LocalDateTime now) {
         long remainingSeconds = order.getDeadline() == null ? 0
                 : Duration.between(now, order.getDeadline()).getSeconds();
-        boolean finished = Integer.valueOf(STATUS_DONE).equals(order.getStatus());
+        boolean finished = Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus());
         boolean overdue = !finished && remainingSeconds < 0;
         boolean mine = viewerId != null && viewerId.equals(order.getAssigneeId());
+        // 处置能力与后端 canOperate 保持同一口径：未派单、本人、社区管理员
+        boolean operable = !finished && (order.getAssigneeId() == null || mine || viewerAdmin);
 
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", order.getId());
@@ -291,19 +730,130 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
         item.put("acceptTime", order.getAcceptTime());
         item.put("finishTime", order.getFinishTime());
         item.put("finishRemark", order.getFinishRemark());
+        item.put("escalateLevel", order.getEscalateLevel() == null ? "normal" : order.getEscalateLevel());
+        item.put("escalateLevelLabel", escalateLabel(order.getEscalateLevel()));
+        item.put("escalateReason", order.getEscalateReason());
+        item.put("escalateTime", order.getEscalateTime());
+        item.put("visitRequired", Integer.valueOf(1).equals(order.getVisitRequired()));
+        item.put("confirmStatus", order.getConfirmStatus() == null ? 0 : order.getConfirmStatus());
+        item.put("confirmStatusLabel", confirmLabel(order.getConfirmStatus()));
+        item.put("confirmRemark", order.getConfirmRemark());
+        item.put("confirmTime", order.getConfirmTime());
         item.put("createTime", order.getCreateTime());
         item.put("remainingSeconds", remainingSeconds);
         item.put("overdue", overdue);
         item.put("mine", mine);
-        item.put("canAccept", !finished && (order.getAssigneeId() == null || mine) && !Integer.valueOf(STATUS_PROCESSING).equals(order.getStatus()));
-        item.put("canFinish", !finished && (order.getAssigneeId() == null || mine));
+        item.put("canAccept", operable && !Integer.valueOf(CommunityWorkOrder.STATUS_PROCESSING).equals(order.getStatus()));
+        item.put("canFinish", operable);
+        item.put("canEscalate", operable);
+        item.put("canTransfer", operable);
+        item.put("canConfirm", finished && (order.getConfirmStatus() == null || order.getConfirmStatus() == 0)
+                && (order.getAssigneeId() == null || mine || viewerAdmin));
         return item;
+    }
+
+    /**
+     * 条件更新：以读到的 updatedAt 作为版本号。
+     * <p>
+     * 工单接单/完成/转派常被两个客服同时点。原来先 getById 再 updateById(整实体)，
+     * 后写的人会把先写的人刚填的完成时间、处理人冲掉，还各自记一条事件。
+     * {@code updated_at} 由数据库在每次更新时自动改写，用它做 CAS 不需要加字段；
+     * 失败只返回 false，让调用方提示「已被他人处理」。
+     */
+    private boolean updateIfUnchanged(CommunityWorkOrder snapshot, CommunityWorkOrder patch) {
+        return update(patch, Wrappers.<CommunityWorkOrder>lambdaUpdate()
+                .eq(CommunityWorkOrder::getId, snapshot.getId())
+                .eq(CommunityWorkOrder::getUpdatedAt, snapshot.getUpdatedAt()));
     }
 
     private void fillAssignee(CommunityWorkOrder order, CommunityUser user) {
         order.setAssigneeId(user.getId());
         order.setAssigneeName(user.getRealName());
         order.setAssigneeRole(user.getRole());
+    }
+
+    /**
+     * 操作权限：当前处理人本人、未派单工单，或社区管理员兜底处置。
+     */
+    private boolean canOperate(CommunityWorkOrder order, Long userId) {
+        if (userId == null) {
+            return false;
+        }
+        if (order.getAssigneeId() == null || order.getAssigneeId().equals(userId)) {
+            return true;
+        }
+        CommunityUser user = communityUserService.getById(userId);
+        return user != null && "admin".equals(user.getRole());
+    }
+
+    /** 列表/分页一次查出观看者是否为社区管理员，避免逐条查库 */
+    private boolean isAdminUser(Long userId) {
+        if (userId == null) {
+            return false;
+        }
+        CommunityUser user = communityUserService.getById(userId);
+        return user != null && "admin".equals(user.getRole());
+    }
+
+    /**
+     * 将工单变更实时推送给同社区在线工作人员，社区工作台无需等待轮询。
+     * 推送失败不影响主业务，仅记录日志。
+     */
+    private void notifyCommunity(CommunityWorkOrder order, String action) {
+        try {
+            String community = communityOf(order.getElderId());
+            if (community == null || community.isBlank()) {
+                return;
+            }
+            List<Long> userIds = communityUserService.list(Wrappers.<CommunityUser>lambdaQuery()
+                            .eq(CommunityUser::getCommunity, community)
+                            .eq(CommunityUser::getStatus, 1))
+                    .stream()
+                    .map(CommunityUser::getId)
+                    .collect(Collectors.toList());
+            if (userIds.isEmpty()) {
+                return;
+            }
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("action", action);
+            payload.put("eventLabel", eventLabel(action));
+            payload.put("orderId", order.getId());
+            payload.put("orderNo", order.getOrderNo());
+            payload.put("title", order.getTitle());
+            payload.put("elderName", order.getElderName());
+            payload.put("source", order.getSource());
+            payload.put("riskLevel", order.getRiskLevel());
+            payload.put("status", order.getStatus());
+            payload.put("slaMinutes", order.getSlaMinutes());
+            payload.put("assigneeName", order.getAssigneeName());
+            payload.put("createTime", order.getCreateTime() == null ? null : order.getCreateTime());
+            eventStreamService.publishToCommunityUsers(userIds, "work_order", payload);
+            // 同步落站内消息，保证离线或刷新后仍能看到待办
+            notificationService.notifyUsers(userIds, community, "work_order",
+                    eventLabel(action) + "：" + safe(order.getElderName()) + "｜" + safe(order.getTitle()),
+                    "工单 " + order.getOrderNo() + "，" + eventLabel(action)
+                            + (order.getAssigneeName() == null ? "" : "，处理人 " + order.getAssigneeName()),
+                    order.getId(), order.getElderId());
+        } catch (Exception e) {
+            log.warn("社区工单事件推送失败：{}，原因：{}", order.getOrderNo(), e.getMessage());
+        }
+    }
+
+    private String eventLabel(String action) {
+        return switch (action) {
+            case "created" -> "新工单待处理";
+            case "accepted" -> "工单已被接单";
+            case "finished" -> "工单已完成";
+            case "transferred" -> "工单已转派";
+            case "overdue" -> "工单 SLA 超时已重派";
+            case "escalated" -> "工单已升级上报";
+            case "confirmed" -> "家属已回访确认";
+            default -> "工单状态更新";
+        };
+    }
+
+    private String safe(String text) {
+        return text == null ? "" : text;
     }
 
     /**
@@ -314,6 +864,25 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
         List<CommunityUser> users = communityUserService.list(Wrappers.<CommunityUser>lambdaQuery()
                 .eq(CommunityUser::getStatus, 1)
                 .eq(community != null && !community.isBlank(), CommunityUser::getCommunity, community));
+        return pickAssignee(source, excludeUserId, community, users, openLoadByUser());
+    }
+
+    /** 当前在办工单数，按处理人分组。SLA 巡检会对每张超时单派单，这份数据只查一次 */
+    private Map<Long, Long> openLoadByUser() {
+        return list(Wrappers.<CommunityWorkOrder>lambdaQuery()
+                .in(CommunityWorkOrder::getStatus, CommunityWorkOrder.STATUS_PENDING, CommunityWorkOrder.STATUS_PROCESSING, CommunityWorkOrder.STATUS_OVERDUE))
+                .stream()
+                .map(CommunityWorkOrder::getAssigneeId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.groupingBy(id -> id, Collectors.counting()));
+    }
+
+    /** 用已取好的人员与负荷挑人；社区为空时不限制社区 */
+    private CommunityUser pickAssignee(String source, Long excludeUserId, String community,
+                                       List<CommunityUser> allUsers, Map<Long, Long> load) {
+        List<CommunityUser> users = community == null || community.isBlank()
+                ? allUsers
+                : allUsers.stream().filter(user -> community.equals(user.getCommunity())).toList();
         if (users.isEmpty()) {
             return null;
         }
@@ -331,12 +900,6 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
             candidates = users;
         }
 
-        Map<Long, Long> load = list(Wrappers.<CommunityWorkOrder>lambdaQuery()
-                .in(CommunityWorkOrder::getStatus, STATUS_PENDING, STATUS_PROCESSING, STATUS_OVERDUE))
-                .stream()
-                .map(CommunityWorkOrder::getAssigneeId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.groupingBy(id -> id, Collectors.counting()));
         return candidates.stream()
                 .min(Comparator.comparingLong(user -> load.getOrDefault(user.getId(), 0L)))
                 .orElse(candidates.get(0));
@@ -350,17 +913,50 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
         return elder == null ? null : elder.getCommunity();
     }
 
+    /**
+     * 单号生成：先对当日序列做原子自增，再读取本事务内的序号。
+     * 依赖 createOrder 上的事务与行锁，保证并发建单不会生成重复单号。
+     */
     private String nextOrderNo() {
         String day = LocalDate.now().format(DAY_FORMATTER);
-        long todayCount = count(Wrappers.<CommunityWorkOrder>lambdaQuery()
-                .ge(CommunityWorkOrder::getCreateTime, LocalDate.now().atStartOfDay()));
-        int seq = (int) todayCount + 1;
-        String orderNo;
-        do {
-            orderNo = "WO" + day + "-" + String.format("%04d", seq++);
-        } while (count(Wrappers.<CommunityWorkOrder>lambdaQuery()
-                .eq(CommunityWorkOrder::getOrderNo, orderNo)) > 0);
-        return orderNo;
+        // 全程加锁读：普通 currentSeq 会固定事务快照，第一单并发时两个事务都当自己拿到 0001
+        if (seqMapper.currentSeqForUpdate(day) == null) {
+            long todayCount = count(Wrappers.<CommunityWorkOrder>lambdaQuery()
+                    .ge(CommunityWorkOrder::getCreateTime, LocalDate.now().atStartOfDay()));
+            seqMapper.seed(day, (int) todayCount);
+        }
+        seqMapper.increase(day);
+        Integer seq = seqMapper.currentSeqForUpdate(day);
+        return "WO" + day + "-" + String.format("%04d", seq == null ? 1 : seq);
+    }
+
+    /** 解析 yyyy-MM-dd 为当日零点，格式非法时返回 null（忽略该筛选条件） */
+    private LocalDateTime parseDayStart(String day) {
+        if (day == null || day.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(day.trim()).atStartOfDay();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String escalateLabel(String level) {
+        if ("emergency".equals(level)) {
+            return "联动急救";
+        }
+        if ("street".equals(level)) {
+            return "上报街道";
+        }
+        return "常规处理";
+    }
+
+    private String confirmLabel(Integer status) {
+        if (status == null || status == 0) {
+            return "待家属确认";
+        }
+        return status == 2 ? "家属有异议" : "家属已确认";
     }
 
     private int slaMinutes(String risk) {
@@ -378,7 +974,11 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
         return "medium";
     }
 
-    private double avgMinutes(List<CommunityWorkOrder> orders, boolean accept) {
+    /**
+     * 平均接单/办结时长。没有样本时返回 null：0 分钟会被前端显示成「秒接」，
+     * 而实际上只是这扇窗口里没人接单。
+     */
+    private Double avgMinutes(List<CommunityWorkOrder> orders, boolean accept) {
         List<Long> values = orders.stream()
                 .filter(order -> order.getCreateTime() != null)
                 .filter(order -> (accept ? order.getAcceptTime() : order.getFinishTime()) != null)
@@ -386,7 +986,7 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
                         accept ? order.getAcceptTime() : order.getFinishTime()).toMinutes()))
                 .collect(Collectors.toList());
         if (values.isEmpty()) {
-            return 0;
+            return null;
         }
         double avg = values.stream().mapToLong(Long::longValue).average().orElse(0);
         return round(avg);
@@ -401,10 +1001,10 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
             return "未知";
         }
         return switch (status) {
-            case STATUS_PENDING -> "待接单";
-            case STATUS_PROCESSING -> "处理中";
-            case STATUS_DONE -> "已完成";
-            case STATUS_OVERDUE -> "已超时";
+            case CommunityWorkOrder.STATUS_PENDING -> "待接单";
+            case CommunityWorkOrder.STATUS_PROCESSING -> "处理中";
+            case CommunityWorkOrder.STATUS_DONE -> "已完成";
+            case CommunityWorkOrder.STATUS_OVERDUE -> "已超时";
             default -> "未知";
         };
     }
@@ -419,6 +1019,7 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
             case "heart" -> "心率异常";
             case "device" -> "设备异常";
             case "location" -> "走失预警";
+            case "visit" -> "上门关怀";
             default -> "人工创建";
         };
     }

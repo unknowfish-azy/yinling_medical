@@ -86,6 +86,25 @@ class RiskScoringServiceTest {
         assertNotNull(explainItem.get("contribution"));
     }
 
+    @Test
+    @DisplayName("窗口外的记录不进风险分子：传 30 天数据也按 14 天口径统计")
+    void recordsOutsideRiskWindowAreIgnored() {
+        List<VoiceRecord> records = new ArrayList<>();
+        records.add(record(3, LocalDateTime.now().minusDays(1)));
+        records.add(record(3, LocalDateTime.now().minusDays(2)));
+        // 14 天以外的 20 条已确认：如果被算进分子，同一份报告会与看板对不上
+        for (int i = 0; i < 20; i++) {
+            records.add(record(3, LocalDateTime.now().minusDays(20 + i)));
+        }
+
+        Map<String, Object> result = service.analyze(1L, "测试老人", records);
+        Map<?, ?> stats = (Map<?, ?>) result.get("stats");
+
+        assertEquals(2, ((Number) stats.get("total")).intValue());
+        assertEquals(2, ((Number) stats.get("confirmed")).intValue());
+        assertEquals(2, ((Number) stats.get("known")).intValue());
+    }
+
     private VoiceRecord record(int status, LocalDateTime createdAt) {
         VoiceRecord record = new VoiceRecord();
         record.setStatus(status);

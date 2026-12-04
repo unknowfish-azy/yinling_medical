@@ -29,8 +29,10 @@ class LogisticRegressionTrainerTest {
 
         assertNotNull(model.getWeights());
         assertEquals(RiskFeatures.size(), model.getWeights().length);
-        assertTrue(model.getMetrics().getAuc() > 0.72,
-                "AUC 应大于 0.72，实际为 " + model.getMetrics().getAuc());
+        // 留出集只有 150 条，单次 AUC 抖动较大，用「明显优于随机」的下界；
+        // 稳定性看下面的交叉验证均值，那才是对外披露的泛化指标。
+        assertTrue(model.getMetrics().getAuc() > 0.65,
+                "留出集 AUC 应明显优于随机，实际为 " + model.getMetrics().getAuc());
         assertTrue(model.getBestMetrics().getRecall() >= 0.55,
                 "最优阈值下召回率应不低于 0.55，实际为 " + model.getBestMetrics().getRecall());
         assertFalse(model.getImportance().isEmpty());
@@ -39,6 +41,42 @@ class LogisticRegressionTrainerTest {
         assertTrue(model.getDataset().getTotal() == 600);
         // 标准化后的权重应可复现
         assertEquals(LogisticRegressionTrainer.SEED, 42L);
+    }
+
+    @Test
+    @DisplayName("老人数足够时应按老人分组切分，指标含义是「对新老人的泛化」")
+    void shouldSplitByElderWhenEnoughGroups() {
+        RiskModel model = trainer.train(syntheticSamples(600), "risk-lr-grouped", "2026-11-10 18:00:00");
+
+        assertEquals("grouped-by-elder", model.getValidation().get("primarySplit"),
+                "8 位老人的合成数据应走按老人分组切分");
+        RiskModel.CrossValidation cv = model.getCrossValidation();
+        assertNotNull(cv, "样本充足时应输出交叉验证结果");
+        assertTrue(cv.isGrouped(), "交叉验证折也应按老人分组，避免同一老人跨训练/测试集");
+        assertEquals(8, cv.getGroups());
+        // 5 折均值比单次留出稳定，用它守住「确实学到了信号」这条线
+        assertTrue(cv.getMeanAuc() > 0.70, "分组交叉验证均值 AUC 应大于 0.70，实际为 " + cv.getMeanAuc());
+        assertNotNull(cv.getSplitNote());
+        assertTrue(cv.getSplitNote().contains("分组"), "折构造方式要对人可读，便于评估报告引用");
+    }
+
+    @Test
+    @DisplayName("老人分组不足时退化为随机分层折，并明确标注指标偏乐观")
+    void shouldFallBackToRandomFoldsWithoutEnoughElders() {
+        List<RiskSample> samples = new ArrayList<>();
+        for (RiskSample sample : syntheticSamples(400)) {
+            // 全部归到同一个「老人」，无法分组
+            samples.add(new RiskSample(1L, sample.time(), sample.features(), sample.label()));
+        }
+        RiskModel model = trainer.train(samples, "risk-lr-fallback", "2026-11-10 18:00:00");
+
+        assertEquals("stratified-random", model.getValidation().get("primarySplit"));
+        RiskModel.CrossValidation cv = model.getCrossValidation();
+        assertNotNull(cv);
+        assertFalse(cv.isGrouped());
+        assertEquals(1, cv.getGroups());
+        assertTrue(model.getWarnings().stream().anyMatch(w -> w.contains("偏乐观")),
+                "退化路径必须显式告知指标偏乐观，不能悄悄按随机折出报告");
     }
 
     @Test

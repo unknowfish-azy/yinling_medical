@@ -1,6 +1,10 @@
 package com.example.ylysh.config;
 
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.entity.AdminUser;
+import com.example.ylysh.entity.CommunityUser;
+import com.example.ylysh.service.AdminUserService;
+import com.example.ylysh.service.CommunityUserService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -25,6 +29,8 @@ public class AuthInterceptor implements HandlerInterceptor {
     private static final String IOT_REPORT_API = "/api/iot/report";
 
     private final JwtUtil jwtUtil;
+    private final CommunityUserService communityUserService;
+    private final AdminUserService adminUserService;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
@@ -61,18 +67,62 @@ public class AuthInterceptor implements HandlerInterceptor {
             role = UserContext.ROLE_FAMILY;
         }
         if (!UserContext.ROLE_FAMILY.equals(role) && !UserContext.ROLE_ELDER.equals(role)
-                && !UserContext.ROLE_COMMUNITY.equals(role)) {
+                && !UserContext.ROLE_COMMUNITY.equals(role) && !UserContext.ROLE_ADMIN.equals(role)) {
             return reject(response, 401, "登录状态无效，请重新登录");
         }
 
         UserContext.setUserId(Long.valueOf(claims.getSubject()));
         UserContext.setRole(role);
 
+        boolean adminApi = request.getRequestURI().startsWith("/api/admin/");
+        boolean getRequest = "GET".equalsIgnoreCase(request.getMethod());
+        // 平台能力只读接口：模型、华为云、IoT 设备台账与事件
+        boolean platformReadApi = getRequest
+                && (request.getRequestURI().startsWith("/api/model/")
+                || request.getRequestURI().startsWith("/api/cloud/")
+                || request.getRequestURI().startsWith("/api/iot/"));
+        // 云能力真实调用测试与设备密钥下发属于平台运维动作
+        boolean cloudProbeApi = "POST".equalsIgnoreCase(request.getMethod())
+                && "/api/cloud/probe".equals(request.getRequestURI());
+        boolean iotSecretApi = "POST".equalsIgnoreCase(request.getMethod())
+                && request.getRequestURI().startsWith("/api/iot/devices/")
+                && request.getRequestURI().endsWith("/secret");
+        // 智能体治理视图：评测报告与差评样本属于平台观测，管理员只读可见；
+        // 家属调用同一路径时由控制器按账号范围过滤，拿不到别人家的问答原文
+        boolean agentOpsReadApi = getRequest
+                && ("/api/agent/evaluation".equals(request.getRequestURI())
+                || "/api/agent/feedback/bad-cases".equals(request.getRequestURI()));
+        // 管理员负责账号治理、审计与平台能力只读观测，不允许访问业务端接口
+        if (UserContext.ROLE_ADMIN.equals(role)) {
+            if (!adminApi && !platformReadApi && !cloudProbeApi && !iotSecretApi && !agentOpsReadApi) {
+                return reject(response, 403, "该接口仅业务端可访问，请切换对应端登录");
+            }
+            AdminUser admin = adminUserService.getById(UserContext.getUserId());
+            if (admin == null || Integer.valueOf(0).equals(admin.getStatus())) {
+                return reject(response, 401, "该管理员账号已停用，请重新登录");
+            }
+            return true;
+        }
+        if (adminApi) {
+            return reject(response, 403, "请使用管理员账号登录管理后台");
+        }
+
         boolean communityApi = request.getRequestURI().startsWith("/api/community/");
+        // 模型中心允许社区端只读访问；训练与版本切换仅社区管理员可执行
+        boolean modelApi = request.getRequestURI().startsWith("/api/model/");
         // 社区端与家属端/老人端接口完全隔离，避免跨端越权
         if (UserContext.ROLE_COMMUNITY.equals(role)) {
-            if (!communityApi) {
+            if (!communityApi && !modelApi) {
                 return reject(response, 403, "该接口仅家属端/老人端可访问，请切换对应端登录");
+            }
+            // 停用后已签发的旧令牌也立即失效
+            CommunityUser staff = communityUserService.getById(UserContext.getUserId());
+            if (staff == null || Integer.valueOf(0).equals(staff.getStatus())) {
+                return reject(response, 401, "该社区账号已停用，请联系管理员");
+            }
+            if (modelApi && !"GET".equalsIgnoreCase(request.getMethod())
+                    && !"admin".equals(staff.getRole())) {
+                return reject(response, 403, "模型训练与版本切换仅社区管理员可操作");
             }
             return true;
         }

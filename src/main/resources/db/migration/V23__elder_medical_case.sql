@@ -1,0 +1,41 @@
+-- 老人病例档案：家属上传原件，社区端查阅辅助护理，管理端治理核验。
+-- 与 elder_clinical 分表：那张表只放剂量判断用到的最小字段，这里放带附件的原始病历，
+-- 两者的读取入口分别是 MedicalRecordService 与 MedicalCaseService，不互相冒充。
+CREATE TABLE IF NOT EXISTS elder_medical_case (
+    id              BIGINT       NOT NULL AUTO_INCREMENT,
+    elder_id        BIGINT       NOT NULL COMMENT '老人ID',
+    title           VARCHAR(120) NOT NULL COMMENT '档案标题，如「2026-10 市一院 门诊病历」',
+    doc_type        VARCHAR(24)  NOT NULL DEFAULT 'outpatient'
+        COMMENT 'outpatient门诊病历 inpatient住院病历 discharge出院小结 lab检查化验 prescription处方 other其他',
+    visit_date      DATE         NULL COMMENT '就诊日期',
+    hospital        VARCHAR(120) NULL COMMENT '就诊医院',
+    department      VARCHAR(64)  NULL COMMENT '科室',
+    summary         VARCHAR(500) NULL COMMENT '家属填写的诊断/结论摘要，未核实，不等于医嘱',
+    note            VARCHAR(500) NULL COMMENT '家属补充说明',
+    file_name       VARCHAR(255) NOT NULL COMMENT '上传时的原始文件名',
+    stored_path     VARCHAR(500) NOT NULL COMMENT '服务端存储绝对路径，不对外暴露',
+    mime_type       VARCHAR(100) NULL,
+    file_size       BIGINT       NOT NULL DEFAULT 0 COMMENT '字节数',
+    ocr_text        TEXT         NULL COMMENT '图片文字识别结果，仅社区医生/管理员可见',
+    ocr_status      TINYINT      NOT NULL DEFAULT 0 COMMENT '0未识别 1已识别 2识别失败',
+    status          TINYINT      NOT NULL DEFAULT 0 COMMENT '0待核验 1已核验 2已退回',
+    review_by       BIGINT       NULL COMMENT '核验人ID（社区人员/管理员）',
+    review_role     VARCHAR(16)  NULL COMMENT '核验人角色',
+    review_name     VARCHAR(64)  NULL COMMENT '核验人姓名',
+    review_at       DATETIME     NULL,
+    review_note     VARCHAR(300) NULL COMMENT '退回原因或核验备注',
+    care_note       VARCHAR(500) NULL COMMENT '社区护理参考意见',
+    care_note_by    BIGINT       NULL,
+    care_note_name  VARCHAR(64)  NULL,
+    care_note_at    DATETIME     NULL,
+    uploaded_by     BIGINT       NOT NULL COMMENT '上传人ID',
+    uploaded_role   VARCHAR(16)  NOT NULL COMMENT 'family/community/admin',
+    uploaded_name   VARCHAR(64)  NULL COMMENT '上传人显示名',
+    created_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted         TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+    PRIMARY KEY (id),
+    KEY idx_case_elder (elder_id, deleted, created_at),
+    KEY idx_case_status (status, deleted, created_at),
+    KEY idx_case_type (doc_type, deleted)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '老人病例档案（家属上传、社区查阅、管理核验）';

@@ -1,0 +1,1116 @@
+{
+  "version": "ocr-verify-1.0",
+  "createdAt": "2026-11-14",
+  "desc": "药盒照片核验评测集（文本层）。kind=same 表示同一成分（含商品名、形近字），different 表示不同药，unreadable 表示识别不到汉字。判定与线上一致：OcrTextMatcher.bestScore + care.photo.* 阈值。",
+  "thresholds": {
+    "match": 0.62,
+    "review": 0.38
+  },
+  "counts": {
+    "same": 45,
+    "different": 40,
+    "unreadable": 15
+  },
+  "cases": [
+    {
+      "id": "OCR-001",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "华法林片",
+      "lines": [
+        "华法林片 2.5mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-002",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "阿司匹林片",
+      "lines": [
+        "拜阿司匹灵 阿司匹林片 100mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-003",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "氯吡格雷片",
+      "lines": [
+        "波立维 氯吡格雷片 75mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-004",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "利伐沙班片",
+      "lines": [
+        "拜瑞妥 利伐沙班片 10mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-005",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "达比加群酯片",
+      "lines": [
+        "泰毕全 达比加群酯片 110mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-006",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "替格瑞洛片",
+      "lines": [
+        "倍林达 替格瑞洛片 90mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-007",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "二甲双胍片",
+      "lines": [
+        "格华止 二甲双胍片 0.5g",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-008",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "格列美脲片",
+      "lines": [
+        "亚莫利 格列美脲片 2mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-009",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "格列齐特片",
+      "lines": [
+        "达美康 格列齐特片 30mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-010",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "格列本脲片",
+      "lines": [
+        "优降糖 格列本脲片 2.5mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-011",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "阿卡波糖片",
+      "lines": [
+        "拜唐苹 阿卡波糖片 50mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-012",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "西格列汀片",
+      "lines": [
+        "捷诺维 西格列汀片 100mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-013",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "美托洛尔片",
+      "lines": [
+        "倍他乐克 美托洛尔片 25mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-014",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "比索洛尔片",
+      "lines": [
+        "康忻 比索洛尔片 5mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-015",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "地高辛片",
+      "lines": [
+        "地高辛片 0.25mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-016",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "胺碘酮片",
+      "lines": [
+        "可达龙 胺碘酮片 0.2g",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-017",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "硝苯地平片",
+      "lines": [
+        "拜新同 硝苯地平片 30mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-018",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "氨氯地平片",
+      "lines": [
+        "络活喜 氨氯地平片 5mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-019",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "非洛地平片",
+      "lines": [
+        "波依定 非洛地平片 5mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-020",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "尼莫地平片",
+      "lines": [
+        "尼膜同 尼莫地平片 30mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-021",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "缬沙坦片",
+      "lines": [
+        "代文 缬沙坦片 80mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-022",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "氯沙坦片",
+      "lines": [
+        "科素亚 氯沙坦片 50mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-023",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "厄贝沙坦片",
+      "lines": [
+        "安博维 厄贝沙坦片 150mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-024",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "卡托普利片",
+      "lines": [
+        "开博通 卡托普利片 25mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-025",
+      "kind": "same",
+      "variant": "exact",
+      "expected": "依那普利片",
+      "lines": [
+        "依苏 依那普利片 10mg",
+        "国药准字 H20030001"
+      ],
+      "note": "正面清晰，通用名可读"
+    },
+    {
+      "id": "OCR-026",
+      "kind": "same",
+      "variant": "brand_only",
+      "expected": "阿司匹林片",
+      "lines": [
+        "拜阿司匹灵",
+        "100mg"
+      ],
+      "note": "只印商品名，需靠药品词典归一"
+    },
+    {
+      "id": "OCR-027",
+      "kind": "same",
+      "variant": "brand_only",
+      "expected": "二甲双胍片",
+      "lines": [
+        "格华止",
+        "0.5g"
+      ],
+      "note": "只印商品名，需靠药品词典归一"
+    },
+    {
+      "id": "OCR-028",
+      "kind": "same",
+      "variant": "brand_only",
+      "expected": "氯吡格雷片",
+      "lines": [
+        "波立维",
+        "75mg"
+      ],
+      "note": "只印商品名，需靠药品词典归一"
+    },
+    {
+      "id": "OCR-029",
+      "kind": "same",
+      "variant": "brand_only",
+      "expected": "氨氯地平片",
+      "lines": [
+        "络活喜",
+        "5mg"
+      ],
+      "note": "只印商品名，需靠药品词典归一"
+    },
+    {
+      "id": "OCR-030",
+      "kind": "same",
+      "variant": "brand_only",
+      "expected": "缬沙坦片",
+      "lines": [
+        "代文",
+        "80mg"
+      ],
+      "note": "只印商品名，需靠药品词典归一"
+    },
+    {
+      "id": "OCR-031",
+      "kind": "same",
+      "variant": "brand_only",
+      "expected": "美托洛尔片",
+      "lines": [
+        "倍他乐克",
+        "25mg"
+      ],
+      "note": "只印商品名，需靠药品词典归一"
+    },
+    {
+      "id": "OCR-032",
+      "kind": "same",
+      "variant": "brand_only",
+      "expected": "硝苯地平片",
+      "lines": [
+        "拜新同",
+        "30mg"
+      ],
+      "note": "只印商品名，需靠药品词典归一"
+    },
+    {
+      "id": "OCR-033",
+      "kind": "same",
+      "variant": "brand_only",
+      "expected": "厄贝沙坦片",
+      "lines": [
+        "安博维",
+        "150mg"
+      ],
+      "note": "只印商品名，需靠药品词典归一"
+    },
+    {
+      "id": "OCR-034",
+      "kind": "same",
+      "variant": "brand_only",
+      "expected": "胺碘酮片",
+      "lines": [
+        "可达龙",
+        "0.2g"
+      ],
+      "note": "只印商品名，需靠药品词典归一"
+    },
+    {
+      "id": "OCR-035",
+      "kind": "same",
+      "variant": "brand_only",
+      "expected": "格列美脲片",
+      "lines": [
+        "亚莫利",
+        "2mg"
+      ],
+      "note": "只印商品名，需靠药品词典归一"
+    },
+    {
+      "id": "OCR-036",
+      "kind": "same",
+      "variant": "typo",
+      "expected": "阿司匹林片",
+      "lines": [
+        "阿司匹材片",
+        "100mg"
+      ],
+      "note": "形近字误识别，仍是同一药"
+    },
+    {
+      "id": "OCR-037",
+      "kind": "same",
+      "variant": "typo",
+      "expected": "二甲双胍片",
+      "lines": [
+        "二甲双瓜片",
+        "0.5g"
+      ],
+      "note": "形近字误识别，仍是同一药"
+    },
+    {
+      "id": "OCR-038",
+      "kind": "same",
+      "variant": "typo",
+      "expected": "氨氯地平片",
+      "lines": [
+        "氨氯地乎片",
+        "5mg"
+      ],
+      "note": "形近字误识别，仍是同一药"
+    },
+    {
+      "id": "OCR-039",
+      "kind": "same",
+      "variant": "typo",
+      "expected": "硝苯地平片",
+      "lines": [
+        "硝苯地乎片",
+        "30mg"
+      ],
+      "note": "形近字误识别，仍是同一药"
+    },
+    {
+      "id": "OCR-040",
+      "kind": "same",
+      "variant": "typo",
+      "expected": "缬沙坦片",
+      "lines": [
+        "缬沙垣片",
+        "80mg"
+      ],
+      "note": "形近字误识别，仍是同一药"
+    },
+    {
+      "id": "OCR-041",
+      "kind": "same",
+      "variant": "typo",
+      "expected": "美托洛尔片",
+      "lines": [
+        "美托洛而片",
+        "25mg"
+      ],
+      "note": "形近字误识别，仍是同一药"
+    },
+    {
+      "id": "OCR-042",
+      "kind": "same",
+      "variant": "typo",
+      "expected": "格列美脲片",
+      "lines": [
+        "格列美尿片",
+        "2mg"
+      ],
+      "note": "形近字误识别，仍是同一药"
+    },
+    {
+      "id": "OCR-043",
+      "kind": "same",
+      "variant": "typo",
+      "expected": "阿卡波糖片",
+      "lines": [
+        "阿卡波塘片",
+        "50mg"
+      ],
+      "note": "形近字误识别，仍是同一药"
+    },
+    {
+      "id": "OCR-044",
+      "kind": "same",
+      "variant": "typo",
+      "expected": "辛伐他汀片",
+      "lines": [
+        "辛伐他叮片",
+        "20mg"
+      ],
+      "note": "形近字误识别，仍是同一药"
+    },
+    {
+      "id": "OCR-045",
+      "kind": "same",
+      "variant": "typo",
+      "expected": "奥美拉唑片",
+      "lines": [
+        "奥美拉坐片",
+        "20mg"
+      ],
+      "note": "形近字误识别，仍是同一药"
+    },
+    {
+      "id": "OCR-046",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "硝苯地平片",
+      "lines": [
+        "氨氯地平片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-047",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "氨氯地平片",
+      "lines": [
+        "非洛地平片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-048",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "美托洛尔片",
+      "lines": [
+        "比索洛尔片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-049",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "缬沙坦片",
+      "lines": [
+        "氯沙坦片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-050",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "氯沙坦片",
+      "lines": [
+        "厄贝沙坦片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-051",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "依那普利片",
+      "lines": [
+        "培哚普利片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-052",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "阿托伐他汀片",
+      "lines": [
+        "辛伐他汀片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-053",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "辛伐他汀片",
+      "lines": [
+        "瑞舒伐他汀片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-054",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "格列美脲片",
+      "lines": [
+        "格列齐特片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-055",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "格列齐特片",
+      "lines": [
+        "格列本脲片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-056",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "奥美拉唑片",
+      "lines": [
+        "泮托拉唑片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-057",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "多奈哌齐片",
+      "lines": [
+        "美金刚片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-058",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "呋塞米片",
+      "lines": [
+        "螺内酯片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-059",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "氢氯噻嗪片",
+      "lines": [
+        "呋塞米片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-060",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "利伐沙班片",
+      "lines": [
+        "达比加群酯片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-061",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "氯吡格雷片",
+      "lines": [
+        "替格瑞洛片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-062",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "阿司匹林片",
+      "lines": [
+        "氯吡格雷片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-063",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "左乙拉西坦片",
+      "lines": [
+        "卡马西平片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-064",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "头孢呋辛片",
+      "lines": [
+        "头孢克肟片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-065",
+      "kind": "different",
+      "variant": "same_class",
+      "expected": "阿莫西林片",
+      "lines": [
+        "头孢克肟片",
+        "国药准字 H20100001"
+      ],
+      "note": "同类药，名字共享后缀"
+    },
+    {
+      "id": "OCR-066",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "二甲双胍片",
+      "lines": [
+        "氨氯地平片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-067",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "阿司匹林片",
+      "lines": [
+        "奥美拉唑片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-068",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "华法林片",
+      "lines": [
+        "维生素片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-069",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "地高辛片",
+      "lines": [
+        "铝碳酸镁片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-070",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "螺内酯片",
+      "lines": [
+        "左甲状腺素片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-071",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "阿卡波糖片",
+      "lines": [
+        "布洛芬片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-072",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "多奈哌齐片",
+      "lines": [
+        "头孢呋辛片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-073",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "单硝酸异山梨酯片",
+      "lines": [
+        "多潘立酮片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-074",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "胺碘酮片",
+      "lines": [
+        "碳酸钙片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-075",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "西格列汀片",
+      "lines": [
+        "美托洛尔片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-076",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "非洛地平片",
+      "lines": [
+        "甲钴胺片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-077",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "尼莫地平片",
+      "lines": [
+        "蒙脱石散片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-078",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "卡托普利片",
+      "lines": [
+        "对乙酰氨基酚片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-079",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "培哚普利片",
+      "lines": [
+        "阿奇霉素片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-080",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "瑞舒伐他汀片",
+      "lines": [
+        "塞来昔布片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-081",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "左乙拉西坦片",
+      "lines": [
+        "甲硝唑片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-082",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "美金刚片",
+      "lines": [
+        "雷贝拉唑片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-083",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "替格瑞洛片",
+      "lines": [
+        "双氯芬酸片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-084",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "达比加群酯片",
+      "lines": [
+        "乳果糖片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-085",
+      "kind": "different",
+      "variant": "cross_class",
+      "expected": "利伐沙班片",
+      "lines": [
+        "坦索罗辛片 10mg",
+        "国药准字 H19990001"
+      ],
+      "note": "完全不同的药"
+    },
+    {
+      "id": "OCR-086",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "100mg 12s",
+        "Bayer AG"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-087",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "RX ONLY",
+        "LOT 20250311"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-088",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "30 TABLETS",
+        "NDC 1234-5678"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-089",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "10ml",
+        "STERILE"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-090",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "Batch No. A2503",
+        "EXP 2028-03"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-091",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "5mg x 28",
+        "Pfizer"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-092",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "H20030001",
+        "OTC"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-093",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "COATED TABLET",
+        "60 T"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-094",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "2.5mg",
+        "Po/Pr"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-095",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "NDC 0597-0138-30",
+        "Rx"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-096",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "100 IU/ml",
+        "3ml"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-097",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "0.5g",
+        "20 SACHETS"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-098",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "AstraZeneca",
+        "20260401"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-099",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "TAB 10mg",
+        "Mfd. 2025"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    },
+    {
+      "id": "OCR-100",
+      "kind": "unreadable",
+      "variant": "blurred",
+      "expected": "阿司匹林肠溶片",
+      "lines": [
+        "SIGMA",
+        "REF 30412"
+      ],
+      "note": "只识别到英文/数字，应提示重拍而不是判吃错药"
+    }
+  ]
+}

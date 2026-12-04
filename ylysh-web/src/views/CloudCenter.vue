@@ -201,13 +201,13 @@ onMounted(load)
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
-  color: #8a9199;
+  color: var(--app-text-muted);
 }
 
 .meta-item b {
   font-size: 14px;
   font-weight: 600;
-  color: #10302c;
+  color: var(--app-text);
   word-break: break-all;
 }
 
@@ -233,28 +233,28 @@ onMounted(load)
 .cap-name {
   font-size: 15px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--app-text);
 }
 
 .cap-provider {
   margin-top: 2px;
   font-size: 12px;
-  color: #8a9199;
+  color: var(--app-text-muted);
 }
 
 .cap-purpose {
   margin: 0;
   font-size: 13px;
   line-height: 1.6;
-  color: #4b5563;
+  color: var(--app-text-sub);
 }
 
 .cap-result {
   min-height: 84px;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #f8fafc;
-  border: 1px solid #eef2f6;
+  background: var(--app-surface-2);
+  border: 1px solid var(--app-border);
   font-size: 12px;
 }
 
@@ -263,11 +263,11 @@ onMounted(load)
   align-items: center;
   justify-content: space-between;
   margin-bottom: 6px;
-  color: #8a9199;
+  color: var(--app-text-muted);
 }
 
 .latency {
-  color: #0d9488;
+  color: var(--app-primary);
   font-weight: 600;
 }
 
@@ -290,7 +290,7 @@ onMounted(load)
 }
 
 .idle {
-  color: #9aa3ab;
+  color: var(--app-text-muted);
   line-height: 1.6;
 }
 
@@ -299,9 +299,9 @@ onMounted(load)
   align-items: flex-start;
   gap: 8px;
   padding-top: 10px;
-  border-top: 1px dashed #e8edf2;
+  border-top: 1px dashed var(--app-border);
   font-size: 12px;
-  color: #6b7280;
+  color: var(--app-text-muted);
   line-height: 1.6;
 }
 
@@ -322,7 +322,7 @@ onMounted(load)
 .panel-title {
   font-size: 14px;
   font-weight: 600;
-  color: #10302c;
+  color: var(--app-text);
 }
 
 .flow {
@@ -350,18 +350,18 @@ onMounted(load)
 
 .flow-item span {
   font-size: 12px;
-  color: #5f6b72;
+  color: var(--app-text-sub);
 }
 
 .arrow {
-  color: #94a3b8;
+  color: var(--app-text-muted);
   font-size: 14px;
 }
 
 .flow-note {
   margin: 0;
   font-size: 12px;
-  color: #8a9199;
+  color: var(--app-text-muted);
 }
 
 @media (max-width: 1100px) {
@@ -371,6 +371,143 @@ onMounted(load)
 
   .cap-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ===== 2026-11 视觉改版：静谧医疗科技 ===== */
+/* 能力卡：暖白外壳 + 浅色内衬结果区，时延与返回内容用等宽数字 */
+.meta-bar {
+  gap: 14px;
+}
+
+.meta-item {
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.meta-item b {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--app-ink, #082521);
+  font-variant-numeric: tabular-nums;
+}
+
+.cap-card {
+  box-shadow: 0 1px 2px rgba(10, 47, 43, 0.04), 0 16px 34px -28px rgba(10, 47, 43, 0.34);
+}
+
+.cap-name {
+  font-size: 16px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  color: var(--app-ink, #082521);
+}
+
+.cap-provider {
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.cap-purpose {
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--app-text-sub, #4d605b);
+}
+
+.cap-result {
+  padding: 12px 14px;
+  border-radius: var(--app-radius-md, 14px);
+  background: var(--app-surface-2, #faf7ef);
+  border-color: var(--app-border, rgba(16, 39, 36, 0.09));
+  line-height: 1.7;
+}
+
+.result-line {
+  font-size: 11.5px;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.latency {
+  color: var(--app-primary, #0f766e);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.output {
+  color: var(--app-primary-dark, #0b5751);
+}
+
+.error {
+  color: var(--app-danger, #d95563);
+}
+
+.warn {
+  color: #8a5a1e;
+}
+
+.idle {
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.cap-foot {
+  border-top: 1px dashed var(--app-border, rgba(16, 39, 36, 0.09));
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--app-text-sub, #4d605b);
+}
+
+.foot-label {
+  padding: 2px 7px;
+  border-radius: 7px;
+  background: var(--app-accent-soft, #fbf2e4);
+  color: #8a5a1e;
+  font-weight: 600;
+}
+
+.panel-title {
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  color: var(--app-ink, #082521);
+}
+
+.flow-item {
+  padding: 11px 14px;
+  border-radius: var(--app-radius-md, 14px);
+  background: var(--app-surface-2, #faf7ef);
+  border-color: var(--app-border, rgba(16, 39, 36, 0.09));
+}
+
+.flow-item b {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--app-primary, #0f766e);
+}
+
+.flow-item span {
+  font-size: 11.5px;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.arrow {
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.flow-note {
+  font-size: 11.5px;
+  line-height: 1.75;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+@media (max-width: 720px) {
+  .cap-name {
+    font-size: 15px;
+  }
+
+  .cap-grid {
+    gap: 12px;
   }
 }
 </style>

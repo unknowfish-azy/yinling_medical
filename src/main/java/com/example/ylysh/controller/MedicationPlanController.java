@@ -7,6 +7,7 @@ import com.example.ylysh.service.DrugInteractionService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.MedicationPlanService;
 import com.example.ylysh.service.MedicationStockService;
+import com.example.ylysh.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,21 +31,41 @@ public class MedicationPlanController {
     private final FamilyElderService familyElderService;
     private final DrugInteractionService drugInteractionService;
     private final MedicationStockService medicationStockService;
+    private final NotificationService notificationService;
 
     /**
-     * 新增用药计划：只允许为当前家属绑定的老人创建。
+     * 新增用药计划：只允许为当前家属绑定的老人创建，只读成员不可写。
      */
     @PostMapping
-    public Result<Long> create(@RequestBody MedicationPlan plan) {
+    public Result<Map<String, Object>> create(@RequestBody MedicationPlan plan) {
         List<Long> boundElderIds = familyElderService.elderIdsOf(UserContext.getUserId());
         if (plan.getElderId() == null || !boundElderIds.contains(plan.getElderId())) {
             return Result.fail("只能为已绑定的老人创建用药计划");
         }
-        if (plan.getStatus() == null) {
-            plan.setStatus(1);
+        if (!familyElderService.canWrite(UserContext.getUserId(), plan.getElderId())) {
+            return Result.fail("只读成员不能修改用药计划");
         }
-        medicationPlanService.save(plan);
-        return Result.ok(plan.getId());
+        MedicationPlanService.CreateResult result;
+        try {
+            result = medicationPlanService.createIfAbsent(plan);
+        } catch (IllegalArgumentException e) {
+            return Result.fail(e.getMessage());
+        }
+        MedicationPlan saved = result.plan();
+        if (result.created()) {
+            // 计划变更同步给其他家属，避免多人照护时各自按旧计划提醒
+            notificationService.notifyElderFamily(saved.getElderId(), NotificationService.SEVERITY_WARNING,
+                    "plan:create:" + saved.getId(), "用药计划变更",
+                    "新增用药计划：" + saved.getMedicineName()
+                            + (saved.getDosage() == null ? "" : " " + saved.getDosage())
+                            + "，请其他家属同步知悉。");
+        }
+        return Result.ok(Map.of(
+                "id", saved.getId(),
+                "created", result.created(),
+                "duplicate", !result.created(),
+                "medicineName", saved.getMedicineName()
+        ));
     }
 
     /**
@@ -82,6 +103,18 @@ public class MedicationPlanController {
     public Result<List<Map<String, Object>>> conflictOverview() {
         return Result.ok(drugInteractionService.overview(
                 familyElderService.elderIdsOf(UserContext.getUserId())));
+    }
+
+    /**
+     * 在服药物安全视图：在服清单 + 两两冲突 + 可执行的错开建议（单老人明细）。
+     */
+    @GetMapping("/safety-view")
+    public Result<Map<String, Object>> safetyView(@RequestParam Long elderId) {
+        List<Long> boundElderIds = familyElderService.elderIdsOf(UserContext.getUserId());
+        if (!boundElderIds.contains(elderId)) {
+            return Result.fail("只能查看已绑定老人的用药安全");
+        }
+        return Result.ok(drugInteractionService.safetyView(elderId));
     }
 
     /**

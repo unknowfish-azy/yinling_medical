@@ -49,6 +49,10 @@ public class Elder {
     @JsonIgnore
     private String password;
 
+    /** 家属绑定码：家属须凭码申请绑定，避免全量老人名单泄露；序列化时忽略，由专用接口返回 */
+    @JsonIgnore
+    private String bindCode;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createdAt;
 

@@ -50,10 +50,15 @@ function elapsedText(createTime) {
   return `已等待 ${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分钟`
 }
 
+// SSE、定时轮询与手动操作会并发触发，旧响应后到可能把已处理呼救又弹出来
+let pollSeq = 0
+
 async function poll() {
   if (!getToken() || document.hidden) return
+  const seq = ++pollSeq
   try {
     const list = await getEmergencyList(0, { silent: true })
+    if (seq !== pollSeq) return
 
     const fresh = list.filter((item) => !knownIds.has(item.id))
     const escalated = list.filter(
@@ -89,6 +94,11 @@ async function poll() {
       newEvents.value = fresh.length ? fresh : escalated
       dialogVisible.value = true
       startAlarm()
+      const first = newEvents.value[0]
+      notifyDesktop(
+        escalated.length && !fresh.length ? '呼救已升级' : '收到紧急呼救',
+        `${first?.elderlyName || '老人'} 发起 SOS，请立即联系确认安全`
+      )
     }
   } catch (error) {
     // 后端未启动时静默失败，不影响其他页面使用
@@ -114,6 +124,40 @@ function goEmergency() {
   dialogVisible.value = false
   stopAlarm()
   router.push('/emergency')
+}
+
+/** 桌面系统通知：PWA 安装或标签页在后台时也能看到告警 */
+function notifyDesktop(title, body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') {
+    return
+  }
+  try {
+    const notice = new Notification(title, {
+      body,
+      icon: '/icons/icon-192.svg',
+      tag: 'yinling-sos'
+    })
+    notice.onclick = () => {
+      window.focus()
+      goEmergency()
+    }
+  } catch {
+    // 部分浏览器在非安全上下文下禁用系统通知，静默降级为页面内告警
+  }
+}
+
+/** 由用户手势触发订阅桌面通知权限 */
+async function enableDesktopNotify() {
+  if (!('Notification' in window)) {
+    ElMessage.warning('当前浏览器不支持桌面通知')
+    return
+  }
+  const permission = await Notification.requestPermission()
+  if (permission === 'granted') {
+    ElMessage.success('已开启桌面通知，页面在后台时也会提醒')
+  } else {
+    ElMessage.info('未授权桌面通知，仍会保留页面内红色告警与声音')
+  }
 }
 
 /** 稍后处理：先关闭弹窗与声音，顶部红条继续保留，避免遗漏 */
@@ -220,13 +264,19 @@ onBeforeUnmount(() => {
         >
           我已知晓
         </button>
-        <span v-else class="sos-acked">已读</span>
+        <a v-if="event.phone" class="sos-btn outline call" :href="`tel:${event.phone}`">拨打老人电话</a>
+        <span v-else-if="event.ackTime" class="sos-acked">已读</span>
       </div>
 
       <div class="sos-dialog-tip">
         当前共有 <strong>{{ pending.length }}</strong> 条未处理呼救
         <template v-if="unreadCount">，其中 {{ unreadCount }} 条尚未读取</template>
-        。3 分钟内未处理将自动升级通知第二联系人。
+        。3 分钟内未处理将自动升级通知下一位紧急联系人。
+      </div>
+      <div class="sos-desktop-tip">
+        <button type="button" class="sos-btn ghost" @click="enableDesktopNotify">
+          开启桌面通知（页面在后台也能收到）
+        </button>
       </div>
     </div>
 
@@ -434,6 +484,23 @@ onBeforeUnmount(() => {
 
 .sos-btn.outline:hover {
   background: #fee2e2;
+}
+
+.sos-btn.call {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.sos-desktop-tip {
+  text-align: center;
+}
+
+.sos-desktop-tip .sos-btn.ghost {
+  color: #b91c1c;
+  background: #fff5f5;
+  border: 1px dashed #fca5a5;
 }
 
 .sos-acked {

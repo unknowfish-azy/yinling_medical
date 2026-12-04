@@ -1,0 +1,70 @@
+{
+  "version": "1.0",
+  "purpose": "P1-3 同签名重复调用提醒",
+  "calls": [
+    {
+      "seq": 1,
+      "tool": "record.adherence",
+      "args": {
+        "elderId": 1,
+        "days": 7
+      }
+    },
+    {
+      "seq": 2,
+      "tool": "record.adherence",
+      "args": {
+        "elderId": 1,
+        "days": 7
+      }
+    },
+    {
+      "seq": 3,
+      "tool": "record.adherence",
+      "args": {
+        "elderId": 1,
+        "days": 7
+      }
+    },
+    {
+      "seq": 4,
+      "tool": "record.adherence",
+      "args": {
+        "elderId": 1,
+        "days": 7
+      }
+    },
+    {
+      "seq": 5,
+      "tool": "record.adherence",
+      "args": {
+        "elderId": 1,
+        "days": 7
+      }
+    },
+    {
+      "seq": 6,
+      "tool": "record.adherence",
+      "args": {
+        "elderId": 1,
+        "days": 30
+      }
+    },
+    {
+      "seq": 7,
+      "tool": "report.weekly",
+      "args": {
+        "elderId": 1,
+        "days": 7
+      }
+    }
+  ],
+  "expect": {
+    "reminderAt": [
+      3,
+      5
+    ],
+    "reminderCount": 2,
+    "resultReused": true
+  }
+}

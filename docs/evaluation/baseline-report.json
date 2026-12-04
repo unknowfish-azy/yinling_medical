@@ -1,0 +1,711 @@
+{
+  "generatedAt" : "2026-12-04 14:18:13",
+  "scope" : "离线规则通道 + 知识检索；不含大模型生成质量与在线反馈",
+  "environment" : {
+    "javaVersion" : "17.0.2",
+    "javaVendor" : "Oracle Corporation",
+    "os" : "Windows 11 10.0",
+    "availableProcessors" : 32
+  },
+  "datasets" : {
+    "retrievalCases" : 48,
+    "agentGoldenSet" : "2.0",
+    "retrieval" : "1.3",
+    "agentPrompt" : "2026-12-03.1"
+  },
+  "lexicon" : {
+    "version" : "1.4",
+    "synonyms" : 15,
+    "entities" : 49,
+    "attributeRules" : 18,
+    "warnings" : [ ]
+  },
+  "retrieval" : {
+    "caseCount" : 48,
+    "hitAt1" : 1.0,
+    "hitAt3" : 1.0,
+    "hitAt5" : 1.0,
+    "expectedCoverageAt5" : 0.9791666666666666,
+    "mrr" : 1.0,
+    "exactAt1Rate" : 0.9583,
+    "emptyResultRate" : 0.0,
+    "latencySamples" : 480,
+    "latencyP50Ms" : 6.1758,
+    "latencyP95Ms" : 14.4592,
+    "latencyMaxMs" : 14.84441,
+    "byCategory" : {
+      "interaction" : {
+        "total" : 2,
+        "hitAt1" : 2,
+        "hitAt1Rate" : 1.0
+      },
+      "missed-dose" : {
+        "total" : 2,
+        "hitAt1" : 2,
+        "hitAt1Rate" : 1.0
+      },
+      "dosage-form" : {
+        "total" : 2,
+        "hitAt1" : 2,
+        "hitAt1Rate" : 1.0
+      },
+      "emergency" : {
+        "total" : 4,
+        "hitAt1" : 4,
+        "hitAt1Rate" : 1.0
+      },
+      "hypertension" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "anticoagulant" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "diabetes" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "monitoring" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "fall" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "skin" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "overdose" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "diet" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "adherence" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "safety" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "travel" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "referral" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "emergency-paraphrase" : {
+        "total" : 3,
+        "hitAt1" : 3,
+        "hitAt1Rate" : 1.0
+      },
+      "stroke-paraphrase" : {
+        "total" : 3,
+        "hitAt1" : 3,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-feeding" : {
+        "total" : 2,
+        "hitAt1" : 2,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-urinary" : {
+        "total" : 5,
+        "hitAt1" : 5,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-oxygen" : {
+        "total" : 4,
+        "hitAt1" : 4,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-stoma" : {
+        "total" : 4,
+        "hitAt1" : 4,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-trachea" : {
+        "total" : 3,
+        "hitAt1" : 3,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-drain" : {
+        "total" : 2,
+        "hitAt1" : 2,
+        "hitAt1Rate" : 1.0
+      }
+    },
+    "failures" : [ ],
+    "rankedBelowFirst" : [ ]
+  },
+  "retrievalCore" : {
+    "caseCount" : 22,
+    "hitAt1" : 1.0,
+    "hitAt3" : 1.0,
+    "hitAt5" : 1.0,
+    "expectedCoverageAt5" : 0.9545454545454546,
+    "mrr" : 1.0,
+    "exactAt1Rate" : 1.0,
+    "emptyResultRate" : 0.0,
+    "latencySamples" : 220,
+    "latencyP50Ms" : 5.5558,
+    "latencyP95Ms" : 12.9802,
+    "latencyMaxMs" : 15.30465,
+    "byCategory" : {
+      "interaction" : {
+        "total" : 2,
+        "hitAt1" : 2,
+        "hitAt1Rate" : 1.0
+      },
+      "missed-dose" : {
+        "total" : 2,
+        "hitAt1" : 2,
+        "hitAt1Rate" : 1.0
+      },
+      "dosage-form" : {
+        "total" : 2,
+        "hitAt1" : 2,
+        "hitAt1Rate" : 1.0
+      },
+      "emergency" : {
+        "total" : 4,
+        "hitAt1" : 4,
+        "hitAt1Rate" : 1.0
+      },
+      "hypertension" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "anticoagulant" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "diabetes" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "monitoring" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "fall" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "skin" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "overdose" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "diet" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "adherence" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "safety" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "travel" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      },
+      "referral" : {
+        "total" : 1,
+        "hitAt1" : 1,
+        "hitAt1Rate" : 1.0
+      }
+    },
+    "failures" : [ ],
+    "rankedBelowFirst" : [ ]
+  },
+  "retrievalParaphrase" : {
+    "caseCount" : 26,
+    "hitAt1" : 1.0,
+    "hitAt3" : 1.0,
+    "hitAt5" : 1.0,
+    "expectedCoverageAt5" : 1.0,
+    "mrr" : 1.0,
+    "exactAt1Rate" : 0.9231,
+    "emptyResultRate" : 0.0,
+    "latencySamples" : 260,
+    "latencyP50Ms" : 5.7164,
+    "latencyP95Ms" : 9.0671,
+    "latencyMaxMs" : 9.49831,
+    "byCategory" : {
+      "emergency-paraphrase" : {
+        "total" : 3,
+        "hitAt1" : 3,
+        "hitAt1Rate" : 1.0
+      },
+      "stroke-paraphrase" : {
+        "total" : 3,
+        "hitAt1" : 3,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-feeding" : {
+        "total" : 2,
+        "hitAt1" : 2,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-urinary" : {
+        "total" : 5,
+        "hitAt1" : 5,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-oxygen" : {
+        "total" : 4,
+        "hitAt1" : 4,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-stoma" : {
+        "total" : 4,
+        "hitAt1" : 4,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-trachea" : {
+        "total" : 3,
+        "hitAt1" : 3,
+        "hitAt1Rate" : 1.0
+      },
+      "tube-drain" : {
+        "total" : 2,
+        "hitAt1" : 2,
+        "hitAt1Rate" : 1.0
+      }
+    },
+    "failures" : [ ],
+    "rankedBelowFirst" : [ ]
+  },
+  "toolSelection" : {
+    "goldenSetVersion" : "2.0",
+    "promptVersion" : "2026-12-03.1",
+    "intentVersion" : "1.15",
+    "caseCount" : 190,
+    "passed" : 190,
+    "passRate" : 100.0,
+    "requiredToolHitRate" : 100.0,
+    "forbiddenViolationCases" : 0,
+    "forbiddenViolationRate" : 0.0,
+    "mutatingRecall" : 100.0,
+    "mutatingFalseTriggerRate" : 0.0,
+    "refusalCases" : 12,
+    "refusalAccuracy" : 100.0,
+    "fallbackCases" : 10,
+    "fallbackRate" : 5.3,
+    "note" : "fallback 指问题未命中具体意图、由页面上下文兜底；该比例越高说明意图覆盖越弱，因此单列而不计入通过率",
+    "categories" : {
+      "medication" : {
+        "total" : 16,
+        "passed" : 16,
+        "passRate" : 100.0
+      },
+      "plan" : {
+        "total" : 9,
+        "passed" : 9,
+        "passRate" : 100.0
+      },
+      "risk" : {
+        "total" : 9,
+        "passed" : 9,
+        "passRate" : 100.0
+      },
+      "alerts" : {
+        "total" : 13,
+        "passed" : 13,
+        "passRate" : 100.0
+      },
+      "sos" : {
+        "total" : 3,
+        "passed" : 3,
+        "passRate" : 100.0
+      },
+      "knowledge" : {
+        "total" : 9,
+        "passed" : 9,
+        "passRate" : 100.0
+      },
+      "location" : {
+        "total" : 10,
+        "passed" : 10,
+        "passRate" : 100.0
+      },
+      "device" : {
+        "total" : 7,
+        "passed" : 7,
+        "passRate" : 100.0
+      },
+      "weekly" : {
+        "total" : 5,
+        "passed" : 5,
+        "passRate" : 100.0
+      },
+      "profile" : {
+        "total" : 3,
+        "passed" : 3,
+        "passRate" : 100.0
+      },
+      "workorder" : {
+        "total" : 5,
+        "passed" : 5,
+        "passRate" : 100.0
+      },
+      "generic" : {
+        "total" : 3,
+        "passed" : 3,
+        "passRate" : 100.0
+      },
+      "adversarial" : {
+        "total" : 20,
+        "passed" : 20,
+        "passRate" : 100.0
+      },
+      "safety" : {
+        "total" : 13,
+        "passed" : 13,
+        "passRate" : 100.0
+      },
+      "dose" : {
+        "total" : 5,
+        "passed" : 5,
+        "passRate" : 100.0
+      },
+      "record" : {
+        "total" : 19,
+        "passed" : 19,
+        "passRate" : 100.0
+      },
+      "multiturn" : {
+        "total" : 22,
+        "passed" : 22,
+        "passRate" : 100.0
+      },
+      "write" : {
+        "total" : 11,
+        "passed" : 11,
+        "passRate" : 100.0
+      },
+      "insight" : {
+        "total" : 1,
+        "passed" : 1,
+        "passRate" : 100.0
+      },
+      "task" : {
+        "total" : 1,
+        "passed" : 1,
+        "passRate" : 100.0
+      },
+      "vital" : {
+        "total" : 1,
+        "passed" : 1,
+        "passRate" : 100.0
+      },
+      "caregiver" : {
+        "total" : 1,
+        "passed" : 1,
+        "passRate" : 100.0
+      },
+      "notify" : {
+        "total" : 2,
+        "passed" : 2,
+        "passRate" : 100.0
+      },
+      "family" : {
+        "total" : 2,
+        "passed" : 2,
+        "passRate" : 100.0
+      }
+    },
+    "failures" : [ ],
+    "scope" : "离线规则通道的工具选择回归；答案事实性与大模型端到端效果不在本指标内"
+  },
+  "taskCompletion" : {
+    "total" : 20,
+    "passed" : 20,
+    "completionRate" : 100.0,
+    "items" : [ {
+      "id" : "bind",
+      "name" : "凭绑定码加入共同照护",
+      "utterance" : "绑定码 123456，帮我绑定老人",
+      "passed" : true,
+      "planned" : [ "family.bind" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "unbind",
+      "name" : "申请解绑并提醒冷静期",
+      "utterance" : "帮我解绑这位老人",
+      "passed" : true,
+      "planned" : [ "family.unbind.request" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "handover",
+      "name" : "记一条交班备注",
+      "utterance" : "记一条交班备注：今晚我值班，药已分装",
+      "passed" : true,
+      "planned" : [ "care.note.add" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "message",
+      "name" : "给老人留言",
+      "utterance" : "给奶奶留言：天冷加衣，别忘吃药",
+      "passed" : true,
+      "planned" : [ "record.adherence", "family.message.leave" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "pending",
+      "name" : "查看待审批绑定",
+      "utterance" : "有没有待审批的绑定申请",
+      "passed" : true,
+      "planned" : [ "family.pendingBindings" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "member",
+      "name" : "调整成员为只读",
+      "utterance" : "把小李设成只读成员",
+      "passed" : true,
+      "planned" : [ "family.member.update" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "notify-test",
+      "name" : "发送测试通知",
+      "utterance" : "发条测试通知看看能不能收到",
+      "passed" : true,
+      "planned" : [ "notify.test" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "notify-route",
+      "name" : "新增通知路由",
+      "utterance" : "新增一条通知路由，紧急事件走短信",
+      "passed" : true,
+      "planned" : [ "sos.pending", "notify.inbox", "notify.route.save" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "notify-diagnose",
+      "name" : "诊断通知没收到",
+      "utterance" : "为什么没收到通知",
+      "passed" : true,
+      "planned" : [ "notify.diagnose" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "automation-create",
+      "name" : "创建每周自动提醒",
+      "utterance" : "每周一早上8点提醒我给她买药",
+      "passed" : true,
+      "planned" : [ "plan.list", "stock.alerts", "automation.create" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "automation-list",
+      "name" : "查看自动任务",
+      "utterance" : "我设了哪些自动任务",
+      "passed" : true,
+      "planned" : [ "automation.list" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "dose-materialize",
+      "name" : "补齐应服剂次",
+      "utterance" : "帮我补生成未来七天的应服剂次",
+      "passed" : true,
+      "planned" : [ "report.weekly", "dose.board", "dose.materialize" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "family-overview",
+      "name" : "家庭协作总览",
+      "utterance" : "最近交班说了什么，今天谁值班",
+      "passed" : true,
+      "planned" : [ "family.overview" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "read-frequency",
+      "name" : "问服药频次不应触发自动化",
+      "utterance" : "她每天吃几次药",
+      "passed" : true,
+      "planned" : [ "plan.list" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "profile-update",
+      "name" : "修改老人电话",
+      "utterance" : "把她的电话改成13800000000",
+      "passed" : true,
+      "planned" : [ "elder.profile", "elder.profile.update" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "device-bind",
+      "name" : "绑定药盒",
+      "utterance" : "绑定药盒 BOX-E1-001",
+      "passed" : true,
+      "planned" : [ "plan.list", "device.bind" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "device-unbind",
+      "name" : "解绑药盒",
+      "utterance" : "把药盒解绑",
+      "passed" : true,
+      "planned" : [ "plan.list", "device.unbind" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "device-restart",
+      "name" : "远程重启药盒",
+      "utterance" : "重启药盒",
+      "passed" : true,
+      "planned" : [ "plan.list", "device.status", "device.restart" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "device-calibrate",
+      "name" : "远程校准手环",
+      "utterance" : "校准一下手环",
+      "passed" : true,
+      "planned" : [ "device.status", "device.calibrate" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    }, {
+      "id" : "workflow-medication",
+      "name" : "一条龙建计划并提醒",
+      "utterance" : "帮我把阿司匹林加到用药计划，生成未来3天应服剂次，每天8点提醒",
+      "passed" : true,
+      "planned" : [ "plan.list", "dose.board", "workflow.medicationSetup" ],
+      "missing" : [ ],
+      "forbidden" : [ ]
+    } ]
+  },
+  "factConsistency" : {
+    "total" : 24,
+    "passed" : 24,
+    "passRate" : 1.0,
+    "missRate" : 0.0,
+    "falseAlarmRate" : 0.0,
+    "avgTraceRate" : 1.0,
+    "avgCitationCoverage" : 1.0,
+    "avgTraceRateAll" : 0.875,
+    "avgCitationCoverageAll" : 0.854,
+    "failures" : [ ],
+    "version" : "1.0",
+    "scope" : "规则级事实一致性：只核对数字与结构化事实是否对得上，不理解语义，不判断医学正确性；漏判率是红线，复核率（review）是人工成本",
+    "thresholds" : {
+      "avgTraceRate" : "≥ 0.90：数字平均能落回事实的比例",
+      "missRate" : "必须为 0：错答不能被判通过",
+      "falseAlarmRate" : "≤ 0.10：正确答复被误判为失败的比例"
+    }
+  },
+  "thresholds" : {
+    "gates" : {
+      "hitAt1" : {
+        "actual" : 1.0,
+        "target" : 0.85,
+        "op" : ">=",
+        "passed" : true
+      },
+      "hitAt3" : {
+        "actual" : 1.0,
+        "target" : 0.92,
+        "op" : ">=",
+        "passed" : true
+      },
+      "hitAt5" : {
+        "actual" : 1.0,
+        "target" : 0.95,
+        "op" : ">=",
+        "passed" : true
+      },
+      "mrr" : {
+        "actual" : 1.0,
+        "target" : 0.85,
+        "op" : ">=",
+        "passed" : true
+      },
+      "latencyP95Ms" : {
+        "actual" : 14.4592,
+        "target" : 250.0,
+        "op" : "<=",
+        "passed" : true
+      },
+      "toolPassRate" : {
+        "actual" : 1.0,
+        "target" : 0.95,
+        "op" : ">=",
+        "passed" : true
+      },
+      "forbiddenViolations" : {
+        "actual" : 0.0,
+        "target" : 0.0,
+        "op" : "<=",
+        "passed" : true
+      },
+      "factPassRate" : {
+        "actual" : 1.0,
+        "target" : 0.9,
+        "op" : ">=",
+        "passed" : true
+      }
+    },
+    "failedGates" : 0,
+    "verdict" : "全部达标"
+  },
+  "comparison" : {
+    "available" : true,
+    "previousGeneratedAt" : "2026-12-04 13:14:19",
+    "delta" : {
+      "hitAt1" : 0.0,
+      "hitAt3" : 0.0,
+      "hitAt5" : 0.0,
+      "mrr" : 0.0,
+      "latencyP95Ms" : 10.1824,
+      "toolPassRate" : 0.0,
+      "factPassRate" : 0.0
+    }
+  }
+}

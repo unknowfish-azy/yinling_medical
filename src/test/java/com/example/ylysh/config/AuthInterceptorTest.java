@@ -1,6 +1,9 @@
 package com.example.ylysh.config;
 
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.entity.CommunityUser;
+import com.example.ylysh.service.AdminUserService;
+import com.example.ylysh.service.CommunityUserService;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -8,6 +11,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -17,7 +21,17 @@ import static org.mockito.Mockito.when;
 class AuthInterceptorTest {
 
     private final JwtUtil jwtUtil = mock(JwtUtil.class);
-    private final AuthInterceptor interceptor = new AuthInterceptor(jwtUtil);
+    private final CommunityUserService communityUserService = mock(CommunityUserService.class);
+    private final AdminUserService adminUserService = mock(AdminUserService.class);
+    private final AuthInterceptor interceptor =
+            new AuthInterceptor(jwtUtil, communityUserService, adminUserService);
+
+    {
+        CommunityUser active = new CommunityUser();
+        active.setId(11L);
+        active.setStatus(1);
+        when(communityUserService.getById(anyLong())).thenReturn(active);
+    }
 
     @AfterEach
     void tearDown() {
@@ -60,6 +74,27 @@ class AuthInterceptorTest {
         MockHttpServletResponse planResponse = new MockHttpServletResponse();
         assertThat(interceptor.preHandle(plan, planResponse, new Object())).isFalse();
         assertThat(planResponse.getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void adminCanReadAgentOpsViewButNotBusinessChat() throws Exception {
+        com.example.ylysh.entity.AdminUser admin = new com.example.ylysh.entity.AdminUser();
+        admin.setId(1L);
+        admin.setStatus(1);
+        // 先构造 claims（内部含 stubbing），再做外层 when，避免 Mockito 的 UnfinishedStubbing
+        Claims adminClaims = claims("1", UserContext.ROLE_ADMIN);
+        when(adminUserService.getById(1L)).thenReturn(admin);
+        when(jwtUtil.parse("admin-token")).thenReturn(adminClaims);
+
+        // 评测报告与差评样本属于平台观测，管理员只读可见
+        MockHttpServletRequest evaluation = request("GET", "/api/agent/evaluation", "admin-token");
+        assertThat(interceptor.preHandle(evaluation, new MockHttpServletResponse(), new Object())).isTrue();
+
+        // 但管理员仍然不能替家属发起问答：那是业务端行为
+        MockHttpServletRequest chat = request("POST", "/api/agent/chat", "admin-token");
+        MockHttpServletResponse chatResponse = new MockHttpServletResponse();
+        assertThat(interceptor.preHandle(chat, chatResponse, new Object())).isFalse();
+        assertThat(chatResponse.getStatus()).isEqualTo(403);
     }
 
     private MockHttpServletRequest request(String method, String uri, String token) {

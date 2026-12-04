@@ -4,6 +4,8 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { communityLogin } from '../api/community'
 import { setCommunityAuth } from '../utils/auth'
+import { playEntryTransition } from '../composables/entryTransition'
+import AuthShell from '../components/AuthShell.vue'
 
 const router = useRouter()
 const formRef = ref(null)
@@ -30,8 +32,12 @@ async function submit() {
       return
     }
     setCommunityAuth(body.data || {})
-    ElMessage.success(`欢迎，${body.data?.user?.realName || body.data?.user?.username || ''}`)
-    router.replace('/community')
+    playEntryTransition(() => router.replace('/community'), {
+      name: body.data?.user?.realName || body.data?.user?.username || '',
+      portal: '社区工作台',
+      hint: '正在同步社区老人档案',
+      accent: 'blue'
+    })
   } catch {
     // 网络异常由 request 拦截器统一提示
   } finally {
@@ -46,17 +52,14 @@ function useDemo(account) {
 </script>
 
 <template>
-  <div class="community-login">
-    <div class="login-card">
-      <div class="brand">
-        <div class="logo">社</div>
-        <div>
-          <h1>社区协同工作台</h1>
-          <p>银铃药守 · 网格员 / 社区医生入口</p>
-        </div>
-      </div>
-
-      <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
+  <AuthShell
+    portal="社区端"
+    tone="cool"
+    title="把社区关怀，落到每一次随访里"
+    subtitle="网格员与社区医生共享一张工单视图，SLA 超时自动升级、处置全程留痕。"
+    :features="['工单 SLA 自动升级', '定位与电子围栏', '随访与用药协同']"
+  >
+    <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
         <el-form-item label="社区账号" prop="username">
           <el-input v-model="form.username" placeholder="如 grid01" size="large" clearable />
         </el-form-item>
@@ -87,64 +90,15 @@ function useDemo(account) {
         </div>
       </div>
 
-      <div class="links">
-        <router-link to="/login">家属端登录 →</router-link>
-        <router-link to="/elder-login">老人端登录 →</router-link>
-      </div>
-    </div>
-  </div>
+    <template #footer>
+      <router-link to="/login" class="auth-link">家属端登录 →</router-link>
+      <router-link to="/elder-login" class="auth-link">老人端登录 →</router-link>
+      <router-link to="/admin/login" class="auth-link">管理员登录 →</router-link>
+    </template>
+  </AuthShell>
 </template>
 
 <style scoped>
-.community-login {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: radial-gradient(circle at 15% 20%, #e0f2fe 0%, #f8fafc 45%, #ffffff 100%);
-}
-
-.login-card {
-  width: 440px;
-  max-width: calc(100vw - 32px);
-  padding: 34px 34px 26px;
-  background: #ffffff;
-  border-radius: 18px;
-  box-shadow: 0 20px 52px rgba(37, 99, 235, 0.12);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 18px;
-}
-
-.logo {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 22px;
-  font-weight: 700;
-  color: #ffffff;
-  background: linear-gradient(135deg, #2563eb, #0ea5e9);
-}
-
-.brand h1 {
-  margin: 0;
-  font-size: 20px;
-  color: #0f172a;
-}
-
-.brand p {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: #8a9199;
-}
-
 .submit {
   width: 100%;
 }
@@ -152,12 +106,12 @@ function useDemo(account) {
 .demo {
   margin-top: 18px;
   padding-top: 14px;
-  border-top: 1px dashed #e2e8f0;
+  border-top: 1px dashed var(--app-border);
 }
 
 .demo-title {
   font-size: 12px;
-  color: #8a9199;
+  color: var(--app-text-muted);
   margin-bottom: 8px;
 }
 
@@ -170,32 +124,29 @@ function useDemo(account) {
 .demo-btn {
   flex: 1;
   min-width: 150px;
-  padding: 8px 10px;
-  border: 1px solid #dbeafe;
-  background: #f0f7ff;
-  color: #1d4ed8;
-  border-radius: 8px;
+  padding: 9px 10px;
+  border: 1px solid rgba(15, 138, 106, 0.24);
+  background: rgba(15, 138, 106, 0.07);
+  color: #0b6b52;
+  border-radius: 10px;
   font-size: 12px;
   cursor: pointer;
+  transition: background var(--app-transition), border-color var(--app-transition);
 }
 
 .demo-btn:hover {
-  background: #e0efff;
+  background: rgba(15, 138, 106, 0.13);
+  border-color: rgba(15, 138, 106, 0.36);
 }
 
-.links {
-  margin-top: 16px;
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-}
-
-.links a {
-  color: #64748b;
+.auth-link {
+  color: var(--app-text-muted);
+  font-size: 12.5px;
   text-decoration: none;
+  transition: color var(--app-transition);
 }
 
-.links a:hover {
-  color: #2563eb;
+.auth-link:hover {
+  color: var(--app-primary);
 }
 </style>

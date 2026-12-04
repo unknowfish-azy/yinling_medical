@@ -2,8 +2,10 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.config.CommunityLoginGuard;
 import com.example.ylysh.config.JwtUtil;
 import com.example.ylysh.entity.CommunityUser;
+import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.CommunityUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -27,11 +30,13 @@ public class CommunityAuthController {
 
     private final CommunityUserService communityUserService;
     private final JwtUtil jwtUtil;
+    private final CommunityLoginGuard loginGuard;
+    private final AuditLogService auditLogService;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     /**
-     * 社区账号登录。
+     * 社区账号登录：连续失败 5 次锁定 10 分钟，避免弱口令被暴力尝试。
      */
     @PostMapping("/login")
     public Result<Map<String, Object>> login(@RequestBody Map<String, String> body) {
@@ -40,13 +45,26 @@ public class CommunityAuthController {
         if (username.isEmpty() || password.isEmpty()) {
             return Result.fail("请输入账号和密码");
         }
+        if (loginGuard.isLocked(username)) {
+            long minutes = Math.max(loginGuard.remainingSeconds(username) / 60 + 1, 1);
+            return Result.fail("密码错误次数过多，账号已锁定，请 " + minutes + " 分钟后再试");
+        }
         CommunityUser user = communityUserService.findByUsername(username);
         if (user == null || !passwordEncoder.matches(password, user.getPassword())) {
-            return Result.fail("账号或密码错误");
+            loginGuard.recordFailure(username);
+            int left = loginGuard.remainingAttempts(username);
+            return Result.fail(left > 0
+                    ? "账号或密码错误，还可尝试 " + left + " 次"
+                    : "账号或密码错误次数过多，账号已锁定 10 分钟");
         }
         if (Integer.valueOf(0).equals(user.getStatus())) {
             return Result.fail("该账号已停用，请联系社区管理员");
         }
+        loginGuard.clear(username);
+        CommunityUser update = new CommunityUser();
+        update.setId(user.getId());
+        update.setLastLoginAt(LocalDateTime.now());
+        communityUserService.updateById(update);
         return Result.ok(buildLoginResult(user));
     }
 
@@ -62,6 +80,35 @@ public class CommunityAuthController {
         return Result.ok(profile(user));
     }
 
+    /**
+     * 修改密码：校验原密码，新密码需至少 8 位且同时包含字母与数字。
+     */
+    @PostMapping("/password")
+    public Result<Void> changePassword(@RequestBody Map<String, String> body) {
+        CommunityUser user = communityUserService.getById(UserContext.getUserId());
+        if (user == null) {
+            return Result.fail("账号不存在");
+        }
+        String oldPassword = body.getOrDefault("oldPassword", "");
+        String newPassword = body.getOrDefault("newPassword", "");
+        if (!passwordEncoder.matches(oldPassword, user.getPassword())) {
+            return Result.fail("原密码不正确");
+        }
+        if (newPassword.length() < 8
+                || !newPassword.matches(".*[A-Za-z].*") || !newPassword.matches(".*\\d.*")) {
+            return Result.fail("新密码至少 8 位，且需同时包含字母和数字");
+        }
+        if (passwordEncoder.matches(newPassword, user.getPassword())) {
+            return Result.fail("新密码不能与原密码相同");
+        }
+        user.setPassword(passwordEncoder.encode(newPassword));
+        user.setUpdatedAt(LocalDateTime.now());
+        communityUserService.updateById(user);
+        auditLogService.record("community.password.change", "community_user", user.getId(),
+                "修改登录密码", null);
+        return Result.ok();
+    }
+
     private Map<String, Object> buildLoginResult(CommunityUser user) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("token", jwtUtil.generateCommunity(user.getId(), user.getUsername()));
@@ -75,9 +122,19 @@ public class CommunityAuthController {
         profile.put("username", user.getUsername());
         profile.put("realName", user.getRealName());
         profile.put("role", user.getRole());
-        profile.put("roleLabel", "doctor".equals(user.getRole()) ? "社区医生" : "网格员");
+        profile.put("roleLabel", roleLabel(user.getRole()));
         profile.put("community", user.getCommunity());
         profile.put("phone", user.getPhone());
         return profile;
+    }
+
+    private String roleLabel(String role) {
+        if ("doctor".equals(role)) {
+            return "社区医生";
+        }
+        if ("admin".equals(role)) {
+            return "社区管理员";
+        }
+        return "网格员";
     }
 }

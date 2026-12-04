@@ -59,9 +59,11 @@ export async function updateMyLocationSetting(enabled) {
   return response.data
 }
 
-/** 演示：一键生成一天生活轨迹 */
-export async function simulateLocationTrail(date) {
-  const params = date ? { date } : {}
+/** 演示：一键生成一天生活轨迹（指定老人，未指定时后端取第一位可写老人） */
+export async function simulateLocationTrail(date, elderId) {
+  const params = {}
+  if (date) params.date = date
+  if (elderId != null) params.elderId = elderId
   const response = await request.post('/api/demo/location-trail', null, { params })
   return response.data
 }

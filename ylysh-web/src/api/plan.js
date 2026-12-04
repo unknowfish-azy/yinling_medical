@@ -36,6 +36,14 @@ export async function checkPlanConflict(elderId, medicineName) {
   return Array.isArray(data.conflicts) ? data.conflicts : []
 }
 
+// GET /api/medication-plan/safety-view?elderId=
+// 在服药物安全视图：在服清单 + 两两冲突 + 错开建议
+export async function getSafetyView(elderId) {
+  const response = await request.get('/api/medication-plan/safety-view', { params: { elderId } })
+  const body = response?.data ?? {}
+  return body?.data ?? null
+}
+
 // GET /api/medication-plan/conflict-overview
 // 全部在用药品的安全体检：每位老人启用计划两两比对
 export async function getConflictOverview() {
@@ -65,6 +73,42 @@ export async function createRefillWorkOrder(elderId, medicineName) {
   const body = response?.data ?? {}
   if (body?.code !== 0) {
     throw new Error(body?.message || '创建补药工单失败')
+  }
+  return body?.data ?? {}
+}
+
+// GET /api/dose-task/board?elderId=&days=7
+// 应服剂次台账：每天的应服/已服/漏服与明细，分母口径以台账为准
+export async function getDoseBoard(elderId, days = 7) {
+  if (!elderId) return null
+  if (USE_MOCK) return { due: 0, taken: 0, missed: 0, ledgerDays: 0, items: [] }
+  const response = await request.get('/api/dose-task/board', { params: { elderId, days } })
+  const body = response?.data ?? {}
+  return body?.data ?? null
+}
+
+// POST /api/dose-task/{id}/mark?status=1|3
+// 人工补记：1 已服，3 跳过
+export async function markDoseTask(id, status) {
+  if (USE_MOCK) return { id, status }
+  const response = await request.post(`/api/dose-task/${id}/mark`, null, { params: { status } })
+  const body = response?.data ?? {}
+  if (body?.code !== 0) {
+    throw new Error(body?.message || '补记失败')
+  }
+  return body?.data ?? {}
+}
+
+// POST /api/dose-task/materialize?elderId=&days=8
+// 换药/改时间后立刻重排未来剂次，唯一键去重可重复调用
+export async function materializeDoseTasks(elderId, days = 8) {
+  if (USE_MOCK) return { created: 0 }
+  const response = await request.post('/api/dose-task/materialize', null, {
+    params: { elderId, days }
+  })
+  const body = response?.data ?? {}
+  if (body?.code !== 0) {
+    throw new Error(body?.message || '生成应服记录失败')
   }
   return body?.data ?? {}
 }

@@ -57,6 +57,9 @@ public class EmergencyEvent {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
 
+    /** 客户端幂等ID：老人端离线补发时生成，避免重复呼救/重复通知 */
+    private String clientEventId;
+
     /** 处理时间 */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime handleTime;

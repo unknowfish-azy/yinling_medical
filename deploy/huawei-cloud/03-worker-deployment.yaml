@@ -1,0 +1,95 @@
+# Worker 角色：只消费任务并执行，不对外提供业务流量。
+# 副本数按任务积压调整；抢占走数据库 CAS，多副本不会重复执行同一任务。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ylysh-worker
+  namespace: ylysh
+  labels:
+    app: ylysh-worker
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: ylysh-worker
+  template:
+    metadata:
+      labels:
+        app: ylysh-worker
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: worker
+          image: swr.cn-north-4.myhuaweicloud.com/ylysh/yinling-medguard:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+          envFrom:
+            - configMapRef:
+                name: ylysh-config
+            - secretRef:
+                name: ylysh-secret
+          env:
+            - name: EDA_WORKER_ENABLED
+              value: "true"
+            # 看门狗只在 API 侧跑一份，避免多副本重复扫描
+            - name: EDA_WATCHDOG_ENABLED
+              value: "false"
+            - name: EDA_WORKER_THREADS
+              value: "8"
+            - name: JAVA_OPTS
+              value: "-XX:MaxRAMPercentage=70 -XX:+UseG1GC"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "768Mi"
+            limits:
+              cpu: "2"
+              memory: "1536Mi"
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                # 留出时间把当前任务跑完；未跑完的租约会由看门狗回收重排
+                command: ["sh", "-c", "sleep 20"]
+---
+# 队列积压驱动的扩缩容：任务表积压不是 CPU 指标，这里先用 CPU 兜底，
+# 需要精细控制时换成 KEDA + MySQL 查询或自建 metrics adapter。
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ylysh-worker
+  namespace: ylysh
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: ylysh-worker
+  minReplicas: 1
+  maxReplicas: 6
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

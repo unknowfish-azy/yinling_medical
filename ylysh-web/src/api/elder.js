@@ -11,3 +11,15 @@ export async function getTodayPlans() {
   const response = await request.get('/api/elder/today-plans')
   return response.data?.data ?? { items: [], total: 0, taken: 0, remaining: 0 }
 }
+
+/** 老人端：最近一条家属主动提醒，没有时返回空对象 */
+export async function getFamilyReminder() {
+  const response = await request.get('/api/elder/reminders/pending', { silentError: true })
+  return response.data?.data ?? {}
+}
+
+/** 老人端：确认收到家属提醒 */
+export async function ackFamilyReminder(id) {
+  const response = await request.post(`/api/elder/reminders/${id}/ack`)
+  return response.data?.data ?? {}
+}

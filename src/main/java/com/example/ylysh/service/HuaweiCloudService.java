@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
@@ -56,6 +57,25 @@ public class HuaweiCloudService {
     /** 懒加载：AK/SK 未配置或错误时不阻断应用启动 */
     private volatile SisClient sisClient;
 
+    /**
+     * 数字人音色：华为云 SIS 的音色枚举名（如 CHINESE_XIAOQI_COMMON）。
+     * 写成配置而不是常量，换音色不必改代码；枚举名无效时回退小琪并打日志。
+     */
+    @Value("${care.agent.persona.voice-code:CHINESE_XIAOQI_COMMON}")
+    private String ttsVoiceCode;
+
+    /** 语速 0~100：适老化场景可调低到 40 左右 */
+    @Value("${care.agent.persona.tts-speed:50}")
+    private int ttsSpeed;
+
+    /** 音调 0~100 */
+    @Value("${care.agent.persona.tts-pitch:50}")
+    private int ttsPitch;
+
+    /** 音量 0~100 */
+    @Value("${care.agent.persona.tts-volume:50}")
+    private int ttsVolume;
+
     public HuaweiCloudService(@Value("${huawei.cloud.ak:}") String ak,
                               @Value("${huawei.cloud.sk:}") String sk,
                               @Value("${huawei.cloud.project-id:}") String projectId,
@@ -77,6 +97,11 @@ public class HuaweiCloudService {
                 ? Paths.get(System.getProperty("java.io.tmpdir"), "tts")
                 : Paths.get(outputDir);
         log.info("HuaweiCloudService 配置就绪，region={}，TTS 输出目录={}", region, ttsOutputDir);
+    }
+
+    /** 是否配置了 AK/SK：未配置时云端调用必然失败，调用方应直接走本地降级 */
+    public boolean isConfigured() {
+        return ak != null && !ak.isBlank() && sk != null && !sk.isBlank();
     }
 
     private SisClient client() {
@@ -131,11 +156,11 @@ public class HuaweiCloudService {
         TtsConfig config = new TtsConfig()
                 .withAudioFormat(TtsConfig.AudioFormatEnum.MP3)
                 .withSampleRate(TtsConfig.SampleRateEnum._16000)
-                // 通用女声「小琪」，语速 50 为标准语速，适老化可调低到 40 左右
-                .withProperty(TtsConfig.PropertyEnum.CHINESE_XIAOQI_COMMON)
-                .withSpeed(50)
-                .withPitch(50)
-                .withVolume(50);
+                // 音色与语速均由 care.agent.persona.* 配置，默认通用女声「小琪」、标准语速
+                .withProperty(ttsProperty())
+                .withSpeed(clamp(ttsSpeed))
+                .withPitch(clamp(ttsPitch))
+                .withVolume(clamp(ttsVolume));
         RunTtsRequest request = new RunTtsRequest()
                 .withBody(new PostCustomTTSReq().withText(text).withConfig(config));
 
@@ -200,5 +225,21 @@ public class HuaweiCloudService {
             }
         }
         return true;
+    }
+
+    /** 解析配置的音色枚举；名称无效不影响播报，回退小琪 */
+    private TtsConfig.PropertyEnum ttsProperty() {
+        String code = ttsVoiceCode == null ? "" : ttsVoiceCode.trim().toUpperCase(Locale.ROOT);
+        try {
+            return TtsConfig.PropertyEnum.valueOf(code);
+        } catch (IllegalArgumentException e) {
+            log.warn("未知的 TTS 音色配置 voice-code={}，回退 CHINESE_XIAOQI_COMMON", ttsVoiceCode);
+            return TtsConfig.PropertyEnum.CHINESE_XIAOQI_COMMON;
+        }
+    }
+
+    /** 语速/音调/音量限制在华为云允许的 0~100 区间，配置写错也不至于报错 */
+    private static int clamp(int value) {
+        return Math.max(0, Math.min(100, value));
     }
 }

@@ -2,12 +2,16 @@ import request from './request'
 
 // POST /api/emergency/sos
 // 老人端 / 设备端触发呼救，后端已放行，无需 token；返回新事件 id
-export async function triggerSos(elderlyName, elderId) {
-  const response = await request.post('/api/emergency/sos', {
+// extra.clientEventId：离线补发幂等 id；extra.occurredAt：原始呼救时间（yyyy-MM-dd HH:mm:ss）
+export async function triggerSos(elderlyName, elderId, extra = {}) {
+  const payload = {
     elderlyName,
     elderId,
     eventType: 'SOS'
-  })
+  }
+  if (extra.clientEventId) payload.clientEventId = extra.clientEventId
+  if (extra.occurredAt) payload.createTime = extra.occurredAt
+  const response = await request.post('/api/emergency/sos', payload)
   return response?.data ?? {}
 }
 

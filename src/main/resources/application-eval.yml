@@ -1,0 +1,47 @@
+# 评估/补跑环境：本机独立 MySQL 实例（默认 3307），不触碰已有 3306 数据。
+# 启动方式：java -jar app.jar --spring.profiles.active=dev,eval
+# dev 负责写入演示数据，eval 负责覆盖数据源与关闭外部依赖。
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: "jdbc:mysql://127.0.0.1:3307/ylysh_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true"
+    username: root
+    password:
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 10000
+
+server:
+  port: 8081
+  forward-headers-strategy: framework
+
+agent:
+  llm:
+    # 端到端补跑使用确定性本地编排，避免外部模型波动影响结论
+    enabled: false
+  memory:
+    path: ./data/agent-sessions-eval.json
+
+care:
+  agent:
+    context:
+      max-tokens: 6000
+      trigger-ratio: 0.5
+      retain-turns: 3
+      summary-max-chars: 600
+
+eda:
+  worker:
+    enabled: false
+  watchdog:
+    enabled: false
+
+iot:
+  signature:
+    required: false
+
+logging:
+  level:
+    root: info
+    com.example.ylysh: info

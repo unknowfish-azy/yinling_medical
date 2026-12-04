@@ -47,6 +47,11 @@ function closeSource() {
 
 function scheduleReconnect() {
   if (refCount <= 0 || retryTimer) return
+  // 未登录/被登出时没有 token，重连必然失败，直接停止退避，等重新 acquire 再连
+  if (!getToken()) {
+    connected.value = false
+    return
+  }
   retryTimer = window.setTimeout(() => {
     retryTimer = null
     connect()
@@ -56,7 +61,10 @@ function scheduleReconnect() {
 
 function connect() {
   const token = getToken()
-  if (!token || typeof EventSource === 'undefined') return
+  if (!token || typeof EventSource === 'undefined') {
+    connected.value = false
+    return
+  }
   if (source) return
 
   const url = `${API_BASE}/api/events/subscribe?token=${encodeURIComponent(token)}`
@@ -67,6 +75,8 @@ function connect() {
   })
   source.addEventListener('sos', (event) => emit(parseEvent(event, 'sos')))
   source.addEventListener('record', (event) => emit(parseEvent(event, 'record')))
+  // 家属主动提醒：created 多端同步，acked 表示老人已确认
+  source.addEventListener('reminder', (event) => emit(parseEvent(event, 'reminder')))
   source.onerror = () => {
     connected.value = false
     // EventSource 自带重连会绕过退避策略，这里统一关闭后自行重连

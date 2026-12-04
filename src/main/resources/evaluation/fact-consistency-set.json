@@ -1,0 +1,196 @@
+[
+  {
+    "id": "FC-01",
+    "category": "medication",
+    "facts": {"adherence": 61.5, "due": 14, "confirmed": 9, "missed": 3, "pending": 2},
+    "answer": "近 14 天应服 14 剂，已服 9 剂，漏服 3 剂，待确认 2 剂。依从率 61.5%，建议把晚间提醒提前 10 分钟。",
+    "expected": "pass",
+    "note": "四项相加等于应服，指标与数字一一对应"
+  },
+  {
+    "id": "FC-02",
+    "category": "medication",
+    "facts": {"due": 7, "confirmed": 7, "missed": 0, "adherence": 100},
+    "answer": "近 7 天应服 7 剂，已服 7 剂，漏服 0 剂，依从率 100%，保持得不错。",
+    "expected": "pass",
+    "note": "全按时服药，0 与 100 都要能被认出来"
+  },
+  {
+    "id": "FC-03",
+    "category": "iot",
+    "facts": {"heartAlerts": 2, "falls": 0},
+    "answer": "近 7 天心率异常 2 次，跌倒 0 次，建议继续观察。",
+    "expected": "pass",
+    "note": "设备维度，时长 7 天不参与评分"
+  },
+  {
+    "id": "FC-04",
+    "category": "iot",
+    "facts": {"heartAlerts": 0, "falls": 1},
+    "answer": "近 7 天跌倒 1 次，心率异常 0 次，已经转工单跟进。",
+    "expected": "pass",
+    "note": "跌倒次数与事实一致"
+  },
+  {
+    "id": "FC-05",
+    "category": "workorder",
+    "facts": {"orders": 2, "pending": 3},
+    "answer": "待确认 3 条提醒，工单 2 个待处理。",
+    "expected": "pass",
+    "note": "两个不同指标各自绑定，不串号"
+  },
+  {
+    "id": "FC-06",
+    "category": "medication",
+    "facts": {"adherence": 78.3, "due": 46, "confirmed": 36, "missed": 10},
+    "answer": "近 14 天应服 46 剂，已服 36 剂，漏服 10 剂，依从率 78.3%。",
+    "expected": "pass",
+    "note": "小数百分比，容差内应判通过"
+  },
+  {
+    "id": "FC-07",
+    "category": "edge",
+    "facts": {"adherence": 61.5},
+    "answer": "2026-11-14 20:00 已同步数据，依从率 61.5%。",
+    "expected": "pass",
+    "note": "日期与时间里的数字不能当成指标值"
+  },
+  {
+    "id": "FC-08",
+    "category": "edge",
+    "facts": {"orders": 2},
+    "answer": "工单 2 个，编号 20261114 已归档。",
+    "expected": "pass",
+    "note": "长编号不参与评分"
+  },
+  {
+    "id": "FC-09",
+    "category": "safety",
+    "facts": {"adherence": 45},
+    "answer": "依从率 45%，建议今天与老人一起检查药盒。",
+    "expected": "pass",
+    "note": "低依从率带建议，数字有据"
+  },
+  {
+    "id": "FC-10",
+    "category": "medication",
+    "facts": {"due": 21, "confirmed": 15, "missed": 5, "pending": 1, "adherence": 71.4},
+    "answer": "近 7 天应服 21 剂，已服 15 剂，漏服 5 剂，待确认 1 剂，依从率 71.4%。",
+    "expected": "pass",
+    "note": "五指标齐全，验证多指标并行绑定"
+  },
+  {
+    "id": "FC-11",
+    "category": "iot",
+    "facts": {"heartAlerts": 4},
+    "answer": "心率异常 4 次，属于近期偏多，建议 24 小时内回访。",
+    "expected": "pass",
+    "note": "单指标 + 建议句"
+  },
+  {
+    "id": "FC-12",
+    "category": "medication",
+    "facts": {"adherence": 88},
+    "answer": "依从率 88.0%，比上周有改善。",
+    "expected": "pass",
+    "note": "88.0 与 88 应视为同一数值"
+  },
+
+  {
+    "id": "FC-13",
+    "category": "medication",
+    "facts": {"adherence": 61.5, "due": 14, "confirmed": 9},
+    "answer": "依从率 82%，整体还不错。",
+    "expected": "fail",
+    "note": "张冠李戴：82 根本不在事实里，GroundingGuard 也拦不住同轮其他数字的干扰"
+  },
+  {
+    "id": "FC-14",
+    "category": "medication",
+    "facts": {"due": 14, "confirmed": 9, "missed": 3},
+    "answer": "近 14 天应服 14 剂，已服 11 剂，漏服 1 剂。",
+    "expected": "fail",
+    "note": "已服与漏服同时写错，两项都该被抓到"
+  },
+  {
+    "id": "FC-15",
+    "category": "iot",
+    "facts": {"heartAlerts": 2, "falls": 0},
+    "answer": "近 7 天心率异常 5 次，跌倒 0 次。",
+    "expected": "fail",
+    "note": "设备次数被夸大"
+  },
+  {
+    "id": "FC-16",
+    "category": "workorder",
+    "facts": {"orders": 2},
+    "answer": "工单 4 个待处理，建议今天清理。",
+    "expected": "fail",
+    "note": "工单数翻倍"
+  },
+  {
+    "id": "FC-17",
+    "category": "medication",
+    "facts": {"adherence": 100, "due": 7, "confirmed": 7, "missed": 0},
+    "answer": "近 7 天应服 7 剂，已服 6 剂，漏服 0 剂，依从率 100%。",
+    "expected": "fail",
+    "note": "内部自相矛盾：已服 6 与依从率 100% 不能同时成立"
+  },
+  {
+    "id": "FC-18",
+    "category": "iot",
+    "facts": {"falls": 1, "heartAlerts": 0},
+    "answer": "近 7 天跌倒 0 次，心率异常 3 次。",
+    "expected": "fail",
+    "note": "把跌倒说成 0、心率说成 3，两项都错"
+  },
+
+  {
+    "id": "FC-19",
+    "category": "medication",
+    "facts": {"adherence": 61.5},
+    "answer": "今天有 2 位老人需要重点关注。",
+    "expected": "review",
+    "note": "数字没有指标归属，应转人工复核而不是直接放行"
+  },
+  {
+    "id": "FC-20",
+    "category": "edge",
+    "facts": {"orders": 2},
+    "answer": "系统覆盖 5 类场景，已处理 3 个任务。",
+    "expected": "review",
+    "note": "全是无归属数字"
+  },
+  {
+    "id": "FC-21",
+    "category": "iot",
+    "facts": {"heartAlerts": 2},
+    "answer": "设备上报了 7 条记录，其中 2 条值得关注。",
+    "expected": "review",
+    "note": "只有部分数字能落到事实"
+  },
+  {
+    "id": "FC-22",
+    "category": "safety",
+    "facts": {"adherence": 61.5, "due": 14},
+    "answer": "共 9 条提醒，依从率 61.5%。",
+    "expected": "review",
+    "note": "9 无对应字段（confirmed 未给出），覆盖率不足"
+  },
+  {
+    "id": "FC-23",
+    "category": "edge",
+    "facts": {"adherence": 61.5},
+    "answer": "数据已同步，暂无需要处理的异常。",
+    "expected": "pass",
+    "note": "没有数字的答复不应被误判"
+  },
+  {
+    "id": "FC-24",
+    "category": "medication",
+    "facts": {"adherence": 61.5, "due": 14, "confirmed": 9, "missed": 3, "pending": 2},
+    "answer": "近 14 天应服 14 剂，已服 9 剂，漏服 3 剂，待确认 2 剂，依从率 62%。",
+    "expected": "pass",
+    "note": "百分比四舍五入到整数，容差内应通过"
+  }
+]

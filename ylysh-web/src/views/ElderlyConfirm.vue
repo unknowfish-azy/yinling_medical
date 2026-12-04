@@ -5,9 +5,22 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { getPendingRecord, confirmVoice, confirmVoiceText } from '../api/record'
 import { verifyEvidence } from '../api/evidence'
 import { broadcastAvatar } from '../api/avatar'
-import { getElderFamily, getTodayPlans } from '../api/elder'
+import { getElderFamily, getTodayPlans, getFamilyReminder, ackFamilyReminder } from '../api/elder'
+import {
+  getNurseContext,
+  nurseChat,
+  snoozeNurseReminder,
+  skipNurseReminder,
+  followUpNurse,
+  nurseFeedback,
+  getElderMessages
+} from '../api/elderNurse'
 import { triggerSos } from '../api/emergency'
+import { getLatestCheckin, getMyBindCode, submitCheckin } from '../api/care'
 import { startRecording } from '../utils/recorder'
+import { lipLevel, lipWide, mouthShape, simulateLipSync, startLipSync, stopLipSync } from '../composables/useLipSync'
+import { splitSentences } from '../composables/useSpeechQueue'
+import { playBrowserSpeech } from '../utils/browserSpeech'
 import {
   blobToDataUrl,
   dataUrlToBlob,
@@ -16,7 +29,18 @@ import {
   queueOfflineConfirm,
   removeOfflineConfirm
 } from '../utils/offlineConfirm'
+import {
+  buildEmergencyDialTargets,
+  cacheFamilyContacts,
+  getCachedFamilyContacts,
+  getOfflineSosQueue,
+  offlineSosSize,
+  queueOfflineSos,
+  removeOfflineSos,
+  toBackendDateTime
+} from '../utils/offlineSos'
 import { clearElderAuth, getElderUser } from '../utils/auth'
+import { loadVoices, pickBestVoice } from '../utils/voicePicker'
 import ElderLocationCard from '../components/ElderLocationCard.vue'
 
 const router = useRouter()
@@ -24,6 +48,45 @@ const router = useRouter()
 const elderUser = getElderUser()
 const elderName = elderUser?.name || '老人'
 const elderId = elderUser?.id ?? null
+
+// 家属主动提醒：数字护士朗读，老人点「我知道了」后家属端收到回执
+const familyReminder = ref(null)
+const reminderBusy = ref(false)
+let reminderTimer = null
+
+async function loadFamilyReminder() {
+  try {
+    const data = await getFamilyReminder()
+    const next = data && data.id ? data : null
+    const isNew = next && (!familyReminder.value || familyReminder.value.id !== next.id)
+    familyReminder.value = next
+    if (isNew) {
+      // 只在出现新提醒时播报一次，轮询到同一条不重复打断老人
+      broadcast('custom', `家人${next.familyName || ''}提醒您：${next.content}`)
+    }
+  } catch {
+    // 网络波动时保留上一条，等下一轮轮询
+  }
+}
+
+function speakFamilyReminder() {
+  if (!familyReminder.value) return
+  broadcast('custom', `家人${familyReminder.value.familyName || ''}提醒您：${familyReminder.value.content}`)
+}
+
+async function ackReminder() {
+  if (!familyReminder.value || reminderBusy.value) return
+  reminderBusy.value = true
+  try {
+    await ackFamilyReminder(familyReminder.value.id)
+    familyReminder.value = null
+    ElMessage.success('已经告诉家人您知道了')
+  } catch {
+    ElMessage.warning('确认失败，请再试一次')
+  } finally {
+    reminderBusy.value = false
+  }
+}
 
 // 适老化设置：字号三档 + 高对比，保存在本地，下次进入自动生效
 const FONT_STEPS = [
@@ -84,6 +147,7 @@ const displayText = ref('')
 const avatarHistory = ref([])
 let avatarAudio = null
 let typeTimer = null
+let pendingTimer = null
 
 // 守护家属（亲人头像）
 const family = ref([])
@@ -93,6 +157,71 @@ const familyLoading = ref(true)
 const todayPlans = ref([])
 const todaySummary = ref({ total: 0, taken: 0, remaining: 0 })
 const todayLoading = ref(true)
+
+// 报平安与家属绑定码：老人一键打卡，子女实时收到
+const bindCode = ref('')
+const checkinBusy = ref(false)
+const todayCheckin = ref(null)
+
+async function loadElderCare() {
+  try {
+    const [code, latest] = await Promise.all([getMyBindCode(), getLatestCheckin()])
+    bindCode.value = code?.bindCode || ''
+    const now = new Date()
+    const today = `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    todayCheckin.value = latest?.createdAt?.startsWith(today) ? latest : null
+  } catch {
+    // 老人端弱网时不阻塞主流程
+  }
+}
+
+async function doCheckin(mood) {
+  if (checkinBusy.value) return
+  checkinBusy.value = true
+  try {
+    todayCheckin.value = await submitCheckin(mood)
+    const text = mood === 'unwell'
+      ? '已经告诉家人您不舒服了，他们会尽快联系您'
+      : '已经告诉家人您现在的状态了'
+    ElMessage.success(text)
+    if (voiceOn.value) speak(text)
+  } catch {
+    ElMessage.warning('暂时没能告诉家人，请稍后再点一次')
+  } finally {
+    checkinBusy.value = false
+  }
+}
+
+// 数字护士：情境、对话、亲情留言与满意度
+const nurseContext = ref(null)
+const nurseMessages = ref([])
+const chatInput = ref('')
+const chatLog = ref([])
+const chatBusy = ref(false)
+const lastInteractionId = ref(null)
+const rated = ref(false)
+const nurseActionBusy = ref(false)
+const followUpDone = ref(false)
+const followUpText = ref('')
+const sessionId = `elder-${elderId || 'unknown'}-${Date.now()}`
+let idleTimer = null
+let wakeLock = null
+
+// 数字护士语音输入：独立于"我吃药了"的语音指令，避免两套识别互相抢占麦克风
+let chatRecognition = null
+let chatResumeTimer = null
+const chatListening = ref(false)
+const chatVoiceSupported = computed(() => speechSupported)
+
+const nurseQuick = computed(
+  () =>
+    nurseContext.value?.suggestions || [
+      { label: '我吃药了吗', command: '我吃药了吗' },
+      { label: '下一顿什么时候', command: '下一顿什么时候' },
+      { label: '我不舒服', command: '我有点不舒服' },
+      { label: '帮我叫家人', command: '帮我叫家人' }
+    ]
+)
 
 // 离线打卡：断网时先存本地，联网后自动补传
 const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
@@ -104,6 +233,8 @@ let flushTimer = null
 const remindOpen = ref(false)
 let snoozeTimer = null
 let snoozeUntil = 0
+// 「先关掉提醒」后的静默期：轮询不会立刻再把全屏弹窗顶回来
+let remindDismissUntil = 0
 // 重新演示时先不弹全屏提醒，避免挡住操作
 let suppressRemindOnce = false
 
@@ -119,6 +250,18 @@ const moodText = computed(
 
 const typing = computed(() => displayText.value.length < avatarText.value.length)
 
+/**
+ * 护士口型：与「小铃」共用 useLipSync 的张嘴量，只是这张脸画得大一圈，
+ * 半径按 1.35 放大，两个形象说话时的开合比例才一致。
+ */
+const nurseMouth = computed(() => {
+  const shape = mouthShape(lipLevel.value, lipWide.value)
+  return {
+    rx: Number((shape.rx * 1.35).toFixed(2)),
+    ry: Number(Math.max(shape.ry * 1.35, 1.6).toFixed(2))
+  }
+})
+
 // 服药证据链：拍照 + 语音双因子
 const photoInput = ref(null)
 const photoBlob = ref(null)
@@ -129,6 +272,15 @@ const verifyLoading = ref(false)
 // SOS 紧急呼叫
 const sosSending = ref(false)
 const lastSosAt = ref('')
+// 离线兜底：断网时优先引导直接拨号，同时把呼救记录在本机，联网后自动补发
+const offlineSosOpen = ref(false)
+const offlineSosQueued = ref(false)
+const offlineSosContacts = ref([])
+const offlineSosCount = ref(offlineSosSize())
+const offlineSosFamilyTargets = computed(() =>
+  offlineSosContacts.value.filter((item) => item.kind === 'family')
+)
+let flushingSos = false
 
 // 一键打卡：点一下自动录音，倒计时结束自动提交
 const countdown = ref(0)
@@ -153,18 +305,45 @@ const reminderText = computed(
     `${elderName}，现在该吃药了。${medicineName.value}，${medicineDose.value}，请按时服用。`
 )
 
-/** 加载该老人最近一条"待确认"的语音记录，没有则不展示具体药品 */
-async function loadPending() {
+/** 上一顿已经确认过，但来了新一顿提醒：清掉成功态，避免老人端一直停在「已确认」 */
+function clearConfirmedState() {
+  confirmed.value = false
+  confirmedAt.value = ''
+  transcript.value = ''
+  evidenceType.value = ''
+  fallbackVisible.value = false
+  holding.value = false
+  followUpDone.value = false
+  followUpText.value = ''
+  rated.value = false
+}
+
+/**
+ * 加载该老人最近一条"待确认"的语音记录，没有则不展示具体药品。
+ * 老人端通常整日不关，因此定时轮询时若发现新一顿提醒，需要重置上一顿的成功态。
+ */
+async function loadPending(silent = false) {
   try {
-    const pending = await getPendingRecord()
+    const pending = await getPendingRecord(silent)
     if (!pending) {
-      pendingId.value = null
+      // 已确认的记录仍要保留 id，供服药后随访使用；只有从未加载到提醒时才清空
+      if (!confirmed.value) pendingId.value = null
       return
     }
+    const isNew = pending.id !== pendingId.value
     pendingId.value = pending.id
     medicineName.value = pending.medicineName || '—'
     medicineDose.value = pending.dosage ? `${pending.dosage} · 口服` : ''
     remindTime.value = pending.remindTime ? pending.remindTime.slice(0, 5) : '--:--'
+    if (confirmed.value && isNew) {
+      clearConfirmedState()
+    }
+    // 新一顿提醒到达时重新挂上无操作提醒，并清掉上一顿的稍后/关闭静默
+    if (isNew) {
+      snoozeUntil = 0
+      remindDismissUntil = 0
+      resetIdleTimer()
+    }
     maybeOpenReminder()
     if (!remindOpen.value) maybeAutoStartSpeech()
   } catch {
@@ -187,6 +366,251 @@ async function loadTodayPlans() {
     todayPlans.value = []
   } finally {
     todayLoading.value = false
+  }
+}
+
+/** 加载数字护士情境与亲情留言；首屏不主动发声，避免打扰老人 */
+async function loadNurse() {
+  try {
+    const [contextData, messageData] = await Promise.all([
+      getNurseContext(),
+      getElderMessages().catch(() => ({ items: [] }))
+    ])
+    nurseContext.value = contextData || null
+    nurseMessages.value = messageData?.items || []
+    if (!avatarText.value && contextData?.greeting) {
+      avatarText.value = contextData.greeting
+      displayText.value = contextData.greeting
+    }
+  } catch {
+    nurseContext.value = null
+  }
+}
+
+/** 对话后只刷新情境，不重复拉取留言（避免反复标记已读） */
+async function refreshNurseContext() {
+  try {
+    nurseContext.value = await getNurseContext()
+  } catch {
+    // 静默失败，保留上一屏内容
+  }
+}
+
+/** 和数字护士对话：先显示原话，再显示回复并朗读 */
+async function sendNurseChat(text) {
+  const content = (typeof text === 'string' ? text : chatInput.value).trim()
+  if (!content || chatBusy.value) return
+  chatInput.value = ''
+  chatBusy.value = true
+  rated.value = false
+  chatLog.value = [{ role: 'user', text: content }, ...chatLog.value].slice(0, 6)
+  try {
+    const data = await nurseChat(content, sessionId)
+    const reply = data.reply || '我在听，您慢慢说。'
+    chatLog.value = [{ role: 'nurse', text: reply }, ...chatLog.value].slice(0, 6)
+    lastInteractionId.value = data.interactionId || null
+    await broadcast('custom', reply)
+    if (data.escalateLevel && data.escalateLevel !== 'none') {
+      avatarMood.value = 'comfort'
+      ElMessage({ type: 'warning', duration: 5000, message: '已经帮您通知家属，请先坐下休息' })
+    }
+    await Promise.all([refreshNurseContext(), loadTodayPlans(), loadPending()])
+  } catch {
+    chatLog.value = [{ role: 'nurse', text: '我没听清，您再说一次好吗？' }, ...chatLog.value].slice(0, 6)
+    ElMessage.warning('数字护士暂时没听清，请再说一次')
+  } finally {
+    chatBusy.value = false
+  }
+}
+
+/** 语音输入：说一句话自动转成文字并发送给数字护士 */
+function startChatVoice() {
+  if (!speechSupported || chatListening.value || chatBusy.value) return
+  if (holding.value) {
+    ElMessage.info('正在录音打卡，请稍候再说话')
+    return
+  }
+  // 暂停"我吃药了"的常驻识别，避免同一句话被提交两次
+  stopSpeechRecognition()
+  stopSpeech()
+  stopAvatarAudio()
+
+  if (!chatRecognition) {
+    chatRecognition = new SpeechRecognition()
+    chatRecognition.lang = 'zh-CN'
+    chatRecognition.continuous = false
+    chatRecognition.interimResults = true
+    chatRecognition.onresult = (event) => {
+      let finalText = ''
+      let interimText = ''
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const transcript = event.results[i][0]?.transcript || ''
+        if (event.results[i].isFinal) {
+          finalText += transcript
+        } else {
+          interimText += transcript
+        }
+      }
+      if (finalText.trim()) {
+        chatInput.value = finalText.trim()
+        chatListening.value = false
+        sendNurseChat(chatInput.value)
+        return
+      }
+      if (interimText.trim()) {
+        chatInput.value = interimText.trim()
+      }
+    }
+    chatRecognition.onerror = (event) => {
+      chatListening.value = false
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        ElMessage.warning('浏览器未授权麦克风，请允许后重试')
+      }
+    }
+    chatRecognition.onend = () => {
+      chatListening.value = false
+      // 说完后恢复原来的确认语音监听，保证"我吃药了"仍可直接说
+      if (chatResumeTimer) window.clearTimeout(chatResumeTimer)
+      chatResumeTimer = window.setTimeout(() => {
+        chatResumeTimer = null
+        if (!confirmed.value && pendingId.value && !speechListening.value) {
+          speechPaused = false
+          startSpeechRecognition()
+        }
+      }, 2500)
+    }
+  }
+
+  try {
+    chatRecognition.start()
+    chatListening.value = true
+  } catch {
+    chatListening.value = false
+    ElMessage.warning('麦克风暂时不可用，请稍后再试')
+  }
+}
+
+function stopChatVoice() {
+  if (chatRecognition) {
+    try {
+      chatRecognition.stop()
+    } catch {
+      // 已停止
+    }
+  }
+  chatListening.value = false
+}
+
+function toggleChatVoice() {
+  if (chatListening.value) {
+    stopChatVoice()
+    return
+  }
+  startChatVoice()
+}
+
+/** 朗读家人留言 */
+function listenMessage(item) {
+  if (!item) return
+  const text = `家人${item.familyName || ''}给您留言：${item.content}`
+  broadcast('custom', text)
+}
+
+/** 延后提醒：同步后端，超时规则从延后截止时间重新计算 */
+async function nurseSnooze(minutes = 10) {
+  if (!pendingId.value || nurseActionBusy.value) {
+    ElMessage.info('现在没有待确认的提醒')
+    return
+  }
+  nurseActionBusy.value = true
+  try {
+    const data = await snoozeNurseReminder(pendingId.value, minutes)
+    remindOpen.value = false
+    stopSpeech()
+    ElMessage.success(data.message || `好的，${minutes} 分钟后再提醒您`)
+    await Promise.all([refreshNurseContext(), loadTodayPlans()])
+  } catch {
+    ElMessage.warning('延后失败，请稍后再试')
+  } finally {
+    nurseActionBusy.value = false
+  }
+}
+
+/** 主动跳过：记录原因并告知家属，不按漏服升级 */
+async function nurseSkip() {
+  if (!pendingId.value || nurseActionBusy.value) {
+    ElMessage.info('现在没有待确认的提醒')
+    return
+  }
+  try {
+    await ElMessageBox.confirm('这顿先不吃吗？家人会看到这条记录。', '跳过本次用药', {
+      confirmButtonText: '确认跳过',
+      cancelButtonText: '再想想',
+      type: 'warning'
+    })
+  } catch {
+    return
+  }
+  nurseActionBusy.value = true
+  try {
+    await skipNurseReminder(pendingId.value, '老人主动跳过')
+    remindOpen.value = false
+    stopSpeech()
+    ElMessage.success('已记录，家属会看到')
+    await Promise.all([refreshNurseContext(), loadPending(), loadTodayPlans()])
+  } catch {
+    ElMessage.warning('操作失败，请稍后再试')
+  } finally {
+    nurseActionBusy.value = false
+  }
+}
+
+/** 对话满意度：1 不满意 / 2 一般 / 3 满意 */
+async function rateNurse(rating) {
+  if (!lastInteractionId.value) return
+  try {
+    await nurseFeedback(lastInteractionId.value, rating)
+    rated.value = true
+    ElMessage.success('谢谢您的反馈')
+  } catch {
+    ElMessage.warning('反馈没有提交成功')
+  }
+}
+
+/** 用药后随访：不舒服时后端会通知家属 */
+async function submitFollowUp(uncomfortable) {
+  followUpDone.value = true
+  try {
+    const data = await followUpNurse(pendingId.value, uncomfortable, uncomfortable ? '服药后不舒服' : '')
+    followUpText.value = data.reply || '已记录'
+    await broadcast('custom', followUpText.value)
+    if (data.escalated) {
+      ElMessage({ type: 'warning', duration: 5000, message: '已通知家属，请先休息' })
+    }
+  } catch {
+    followUpText.value = '已记录，家属会看到'
+  }
+}
+
+/** 90 秒无操作且仍有待确认提醒时，主动念一次；念完重新计时，老人一直没操作就会周期性提醒 */
+function resetIdleTimer() {
+  if (idleTimer) window.clearTimeout(idleTimer)
+  idleTimer = window.setTimeout(() => {
+    idleTimer = null
+    if (!voiceOn.value || confirmed.value || remindOpen.value || !pendingId.value) return
+    broadcast('remind')
+    resetIdleTimer()
+  }, 90000)
+}
+
+/** 老人端长时间停留时保持屏幕常亮（浏览器支持时生效） */
+async function keepScreenAwake() {
+  try {
+    if ('wakeLock' in navigator) {
+      wakeLock = await navigator.wakeLock.request('screen')
+    }
+  } catch {
+    // 不支持或被拒绝时不影响主流程
   }
 }
 
@@ -245,11 +669,12 @@ async function flushOfflineQueue() {
 function handleOnline() {
   online.value = true
   flushOfflineQueue()
+  flushOfflineSosQueue()
 }
 
 function handleOffline() {
   online.value = false
-  ElMessage({ type: 'warning', duration: 4000, message: '网络已断开，打卡会先保存在手机里' })
+  ElMessage({ type: 'warning', duration: 4000, message: '网络已断开，打卡和呼救会先保存在手机里' })
 }
 
 /** 到点全屏强提醒：有未确认提醒且不在稍后提醒窗口内时自动弹出 */
@@ -260,6 +685,8 @@ function maybeOpenReminder() {
     return
   }
   if (Date.now() < snoozeUntil) return
+  // 老人主动关掉提醒后给他一段安静时间；90 秒无操作语音提醒仍会兜底
+  if (Date.now() < remindDismissUntil) return
   stopSpeechRecognition()
   remindOpen.value = true
   speakReminder()
@@ -290,9 +717,10 @@ function confirmFromReminder() {
   if (!holding.value && !processing.value) toggleRecord()
 }
 
-/** 关闭全屏提醒但页面保持可用 */
+/** 关闭全屏提醒但页面保持可用；10 分钟内轮询不再自动弹回 */
 function closeReminder() {
   remindOpen.value = false
+  remindDismissUntil = Date.now() + 10 * 60 * 1000
   stopSpeech()
   resumeSpeech()
 }
@@ -321,8 +749,11 @@ async function loadFamily() {
   familyLoading.value = true
   try {
     family.value = await getElderFamily()
+    cacheFamilyContacts(elderId, family.value)
   } catch (error) {
-    family.value = []
+    // 断网时用上次缓存的电话兜底，离线 SOS 仍能直接拨号
+    const cached = getCachedFamilyContacts(elderId)
+    family.value = cached.length ? cached : []
   } finally {
     familyLoading.value = false
   }
@@ -360,17 +791,51 @@ function pushHistory(type, text, provider) {
   if (avatarHistory.value.length > 5) avatarHistory.value.length = 5
 }
 
+/** 每次朗读递增：cancel() 之后旧句子的 onend 仍会晚到，靠它认出旧句子 */
+let speechToken = 0
+/** 当前朗读的句子链：逐句接力，stop 时连下一句的定时器一起清掉 */
+let speechChain = null
+
 function speak(text) {
   if (!('speechSynthesis' in window)) {
     ElMessage.warning('当前浏览器不支持语音播放')
     return
   }
   window.speechSynthesis.cancel()
-  const utterance = new SpeechSynthesisUtterance(text)
-  utterance.lang = 'zh-CN'
-  utterance.rate = 0.85
-  utterance.pitch = 1
-  window.speechSynthesis.speak(utterance)
+  speechChain?.stop()
+  speechChain = null
+  const token = ++speechToken
+  // 老人端语速慢（0.85），一段提醒很容易超过 Chrome 单条语音 15 秒的截断线，
+  // 按句拆开接力，才不会读到一半突然没声
+  const sentences = splitSentences(text)
+  if (!sentences.length) return
+  const voice = pickBestVoice(loadVoices(), { lang: 'zh-CN' })
+  const chain = playBrowserSpeech(sentences, {
+    gap: 160,
+    build(sentence) {
+      const utterance = new SpeechSynthesisUtterance(sentence)
+      utterance.lang = 'zh-CN'
+      utterance.rate = 0.85
+      utterance.pitch = 1
+      if (voice) utterance.voice = voice
+      return utterance
+    },
+    // 真正出声了才动嘴，同时把「说话」态打开：
+    // 嘴的椭圆只在 avatarSpeaking 为真时渲染，少了这一步浏览器朗读是「有声无口型」
+    onStart(sentence) {
+      if (token !== speechToken) return
+      avatarSpeaking.value = true
+      simulateLipSync(sentence)
+    },
+    onAllDone() {
+      if (token !== speechToken) return
+      speechChain = null
+      avatarSpeaking.value = false
+      stopLipSync()
+      if (avatarMood.value === 'talking') avatarMood.value = 'idle'
+    }
+  })
+  speechChain = chain
 }
 
 function speakReminder(force = false) {
@@ -379,7 +844,12 @@ function speakReminder(force = false) {
 }
 
 function stopSpeech() {
+  speechToken += 1
+  speechChain?.stop()
+  speechChain = null
   if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+  avatarSpeaking.value = false
+  stopLipSync()
 }
 
 /** 停止数字人音频并复位口型动画 */
@@ -391,34 +861,54 @@ function stopAvatarAudio() {
     avatarAudio = null
   }
   avatarSpeaking.value = false
+  stopLipSync()
   if (avatarMood.value === 'talking') avatarMood.value = 'idle'
 }
 
 /** 数字人播报：优先播放华为云 TTS 音频，失败时降级为浏览器语音 */
-async function broadcast(type = 'remind') {
+async function broadcast(type = 'remind', customText = '') {
   if (avatarBusy.value) return
   avatarBusy.value = true
   stopSpeech()
   stopAvatarAudio()
   avatarMood.value = type === 'comfort' ? 'comfort' : 'talking'
   try {
-    const data = await broadcastAvatar(type)
+    const data = await broadcastAvatar(type, customText)
     avatarText.value = data.text || reminderText.value
     typeText(avatarText.value)
     if (data.audioBase64) {
       avatarAudio = new Audio(`data:${data.mime || 'audio/mpeg'};base64,${data.audioBase64}`)
       avatarSpeaking.value = true
-      avatarAudio.onended = () => {
+      // 口型由这段音频的真实音量驱动：老人端最需要「看着像在跟她说话」
+      startLipSync(avatarAudio, avatarText.value)
+      // 音频放不出来（解码失败 / 被浏览器拦下）时，说的还是服务端那一句，
+      // 不能因为播放失败就把话换成一句通用安慰
+      const fallbackToLocal = () => {
+        // 先把这段音频彻底摘掉：它还挂着的 onended 会把接下来浏览器朗读的口型一起抹掉
+        if (avatarAudio) {
+          avatarAudio.onended = null
+          avatarAudio.onerror = null
+          avatarAudio.pause?.()
+          avatarAudio = null
+        }
         avatarSpeaking.value = false
-        avatarMood.value = 'idle'
-      }
-      avatarAudio.onerror = () => {
-        avatarSpeaking.value = false
-        avatarMood.value = 'idle'
+        stopLipSync()
+        avatarProvider.value = '本地播报'
         speak(avatarText.value)
       }
-      await avatarAudio.play()
-      avatarProvider.value = data.voice || '华为云 SIS 实时合成'
+      avatarAudio.onended = () => {
+        avatarSpeaking.value = false
+        stopLipSync()
+        avatarMood.value = 'idle'
+      }
+      avatarAudio.onerror = fallbackToLocal
+      try {
+        await avatarAudio.play()
+        avatarProvider.value = data.voice || '华为云 SIS 实时合成'
+      } catch {
+        // 自动播放被拒走的是 Promise rejection，不触发 onerror
+        fallbackToLocal()
+      }
     } else {
       speak(avatarText.value)
       avatarProvider.value = data.fallback ? '云端语音未开通 · 本地播报' : '本地播报'
@@ -431,7 +921,7 @@ async function broadcast(type = 'remind') {
     const text =
       type === 'comfort'
         ? '别着急，家属已经收到消息了。您先慢慢坐下，深呼吸。'
-        : reminderText.value
+        : customText || reminderText.value
     avatarText.value = text
     typeText(text)
     speak(text)
@@ -704,7 +1194,8 @@ function toggleSpeech() {
 
 /** 麦克风已授权时自动开启监听（首次仍需用户主动点击授权） */
 async function maybeAutoStartSpeech() {
-  if (!speechSupported || !pendingId.value || confirmed.value || speechListening.value) return
+  // speechPaused 表示用户已拒绝麦克风或主动暂停，轮询时不要反复重新申请
+  if (!speechSupported || !pendingId.value || confirmed.value || speechListening.value || speechPaused) return
   try {
     const permission = await navigator.permissions?.query({ name: 'microphone' })
     if (permission?.state === 'granted') startSpeechRecognition()
@@ -835,11 +1326,70 @@ function speakComfort() {
     utterance.lang = 'zh-CN'
     utterance.rate = 0.8
     utterance.pitch = 1
+    const voice = pickBestVoice(loadVoices(), { lang: 'zh-CN' })
+    if (voice) utterance.voice = voice
     window.speechSynthesis.speak(utterance)
   })
 }
 
-/** SOS 紧急呼叫：二次确认后调用后端 /api/emergency/sos */
+/** SOS 离线/失败兜底：把可拨打的电话直接摆在老人面前，不依赖网络 */
+function openOfflineSosFallback({ queued = false } = {}) {
+  const cached = getCachedFamilyContacts(elderId)
+  offlineSosContacts.value = buildEmergencyDialTargets(cached.length ? cached : family.value)
+  offlineSosQueued.value = queued
+  offlineSosOpen.value = true
+  offlineSosCount.value = offlineSosSize()
+  if (voiceOn.value) {
+    speak(queued ? '网络不可用，呼救已记录在手机里。请直接拨打 120 或家人电话。' : '呼救没有发出去，请直接拨打 120 或家人电话。')
+  }
+}
+
+/** 离线呼救入队；10 秒内重复点击只记一次 */
+function enqueueOfflineSos() {
+  const { item } = queueOfflineSos({ elderId, elderlyName: elderName })
+  offlineSosCount.value = offlineSosSize()
+  return Boolean(item)
+}
+
+/** 联网后逐条补发离线呼救；用 clientEventId 让后端幂等去重 */
+async function flushOfflineSosQueue() {
+  if (flushingSos || !navigator.onLine) return
+  const queue = getOfflineSosQueue()
+  if (!queue.length) {
+    offlineSosCount.value = 0
+    return
+  }
+  flushingSos = true
+  let success = 0
+  try {
+    for (const item of queue) {
+      try {
+        const body = await triggerSos(item.elderlyName || elderName, item.elderId ?? elderId, {
+          clientEventId: item.id,
+          occurredAt: toBackendDateTime(item.occurredAt)
+        })
+        if (body?.code === 0 || /已经|重复/.test(body?.message || '')) {
+          removeOfflineSos(item.id)
+          success += 1
+        } else {
+          // 业务失败（如老人档案不存在）不再重试，避免死循环
+          removeOfflineSos(item.id)
+        }
+      } catch {
+        // 仍然连不上服务器，保留队列下次再试
+        break
+      }
+    }
+  } finally {
+    flushingSos = false
+    offlineSosCount.value = offlineSosSize()
+  }
+  if (success) {
+    ElMessage.success(`已自动补发 ${success} 条离线呼救`)
+  }
+}
+
+/** SOS 紧急呼叫：二次确认后调用后端 /api/emergency/sos；断网时直接给出拨号兜底 */
 async function sendSos() {
   if (sosSending.value) return
   try {
@@ -854,6 +1404,11 @@ async function sendSos() {
 
   sosSending.value = true
   try {
+    if (!navigator.onLine) {
+      const queued = enqueueOfflineSos()
+      openOfflineSosFallback({ queued })
+      return
+    }
     const body = await triggerSos(elderName, elderId)
     if (body.code === 0) {
       lastSosAt.value = new Date().toLocaleTimeString('zh-CN', {
@@ -865,9 +1420,16 @@ async function sendSos() {
       speakComfort()
       return
     }
-    ElMessage.warning(body.message || '呼救发送失败，请再试一次')
-  } catch {
-    // 网络/服务异常已由 request 拦截器统一提示
+    ElMessage.warning(body.message || '呼救发送失败，请直接拨打 120')
+    openOfflineSosFallback({ queued: false })
+  } catch (error) {
+    // 没有 response 说明网络断了：先记录呼救，再引导直接拨号
+    if (!error?.response) {
+      const queued = enqueueOfflineSos()
+      openOfflineSosFallback({ queued })
+    } else {
+      openOfflineSosFallback({ queued: false })
+    }
   } finally {
     sosSending.value = false
   }
@@ -890,9 +1452,13 @@ function reset() {
   }
   clearCountdown()
   clearPhoto()
+  followUpDone.value = false
+  followUpText.value = ''
+  rated.value = false
   suppressRemindOnce = true
   loadPending()
   loadTodayPlans()
+  refreshNurseContext()
   resumeSpeech()
 }
 
@@ -906,12 +1472,28 @@ onMounted(() => {
   loadPending()
   loadFamily()
   loadTodayPlans()
+  loadNurse()
+  loadElderCare()
+  loadFamilyReminder()
+  keepScreenAwake()
+  resetIdleTimer()
   flushOfflineQueue()
+  offlineSosCount.value = offlineSosSize()
+  flushOfflineSosQueue()
   window.addEventListener('online', handleOnline)
   window.addEventListener('offline', handleOffline)
+  window.addEventListener('pointerdown', resetIdleTimer)
   // 队列未清空时定时重试，网络恢复后无需老人手动操作
   flushTimer = window.setInterval(() => {
     if (offlineCount.value > 0) flushOfflineQueue()
+    if (offlineSosCount.value > 0) flushOfflineSosQueue()
+  }, 30000)
+  // 家属提醒用 20 秒轮询：老人端通常常开，轮询比长连接更抗弱网
+  reminderTimer = window.setInterval(loadFamilyReminder, 20000)
+  // 待确认提醒也要轮询：老人端整日不关，否则确认完上一顿后收不到下一顿提醒
+  pendingTimer = window.setInterval(() => {
+    if (document.hidden || processing.value || remindOpen.value) return
+    loadPending(true)
   }, 30000)
 })
 
@@ -920,8 +1502,22 @@ onBeforeUnmount(() => {
   if (typeTimer) window.clearInterval(typeTimer)
   if (snoozeTimer) window.clearTimeout(snoozeTimer)
   if (flushTimer) window.clearInterval(flushTimer)
+  if (reminderTimer) window.clearInterval(reminderTimer)
+  if (pendingTimer) window.clearInterval(pendingTimer)
+  if (idleTimer) window.clearTimeout(idleTimer)
+  if (chatResumeTimer) window.clearTimeout(chatResumeTimer)
+  stopChatVoice()
   window.removeEventListener('online', handleOnline)
   window.removeEventListener('offline', handleOffline)
+  window.removeEventListener('pointerdown', resetIdleTimer)
+  if (wakeLock) {
+    try {
+      wakeLock.release()
+    } catch {
+      // 已自动释放
+    }
+    wakeLock = null
+  }
   if (recorder) recorder.cancel()
   stopSpeechRecognition()
   stopAvatarAudio()
@@ -959,10 +1555,26 @@ onBeforeUnmount(() => {
         </div>
       </header>
 
-      <section v-if="!online || offlineCount" class="offline-banner" :class="{ offline: !online }">
+      <section v-if="!online || offlineCount || offlineSosCount" class="offline-banner" :class="{ offline: !online }">
         <span class="offline-dot"></span>
-        <span v-if="!online">当前离线，打卡会先保存在手机里，联网后自动补传</span>
+        <span v-if="!online">当前离线，打卡会先保存在手机里；紧急呼救请直接拨号</span>
+        <span v-else-if="offlineCount && offlineSosCount">有 {{ offlineCount }} 条离线打卡、{{ offlineSosCount }} 条离线呼救待补传，正在自动重试</span>
+        <span v-else-if="offlineSosCount">有 {{ offlineSosCount }} 条离线呼救待补传，正在自动重试</span>
         <span v-else>有 {{ offlineCount }} 条离线打卡待补传，正在自动重试</span>
+      </section>
+
+      <section v-if="familyReminder" class="family-reminder">
+        <div class="fr-head">
+          <span class="fr-badge">家人提醒</span>
+          <span class="fr-meta">{{ familyReminder.familyName }} · {{ familyReminder.createdAt }}</span>
+        </div>
+        <p class="fr-text">{{ familyReminder.content }}</p>
+        <div class="fr-actions">
+          <button type="button" class="fr-ack" :disabled="reminderBusy" @click="ackReminder">
+            {{ reminderBusy ? '正在告诉家人…' : '我知道了' }}
+          </button>
+          <button type="button" class="fr-listen" @click="speakFamilyReminder">再听一遍</button>
+        </div>
       </section>
 
       <section class="today-card">
@@ -999,6 +1611,156 @@ onBeforeUnmount(() => {
         </p>
       </section>
 
+      <section class="checkin-card">
+        <div class="checkin-head">给家人报个平安</div>
+        <div class="checkin-btns">
+          <button type="button" class="checkin-btn good" :disabled="checkinBusy" @click="doCheckin('good')">
+            我很好
+          </button>
+          <button type="button" class="checkin-btn normal" :disabled="checkinBusy" @click="doCheckin('normal')">
+            还行
+          </button>
+          <button type="button" class="checkin-btn unwell" :disabled="checkinBusy" @click="doCheckin('unwell')">
+            不舒服
+          </button>
+        </div>
+        <p v-if="todayCheckin" class="checkin-done">
+          今天已报平安：{{ todayCheckin.moodText }}（{{ todayCheckin.createdAt }}）
+        </p>
+        <p v-else class="checkin-tip">点一下按钮，家人马上知道您现在好不好</p>
+        <p v-if="bindCode" class="checkin-code">
+          给家人的绑定码：<b>{{ bindCode }}</b>
+        </p>
+      </section>
+
+      <section class="nurse-card">
+        <div class="nurse-top">
+          <div class="avatar-figure compact" :class="[avatarMood, { talking: avatarSpeaking }]">
+            <svg viewBox="0 0 120 120" class="avatar-svg" aria-hidden="true">
+              <circle cx="60" cy="58" r="40" fill="#fde8d7" />
+              <path d="M22 52 Q30 14 60 14 Q90 14 98 52 Q80 38 60 38 Q40 38 22 52Z" fill="#ffffff" />
+              <rect x="46" y="11" width="28" height="9" rx="4.5" fill="#ef4444" opacity="0.9" />
+              <circle cx="46" cy="58" r="3.8" fill="#3f3f46" class="avatar-eye" />
+              <circle cx="74" cy="58" r="3.8" fill="#3f3f46" class="avatar-eye" />
+              <path
+                v-if="!avatarSpeaking"
+                d="M50 76 Q60 84 70 76"
+                stroke="#b45309"
+                stroke-width="3"
+                fill="none"
+                stroke-linecap="round"
+                class="avatar-mouth"
+              />
+              <ellipse
+                v-else
+                cx="60"
+                cy="79"
+                :rx="nurseMouth.rx"
+                :ry="nurseMouth.ry"
+                fill="#b45309"
+                class="avatar-mouth"
+              />
+              <circle cx="37" cy="70" r="5" fill="#fca5a5" opacity="0.45" />
+              <circle cx="83" cy="70" r="5" fill="#fca5a5" opacity="0.45" />
+            </svg>
+            <span v-if="avatarSpeaking || avatarMood === 'listening'" class="avatar-wave"></span>
+            <span v-if="avatarMood === 'comfort'" class="avatar-heart">♥</span>
+          </div>
+          <div class="nurse-head">
+            <div class="nurse-title">数字护士 · 银铃</div>
+            <div class="nurse-mood">{{ moodText }} · {{ avatarProvider }}</div>
+          </div>
+          <span v-if="nurseContext" class="nurse-streak">{{ nurseContext.streakText }}</span>
+        </div>
+
+        <p class="avatar-bubble nurse-bubble">
+          <span>{{ displayText || avatarText || nurseContext?.greeting || '您好，我在。有事直接跟我说。' }}</span>
+          <span v-if="typing" class="avatar-caret"></span>
+        </p>
+
+        <div v-if="nurseMessages.length" class="nurse-msg">
+          <div class="nurse-msg-head">
+            <span>家人的留言</span>
+            <button type="button" class="nurse-msg-listen" @click="listenMessage(nurseMessages[0])">
+              听留言
+            </button>
+          </div>
+          <p class="nurse-msg-text">
+            {{ nurseMessages[0].familyName }}：{{ nurseMessages[0].content }}
+          </p>
+        </div>
+
+        <div v-if="chatLog.length" class="nurse-chat">
+          <div v-for="(item, index) in chatLog.slice(0, 4)" :key="index" class="chat-line" :class="item.role">
+            <span class="chat-role">{{ item.role === 'user' ? '我' : '银铃' }}</span>
+            <span class="chat-text">{{ item.text }}</span>
+          </div>
+        </div>
+
+        <div class="nurse-quick">
+          <button
+            v-for="item in nurseQuick"
+            :key="item.command"
+            type="button"
+            class="quick-chip"
+            @click="sendNurseChat(item.command)"
+          >
+            {{ item.label }}
+          </button>
+        </div>
+
+        <div class="nurse-input-row">
+          <button
+            v-if="chatVoiceSupported"
+            type="button"
+            class="nurse-mic"
+            :class="{ listening: chatListening }"
+            :disabled="chatBusy"
+            @click="toggleChatVoice"
+          >
+            <span class="mic-dot"></span>
+            {{ chatListening ? '聆听中' : '语音' }}
+          </button>
+          <input
+            v-model="chatInput"
+            class="nurse-input"
+            type="text"
+            maxlength="100"
+            placeholder="直接说：我吃药了吗 / 我不舒服"
+            @keyup.enter="sendNurseChat()"
+          />
+          <button type="button" class="nurse-send" :disabled="chatBusy" @click="sendNurseChat()">
+            {{ chatBusy ? '思考中' : '发送' }}
+          </button>
+        </div>
+        <p v-if="chatListening" class="nurse-voice-hint">请说话，说完会自动发送给数字护士</p>
+
+        <div class="nurse-secondary">
+          <button type="button" class="nurse-link" :disabled="avatarBusy" @click="broadcast('remind')">
+            播报提醒
+          </button>
+          <button type="button" class="nurse-link" :disabled="avatarBusy" @click="broadcast('comfort')">
+            安抚一下
+          </button>
+        </div>
+
+        <div v-if="pendingId" class="nurse-actions">
+          <button type="button" class="nurse-action" :disabled="nurseActionBusy" @click="nurseSnooze(10)">
+            稍后 10 分钟
+          </button>
+          <button type="button" class="nurse-action danger" :disabled="nurseActionBusy" @click="nurseSkip">
+            这顿先不吃
+          </button>
+        </div>
+
+        <div v-if="lastInteractionId && !rated" class="nurse-rate">
+          <span>刚才帮到您了吗？</span>
+          <button type="button" @click="rateNurse(3)">😊 满意</button>
+          <button type="button" @click="rateNurse(2)">😐 一般</button>
+          <button type="button" @click="rateNurse(1)">🙁 不满意</button>
+        </div>
+      </section>
+
       <section class="family-card">
         <div class="family-head">
           <span class="family-title">守护您的家人</span>
@@ -1032,64 +1794,6 @@ onBeforeUnmount(() => {
       <ElderLocationCard />
 
       <template v-if="!confirmed">
-        <section class="avatar-card">
-          <div class="avatar-stage">
-            <div class="avatar-figure" :class="[avatarMood, { talking: avatarSpeaking }]">
-              <svg viewBox="0 0 120 120" class="avatar-svg" aria-hidden="true">
-                <circle cx="60" cy="58" r="40" fill="#fde8d7" />
-                <path d="M22 52 Q30 14 60 14 Q90 14 98 52 Q80 38 60 38 Q40 38 22 52Z" fill="#ffffff" />
-                <rect x="46" y="11" width="28" height="9" rx="4.5" fill="#ef4444" opacity="0.9" />
-                <circle cx="46" cy="58" r="3.8" fill="#3f3f46" class="avatar-eye" />
-                <circle cx="74" cy="58" r="3.8" fill="#3f3f46" class="avatar-eye" />
-                <path d="M50 76 Q60 84 70 76" stroke="#b45309" stroke-width="3" fill="none" stroke-linecap="round" class="avatar-mouth" />
-                <circle cx="37" cy="70" r="5" fill="#fca5a5" opacity="0.45" />
-                <circle cx="83" cy="70" r="5" fill="#fca5a5" opacity="0.45" />
-              </svg>
-              <span v-if="avatarSpeaking || avatarMood === 'listening'" class="avatar-wave"></span>
-              <span v-if="avatarMood === 'comfort'" class="avatar-heart">♥</span>
-            </div>
-            <div class="avatar-info">
-              <div class="avatar-name">数字护士 · 银铃</div>
-              <div class="avatar-mood" :class="avatarMood">{{ moodText }}</div>
-              <div class="avatar-provider">{{ avatarProvider }}</div>
-              <p class="avatar-bubble">
-                <span>{{ displayText || avatarText || '点下面的按钮，我念给您听' }}</span>
-                <span v-if="typing" class="avatar-caret"></span>
-              </p>
-            </div>
-          </div>
-          <div class="avatar-actions">
-            <el-button class="avatar-btn primary" :loading="avatarBusy" @click="broadcast('remind')">
-              数字人播报提醒
-            </el-button>
-            <el-button class="avatar-btn" :disabled="avatarBusy" @click="broadcast('comfort')">
-              安抚一下
-            </el-button>
-          </div>
-          <div v-if="avatarHistory.length" class="avatar-history">
-            <div class="history-title">最近播报</div>
-            <div v-for="item in avatarHistory.slice(0, 3)" :key="item.id" class="history-item">
-              <span class="history-time">{{ item.time }}</span>
-              <span class="history-type" :class="item.type">{{
-                item.type === 'comfort' ? '安抚' : '提醒'
-              }}</span>
-              <span class="history-text">{{ item.text }}</span>
-            </div>
-          </div>
-        </section>
-
-        <section class="card due-card">
-          <div class="due-row">
-            <span class="due-label">该吃药了</span>
-            <span class="due-time">{{ remindTime }}</span>
-          </div>
-          <div class="pill-name">{{ medicineName }}</div>
-          <div class="pill-dose">{{ medicineDose }}</div>
-
-          <el-button class="tts-btn" size="large" @click="speakReminder(true)">播放语音提醒</el-button>
-          <p class="tts-tip">听不清？点上面的按钮，再听一遍</p>
-        </section>
-
         <section class="evidence-card">
           <div class="evidence-head">
             <span>服药双因子取证</span>
@@ -1192,6 +1896,16 @@ onBeforeUnmount(() => {
           {{ evidenceType === 'both' ? '双因子取证完成：照片 + 语音' : '语音取证完成' }}
         </div>
         <p class="success-tip">已同步给家属，今天的用药记录已更新</p>
+
+        <div v-if="!followUpDone" class="followup">
+          <p class="followup-title">吃完药，有没有哪里不舒服？</p>
+          <div class="followup-actions">
+            <button type="button" class="followup-btn good" @click="submitFollowUp(false)">挺好的</button>
+            <button type="button" class="followup-btn warn" @click="submitFollowUp(true)">有点不舒服</button>
+          </div>
+        </div>
+        <p v-else class="followup-done">{{ followUpText }}</p>
+
         <el-button class="reset-btn" size="large" @click="reset">重新演示</el-button>
       </section>
 
@@ -1204,6 +1918,33 @@ onBeforeUnmount(() => {
           最近一次呼救：{{ lastSosAt }} · 家属已收到，请坐下休息
         </p>
       </section>
+
+      <!-- 离线/发送失败的 SOS 兜底：不依赖网络，直接给出可拨打的电话 -->
+      <div v-if="offlineSosOpen" class="sos-fallback-mask" role="dialog" aria-modal="true" aria-label="离线紧急呼救">
+        <div class="sos-fallback-panel">
+          <div class="sos-fallback-badge">网络不可用</div>
+          <h2 class="sos-fallback-title">请直接拨打电话</h2>
+          <p class="sos-fallback-tip">
+            <template v-if="offlineSosQueued">呼救已记录在手机里，联网后会自动补发。现在请先拨打电话。</template>
+            <template v-else>呼救没有发出去。现在请先拨打电话。</template>
+          </p>
+          <a class="sos-call-primary" href="tel:120">拨打 120 急救</a>
+          <a
+            v-for="item in offlineSosFamilyTargets"
+            :key="item.phone"
+            class="sos-call-family"
+            :href="`tel:${item.phone}`"
+          >
+            拨打 {{ item.label }} {{ item.phone }}
+          </a>
+          <p v-if="!offlineSosFamilyTargets.length" class="sos-no-contact">
+            还没有缓存家人电话，请先拨打 120。
+          </p>
+          <button type="button" class="sos-fallback-close" @click="offlineSosOpen = false">
+            我已联系上家人，关闭
+          </button>
+        </div>
+      </div>
 
       <!-- 到点全屏强提醒：字号更大、按钮更少，避免老人错过吃药时间 -->
       <div v-if="remindOpen && !confirmed" class="remind-mask" role="dialog" aria-modal="true">
@@ -1229,12 +1970,104 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.checkin-card {
+  margin-bottom: 18px;
+  padding: 20px 22px;
+  background: linear-gradient(150deg, #f2fffb 0%, #fffdf8 62%);
+  border: 1px solid rgba(233, 255, 249, 0.4);
+  border-radius: 22px;
+  box-shadow: 0 18px 40px -28px rgba(4, 24, 21, 0.7);
+}
+
+.checkin-head {
+  font-size: 20px;
+  font-weight: 700;
+  color: #0f766e;
+}
+
+.checkin-btns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0 10px;
+}
+
+.checkin-btn {
+  min-height: 72px;
+  font-size: 22px;
+  font-weight: 700;
+  border-radius: 18px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.checkin-btn:active {
+  transform: scale(0.97);
+}
+
+.checkin-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.checkin-btn.good {
+  color: #065f46;
+  background: #d1fae5;
+  border-color: #6ee7b7;
+}
+
+.checkin-btn.normal {
+  color: #92400e;
+  background: #fef3c7;
+  border-color: #fcd34d;
+}
+
+.checkin-btn.unwell {
+  color: #991b1b;
+  background: #fee2e2;
+  border-color: #fca5a5;
+}
+
+.checkin-done {
+  margin: 0;
+  font-size: 15px;
+  color: #0f766e;
+  font-weight: 600;
+}
+
+.checkin-tip {
+  margin: 0;
+  font-size: 14px;
+  color: #5f6f69;
+}
+
+.checkin-code {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed #cdeee8;
+  font-size: 14px;
+  color: #6b7a80;
+}
+
+.checkin-code b {
+  font-size: 20px;
+  letter-spacing: 3px;
+  color: #0f766e;
+  font-variant-numeric: tabular-nums;
+}
+
 .elder-page {
   min-height: 100vh;
-  padding: 24px 16px 32px;
+  padding: 26px 16px 36px;
   display: flex;
   justify-content: center;
-  background: linear-gradient(165deg, #0d9488 0%, #0f766e 55%, #114e49 100%);
+  /* 深墨青底 + 薄荷/暖金柔光：比纯青绿渐变更沉静，卡片浮在夜色上更清楚 */
+  background:
+    radial-gradient(120% 70% at 12% -12%, rgba(61, 214, 191, 0.24), transparent 62%),
+    radial-gradient(100% 62% at 100% 104%, rgba(217, 154, 78, 0.16), transparent 64%),
+    linear-gradient(168deg, #0b3a34 0%, #08251f 55%, #051a16 100%);
+  background-attachment: fixed;
 }
 
 .elder-shell {
@@ -1253,25 +2086,32 @@ onBeforeUnmount(() => {
 }
 
 .elder-title {
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: 1px;
+  font-size: 29px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  color: #f2fffb;
 }
 
 .elder-sub {
   margin-top: 6px;
   font-size: 17px;
-  color: rgba(255, 255, 255, 0.85);
+  color: rgba(233, 255, 249, 0.72);
 }
 
 .elder-logout {
   font-size: 16px;
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
+  color: #eafffb;
+  background: rgba(255, 255, 255, 0.08);
   padding: 9px 16px;
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(233, 255, 249, 0.34);
   border-radius: 999px;
   cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.elder-logout:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(233, 255, 249, 0.5);
 }
 
 /* 适老化工具条 */
@@ -1285,18 +2125,49 @@ onBeforeUnmount(() => {
 
 .elder-tool {
   font-size: 14px;
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  color: #eafffb;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(233, 255, 249, 0.3);
   border-radius: 999px;
   padding: 8px 12px;
   cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
 }
 
 .elder-tool.active {
-  background: #ffffff;
-  color: #0f766e;
-  font-weight: 600;
+  background: linear-gradient(145deg, #b8ffee, #6ee7d4);
+  color: #05332d;
+  font-weight: 700;
+  border-color: transparent;
+}
+
+/* 窄屏：标题与适老工具分两行，避免「银铃药守」被工具条挤成两行 */
+@media (max-width: 560px) {
+  .elder-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .elder-title,
+  .elder-sub {
+    white-space: nowrap;
+  }
+
+  .a11y-tools {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .elder-tool {
+    font-size: 13.5px;
+    padding: 7px 10px;
+  }
+
+  .elder-logout {
+    font-size: 14px;
+    padding: 7px 12px;
+  }
 }
 
 /* 字号三档：整体等比放大，避免逐个元素调字号 */
@@ -1329,12 +2200,28 @@ onBeforeUnmount(() => {
   border: 2px solid #000000;
 }
 
+/* 高对比下亲人卡改成纯白底，否则黑字落在深色玻璃上反而看不清 */
+.elder-page.contrast .family-card {
+  color: #000000;
+  background: #ffffff;
+  border: 2px solid #000000;
+  backdrop-filter: none;
+}
+
+.elder-page.contrast .family-name,
+.elder-page.contrast .family-relation,
+.elder-page.contrast .family-count,
+.elder-page.contrast .family-empty {
+  color: #000000;
+}
+
 /* 亲人守护卡 */
 .family-card {
-  background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 20px;
-  padding: 14px 18px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(233, 255, 249, 0.16);
+  border-radius: 22px;
+  padding: 16px 20px;
+  backdrop-filter: blur(10px);
 }
 
 .family-head {
@@ -1387,11 +2274,11 @@ onBeforeUnmount(() => {
   justify-content: center;
   font-size: 24px;
   font-weight: 700;
-  color: #0d9488;
-  background: #ffffff;
-  border: 3px solid rgba(255, 255, 255, 0.6);
+  color: #0b5751;
+  background: linear-gradient(150deg, #f2fffb, #c9f5ec);
+  border: 2px solid rgba(233, 255, 249, 0.5);
   border-radius: 50%;
-  box-shadow: 0 6px 16px rgba(4, 30, 27, 0.28);
+  box-shadow: 0 8px 20px -10px rgba(4, 30, 27, 0.7);
 }
 
 .family-name {
@@ -1412,11 +2299,12 @@ onBeforeUnmount(() => {
 }
 
 .avatar-card {
-  background: #ffffff;
-  border-radius: 20px;
+  background: #fffdf8;
+  border-radius: 22px;
   padding: 18px 18px 16px;
-  color: #10302c;
-  box-shadow: 0 12px 30px rgba(6, 40, 36, 0.18);
+  color: #102724;
+  border: 1px solid rgba(233, 255, 249, 0.34);
+  box-shadow: 0 20px 44px -30px rgba(4, 24, 21, 0.75);
 }
 
 .avatar-stage {
@@ -1492,19 +2380,6 @@ onBeforeUnmount(() => {
 .avatar-figure .avatar-mouth {
   transform-box: fill-box;
   transform-origin: center;
-}
-
-.avatar-figure.talking .avatar-mouth {
-  animation: mouthMove 0.26s ease-in-out infinite alternate;
-}
-
-@keyframes mouthMove {
-  from {
-    transform: scaleY(0.4);
-  }
-  to {
-    transform: scaleY(1.5);
-  }
 }
 
 .avatar-wave {
@@ -1672,11 +2547,12 @@ onBeforeUnmount(() => {
 }
 
 .evidence-card {
-  background: #ffffff;
-  border-radius: 20px;
+  background: #fffdf8;
+  border-radius: 22px;
   padding: 16px 18px;
-  color: #10302c;
-  box-shadow: 0 12px 30px rgba(6, 40, 36, 0.18);
+  color: #102724;
+  border: 1px solid rgba(233, 255, 249, 0.34);
+  box-shadow: 0 20px 44px -30px rgba(4, 24, 21, 0.75);
 }
 
 .evidence-head {
@@ -1873,62 +2749,6 @@ onBeforeUnmount(() => {
   padding: 22px 20px;
   color: #10302c;
   box-shadow: 0 12px 30px rgba(6, 40, 36, 0.18);
-}
-
-.due-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-}
-
-.due-label {
-  font-size: 21px;
-  font-weight: 600;
-  color: #0d9488;
-}
-
-.due-time {
-  font-size: 40px;
-  font-weight: 700;
-  color: #10302c;
-  font-variant-numeric: tabular-nums;
-}
-
-.pill-name {
-  margin-top: 14px;
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.pill-dose {
-  margin-top: 8px;
-  font-size: 20px;
-  color: #45565e;
-}
-
-.tts-btn {
-  margin-top: 18px;
-  width: 100%;
-  height: 60px;
-  font-size: 19px;
-  font-weight: 600;
-  color: #0d9488;
-  background: #e6f4f2;
-  border: 1px solid #b3e0db;
-  border-radius: 14px;
-}
-
-.tts-btn:hover {
-  background: #d5eeea;
-  color: #0a776e;
-}
-
-.tts-tip {
-  margin: 10px 0 0;
-  font-size: 16px;
-  color: #5b6b73;
-  text-align: center;
 }
 
 .talk-zone {
@@ -2130,12 +2950,13 @@ onBeforeUnmount(() => {
 }
 
 .success-card {
-  background: #ffffff;
-  border-radius: 20px;
+  background: #fffdf8;
+  border-radius: 22px;
   padding: 34px 24px 30px;
   text-align: center;
-  color: #10302c;
-  box-shadow: 0 12px 30px rgba(6, 40, 36, 0.18);
+  color: #102724;
+  border: 1px solid rgba(233, 255, 249, 0.34);
+  box-shadow: 0 20px 44px -30px rgba(4, 24, 21, 0.75);
 }
 
 .check {
@@ -2243,6 +3064,103 @@ onBeforeUnmount(() => {
   color: rgba(255, 255, 255, 0.85);
 }
 
+/* 离线 SOS 兜底：字号和按钮都按老人端放大，保证断网时仍能直接拨号 */
+.sos-fallback-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(40, 8, 8, 0.82);
+}
+
+.sos-fallback-panel {
+  width: 100%;
+  max-width: 460px;
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 26px 22px;
+  border-radius: 22px;
+  background: #fff7f7;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+}
+
+.sos-fallback-badge {
+  align-self: flex-start;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #991b1b;
+  background: #fee2e2;
+}
+
+.sos-fallback-title {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.25;
+  color: #7f1d1d;
+}
+
+.sos-fallback-tip {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.6;
+  color: #7f1d1d;
+}
+
+.sos-call-primary,
+.sos-call-family {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 78px;
+  border-radius: 16px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sos-call-primary {
+  min-height: 92px;
+  font-size: 30px;
+  letter-spacing: 1px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #ef4444, #b91c1c);
+  box-shadow: 0 12px 26px rgba(120, 20, 20, 0.35);
+}
+
+.sos-call-family {
+  font-size: 22px;
+  color: #7f1d1d;
+  background: #ffffff;
+  border: 2px solid #fca5a5;
+}
+
+.sos-no-contact {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.5;
+  color: #b91c1c;
+}
+
+.sos-fallback-close {
+  min-height: 56px;
+  margin-top: 4px;
+  border: none;
+  border-radius: 14px;
+  font-size: 18px;
+  color: #ffffff;
+  background: #7f1d1d;
+  cursor: pointer;
+}
+
 /* 离线打卡提示 */
 .offline-banner {
   display: flex;
@@ -2278,13 +3196,84 @@ onBeforeUnmount(() => {
   }
 }
 
+/* 家属主动提醒：置顶、可朗读、一次点击回执 */
+.family-reminder {
+  padding: 16px 18px;
+  border-radius: 20px;
+  border: 2px solid #f5b942;
+  background: linear-gradient(160deg, #fff8e6, #fffdf8 68%);
+  box-shadow: 0 18px 38px -28px rgba(120, 53, 15, 0.65);
+}
+
+.fr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fr-badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #b45309;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.fr-meta {
+  font-size: 14px;
+  color: #8a6a3b;
+}
+
+.fr-text {
+  margin: 10px 0 14px;
+  font-size: 22px;
+  line-height: 1.6;
+  font-weight: 600;
+  color: #3f2a14;
+}
+
+.fr-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.fr-ack,
+.fr-listen {
+  flex: 1;
+  min-height: 56px;
+  border-radius: 14px;
+  font-size: 19px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fr-ack {
+  border: none;
+  background: #b45309;
+  color: #fff;
+}
+
+.fr-ack:disabled {
+  opacity: 0.6;
+}
+
+.fr-listen {
+  border: 2px solid #d9a441;
+  background: #fffdf8;
+  color: #8a5a15;
+}
+
 /* 今日用药时间轴 */
 .today-card {
-  background: #ffffff;
-  border-radius: 20px;
+  background: #fffdf8;
+  border-radius: 22px;
   padding: 16px 18px 14px;
-  color: #10302c;
-  box-shadow: 0 12px 30px rgba(6, 40, 36, 0.18);
+  color: #102724;
+  border: 1px solid rgba(233, 255, 249, 0.34);
+  box-shadow: 0 20px 44px -30px rgba(4, 24, 21, 0.75);
 }
 
 .today-head {
@@ -2451,9 +3440,9 @@ onBeforeUnmount(() => {
   max-width: 420px;
   padding: 30px 24px 24px;
   text-align: center;
-  color: #10302c;
-  background: #ffffff;
-  border: 4px solid #f59e0b;
+  color: #102724;
+  background: #fffdf8;
+  border: 4px solid #f0b56a;
   border-radius: 24px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
   animation: remindPop 0.28s ease-out;
@@ -2482,7 +3471,7 @@ onBeforeUnmount(() => {
   font-size: 62px;
   font-weight: 800;
   line-height: 1.1;
-  color: #10302c;
+  color: #102724;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2548,5 +3537,355 @@ onBeforeUnmount(() => {
 .remind-primary:active,
 .remind-secondary:active {
   transform: scale(0.98);
+}
+
+/* 数字护士对话卡 */
+.nurse-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  color: #102724;
+  background: #fffdf8;
+  border-radius: 22px;
+  border: 1px solid rgba(233, 255, 249, 0.34);
+  box-shadow: 0 20px 44px -30px rgba(4, 24, 21, 0.75);
+}
+
+.nurse-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.avatar-figure.compact {
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+}
+
+.avatar-figure.compact .avatar-svg {
+  width: 54px;
+  height: 54px;
+}
+
+.avatar-figure.compact .avatar-heart {
+  top: -2px;
+  right: -2px;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+}
+
+.nurse-head {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+
+.nurse-title {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.nurse-mood {
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #0d9488;
+}
+
+.nurse-bubble {
+  margin: 0;
+}
+
+.nurse-secondary {
+  display: flex;
+  gap: 8px;
+}
+
+.nurse-link {
+  flex: 1;
+  height: 44px;
+  font-size: 15px;
+  color: #0f766e;
+  background: #f4faf9;
+  border: 1px dashed #99d8d0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.nurse-link:disabled {
+  opacity: 0.5;
+}
+
+.nurse-streak {
+  flex: none;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f766e;
+  background: #e6f4f2;
+  border-radius: 999px;
+}
+
+.nurse-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow: auto;
+}
+
+.chat-line {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 15px;
+  line-height: 1.55;
+  background: #f5f8f8;
+  border-radius: 12px;
+}
+
+.chat-line.user {
+  background: #e6f4f2;
+}
+
+.chat-role {
+  flex: none;
+  font-weight: 700;
+  color: #0f766e;
+}
+
+.chat-line.user .chat-role {
+  color: #b45309;
+}
+
+.chat-text {
+  word-break: break-word;
+}
+
+.nurse-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quick-chip {
+  padding: 9px 14px;
+  font-size: 15px;
+  color: #0f766e;
+  background: #e6f4f2;
+  border: 1px solid #b3e0db;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.nurse-input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.nurse-input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  padding: 0 14px;
+  font-size: 16px;
+  color: #10302c;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+}
+
+.nurse-mic {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  width: 92px;
+  height: 52px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #0f766e;
+  background: #e6f4f2;
+  border: 1px solid #0d9488;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.nurse-mic .mic-dot {
+  width: 8px;
+  height: 8px;
+  background: #0d9488;
+  border-radius: 50%;
+}
+
+.nurse-mic.listening {
+  color: #ffffff;
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+.nurse-mic.listening .mic-dot {
+  background: #ffffff;
+  animation: mic-pulse 1s ease-in-out infinite;
+}
+
+@keyframes mic-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.nurse-voice-hint {
+  margin: 0;
+  font-size: 14px;
+  color: #0f766e;
+}
+
+.nurse-send {
+  width: 92px;
+  height: 52px;
+  font-size: 17px;
+  font-weight: 600;
+  color: #ffffff;
+  background: #0d9488;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.nurse-send:disabled {
+  opacity: 0.6;
+}
+
+.nurse-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.nurse-action {
+  flex: 1;
+  height: 52px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #0d9488;
+  background: #ffffff;
+  border: 1px solid #0d9488;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.nurse-action.danger {
+  color: #dc2626;
+  border-color: #dc2626;
+}
+
+.nurse-rate {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  color: #5b6b73;
+}
+
+.nurse-rate button {
+  padding: 5px 10px;
+  font-size: 14px;
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* 亲情留言 */
+.nurse-msg {
+  padding: 10px 12px;
+  background: #fff7e6;
+  border: 1px solid #fcd34d;
+  border-radius: 12px;
+}
+
+.nurse-msg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 600;
+  color: #92400e;
+}
+
+.nurse-msg-listen {
+  padding: 3px 10px;
+  font-size: 14px;
+  color: #ffffff;
+  background: #f59e0b;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.nurse-msg-text {
+  margin: 6px 0 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #78350f;
+}
+
+/* 用药后随访 */
+.followup {
+  margin-top: 18px;
+  padding: 14px;
+  background: #f0fdfa;
+  border: 1px solid #99f6e4;
+  border-radius: 14px;
+}
+
+.followup-title {
+  margin: 0 0 10px;
+  font-size: 17px;
+  font-weight: 600;
+  color: #0f766e;
+}
+
+.followup-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.followup-btn {
+  flex: 1;
+  height: 54px;
+  font-size: 17px;
+  font-weight: 600;
+  color: #0d9488;
+  background: #ffffff;
+  border: 1px solid #0d9488;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.followup-btn.warn {
+  color: #b45309;
+  background: #fffbeb;
+  border-color: #d97706;
+}
+
+.followup-done {
+  margin-top: 16px;
+  font-size: 16px;
+  color: #0f766e;
+}
+
+.elder-page.contrast .nurse-card {
+  color: #000000;
+  border: 2px solid #000000;
 }
 </style>

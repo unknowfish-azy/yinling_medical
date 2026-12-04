@@ -13,12 +13,25 @@ const router = useRouter()
  * 三个图表共享同一套色板，避免蓝橙撞色与高饱和杂色。
  */
 const PALETTE = {
-  primary: '#0d9488',
-  primaryLight: '#2dd4bf',
+  primary: '#2dd4bf',
+  primaryLight: '#5eead4',
   sky: '#38bdf8',
   amber: '#fbbf24',
   orange: '#fb923c',
   rose: '#fb7185'
+}
+
+/* 大屏统一深色图表口径：深墨青底上，轴与网格用低透明浅色，提示框反过来做成深色卡片 */
+const CHART_INK = {
+  tooltipBg: 'rgba(8, 37, 33, 0.96)',
+  tooltipBorder: 'rgba(94, 234, 212, 0.28)',
+  tooltipText: '#eafffb',
+  axisLabel: 'rgba(233, 255, 249, 0.55)',
+  axisLabelStrong: 'rgba(233, 255, 249, 0.72)',
+  axisLine: 'rgba(255, 255, 255, 0.16)',
+  splitLine: 'rgba(255, 255, 255, 0.07)',
+  panelInk: '#0a2b27',
+  tooltipShadow: 'box-shadow: 0 18px 44px -18px rgba(0, 0, 0, 0.7); border-radius: 12px;'
 }
 
 const board = ref(null)
@@ -63,8 +76,9 @@ const kpis = computed(() => {
     },
     {
       label: '7 日依从率',
-      value: summary.value.rate7d ?? 0,
-      unit: '%',
+      // 后端无证据时返回 null：这里补 0 会把「没有确认记录」说成「依从率 0%」
+      value: summary.value.rate7d == null ? '—' : summary.value.rate7d,
+      unit: summary.value.rate7d == null ? '' : '%',
       tone: 'teal',
       compare: cmp.rate7dDelta,
       compareLabel: '较上周',
@@ -151,25 +165,25 @@ function renderTrend() {
       grid: { left: 46, right: 22, top: 34, bottom: 30 },
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#ffffff',
-        borderColor: '#e5edf2',
+        backgroundColor: CHART_INK.tooltipBg,
+        borderColor: CHART_INK.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: '#334155' },
-        extraCssText: 'box-shadow: 0 8px 24px rgba(16, 48, 44, 0.12); border-radius: 10px;'
+        textStyle: { color: CHART_INK.tooltipText },
+        extraCssText: CHART_INK.tooltipShadow
       },
       xAxis: {
         type: 'category',
         data: list.map((item) => item.date),
-        axisLine: { lineStyle: { color: '#dfe8ed' } },
+        axisLine: { lineStyle: { color: CHART_INK.axisLine } },
         axisTick: { show: false },
-        axisLabel: { color: '#8a99a3' }
+        axisLabel: { color: CHART_INK.axisLabel }
       },
       yAxis: {
         type: 'value',
         min: 0,
         max: 100,
-        axisLabel: { color: '#8a99a3', formatter: '{value}%' },
-        splitLine: { lineStyle: { color: '#eef4f7' } }
+        axisLabel: { color: CHART_INK.axisLabel, formatter: '{value}%' },
+        splitLine: { lineStyle: { color: CHART_INK.splitLine } }
       },
       series: [
         {
@@ -178,14 +192,14 @@ function renderTrend() {
           data: list.map((item) => item.rate),
           symbolSize: 9,
           lineStyle: { width: 3, color: PALETTE.primary },
-          itemStyle: { color: PALETTE.primary, borderColor: '#ffffff', borderWidth: 2 },
+          itemStyle: { color: PALETTE.primary, borderColor: CHART_INK.panelInk, borderWidth: 2 },
           areaStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: 'rgba(13, 148, 136, 0.26)' },
-              { offset: 1, color: 'rgba(13, 148, 136, 0)' }
+              { offset: 0, color: 'rgba(45, 212, 191, 0.34)' },
+              { offset: 1, color: 'rgba(45, 212, 191, 0)' }
             ])
           },
-          label: { show: true, color: '#0f766e', fontWeight: 600, formatter: '{c}%' }
+          label: { show: true, color: '#7ff0de', fontWeight: 600, formatter: '{c}%' }
         }
       ]
     },
@@ -205,32 +219,49 @@ function renderDist() {
     严重漏服: PALETTE.rose
   }
   const list = board.value?.statusDist || []
+  const total = list.reduce((sum, item) => sum + (Number(item.value) || 0), 0)
+  const valueMap = Object.fromEntries(list.map((item) => [item.name, item.value]))
   distChart.setOption(
     {
       tooltip: {
         trigger: 'item',
-        backgroundColor: '#ffffff',
-        borderColor: '#e5edf2',
+        backgroundColor: CHART_INK.tooltipBg,
+        borderColor: CHART_INK.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: '#334155' },
-        extraCssText: 'box-shadow: 0 8px 24px rgba(16, 48, 44, 0.12); border-radius: 10px;'
+        textStyle: { color: CHART_INK.tooltipText },
+        extraCssText: CHART_INK.tooltipShadow
       },
       legend: {
         bottom: 0,
         icon: 'circle',
-        itemWidth: 9,
-        itemHeight: 9,
-        textStyle: { color: '#6b7c86', fontSize: 12 }
+        itemWidth: 8,
+        itemHeight: 8,
+        itemGap: 9,
+        textStyle: { color: 'rgba(233, 255, 249, 0.62)', fontSize: 11 },
+        formatter: (name) => `${name} ${valueMap[name] ?? 0}`
+      },
+      /* 圆环中心放总数：比把五个标签堆在环外更克制，也更适合远看 */
+      title: {
+        text: String(total),
+        subtext: '今日用药',
+        left: 'center',
+        top: '35%',
+        textAlign: 'center',
+        textStyle: { color: '#f2fffb', fontSize: 26, fontWeight: 700, lineHeight: 30 },
+        subtextStyle: { color: 'rgba(233, 255, 249, 0.5)', fontSize: 11 }
       },
       series: [
         {
           type: 'pie',
-          radius: ['52%', '74%'],
-          center: ['50%', '45%'],
+          radius: ['50%', '72%'],
+          center: ['50%', '44%'],
           avoidLabelOverlap: true,
-          itemStyle: { borderColor: '#ffffff', borderWidth: 3 },
-          label: { color: '#475569', formatter: '{b}\n{c}' },
-          labelLine: { lineStyle: { color: '#cfdde4' } },
+          itemStyle: { borderColor: CHART_INK.panelInk, borderWidth: 3 },
+          label: { show: false },
+          labelLine: { show: false },
+          emphasis: {
+            label: { show: true, color: 'rgba(233, 255, 249, 0.9)', formatter: '{b}\n{c}' }
+          },
           data: list.map((item) => ({
             name: item.name,
             value: item.value,
@@ -255,24 +286,24 @@ function renderRank() {
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
-        backgroundColor: '#ffffff',
-        borderColor: '#e5edf2',
+        backgroundColor: CHART_INK.tooltipBg,
+        borderColor: CHART_INK.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: '#334155' },
-        extraCssText: 'box-shadow: 0 8px 24px rgba(16, 48, 44, 0.12); border-radius: 10px;'
+        textStyle: { color: CHART_INK.tooltipText },
+        extraCssText: CHART_INK.tooltipShadow
       },
       xAxis: {
         type: 'value',
         minInterval: 1,
-        axisLabel: { color: '#8a99a3' },
-        splitLine: { lineStyle: { color: '#eef4f7' } }
+        axisLabel: { color: CHART_INK.axisLabel },
+        splitLine: { lineStyle: { color: CHART_INK.splitLine } }
       },
       yAxis: {
         type: 'category',
         data: list.map((item) => item.elderName),
-        axisLine: { lineStyle: { color: '#dfe8ed' } },
+        axisLine: { lineStyle: { color: CHART_INK.axisLine } },
         axisTick: { show: false },
-        axisLabel: { color: '#52616a' }
+        axisLabel: { color: CHART_INK.axisLabelStrong }
       },
       series: [
         {
@@ -286,7 +317,7 @@ function renderRank() {
               { offset: 1, color: PALETTE.amber }
             ])
           },
-          label: { show: true, position: 'right', color: '#a16207', formatter: '{c} 次' }
+          label: { show: true, position: 'right', color: '#fcd34d', formatter: '{c} 次' }
         }
       ]
     },
@@ -382,7 +413,7 @@ onBeforeUnmount(() => {
       <div class="title-wrap">
         <span class="brand-mark">药</span>
         <div class="title-text">
-          <h1>银铃药守 · 智慧用药数据驾驶舱</h1>
+          <h1>银铃药守 · 居家照护态势驾驶舱</h1>
           <p class="title-sub">智慧养老用药安全 · 实时数据监测</p>
         </div>
         <span class="title-tag">Huawei Cloud ICT</span>
@@ -468,68 +499,92 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .screen {
+  position: relative;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  color: var(--app-text);
+  color: #eafffb;
   background:
-    radial-gradient(900px 420px at 6% -10%, rgba(13, 148, 136, 0.1), transparent 62%),
-    radial-gradient(820px 380px at 96% -8%, rgba(56, 189, 248, 0.12), transparent 60%),
-    linear-gradient(180deg, #f6faf9 0%, #eef4f6 100%);
+    radial-gradient(1100px 520px at 8% -14%, rgba(45, 212, 191, 0.2), transparent 62%),
+    radial-gradient(900px 460px at 96% -12%, rgba(56, 189, 248, 0.14), transparent 60%),
+    radial-gradient(900px 520px at 50% 120%, rgba(217, 154, 78, 0.1), transparent 62%),
+    linear-gradient(180deg, #082e2a 0%, #06231f 48%, #041815 100%);
+}
+
+/* 指挥中心网格：只在顶部与边缘若隐若现，给深色底一点结构感 */
+.screen::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(94, 234, 212, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(94, 234, 212, 0.06) 1px, transparent 1px);
+  background-size: 52px 52px;
+  -webkit-mask-image: radial-gradient(120% 80% at 50% -10%, #000 10%, transparent 72%);
+  mask-image: radial-gradient(120% 80% at 50% -10%, #000 10%, transparent 72%);
+}
+
+.screen > * {
+  position: relative;
+  z-index: 1;
 }
 
 .screen-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 30px;
-  background: rgba(255, 255, 255, 0.78);
-  border-bottom: 1px solid var(--app-border);
-  backdrop-filter: blur(10px);
+  padding: 18px 34px;
+  background: rgba(8, 37, 33, 0.55);
+  border-bottom: 1px solid rgba(94, 234, 212, 0.14);
+  backdrop-filter: blur(16px);
 }
 
 .title-wrap {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 15px;
 }
 
 .brand-mark {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
   font-size: 20px;
   font-weight: 700;
-  color: #ffffff;
-  background: linear-gradient(135deg, #14b8a6, #0ea5e9);
-  box-shadow: 0 6px 16px rgba(13, 148, 136, 0.26);
+  color: #05332d;
+  background: linear-gradient(145deg, #b8ffee 0%, #6ee7d4 48%, #3dd6bf 100%);
+  box-shadow:
+    0 12px 26px -10px rgba(61, 214, 191, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
 .title-wrap h1 {
   margin: 0;
   font-size: 22px;
   font-weight: 700;
-  letter-spacing: 1px;
-  color: var(--app-text);
+  letter-spacing: 0.06em;
+  color: #f2fffb;
 }
 
 .title-sub {
-  margin: 4px 0 0;
+  margin: 5px 0 0;
   font-size: 12px;
-  letter-spacing: 1px;
-  color: var(--app-text-muted);
+  letter-spacing: 0.16em;
+  color: rgba(198, 240, 230, 0.55);
 }
 
 .title-tag {
-  padding: 4px 10px;
-  font-size: 11px;
-  letter-spacing: 1px;
-  color: #0f766e;
-  background: var(--app-primary-soft);
-  border: 1px solid #cceae4;
+  padding: 4px 11px;
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  color: #7ff0de;
+  background: rgba(61, 214, 191, 0.1);
+  border: 1px solid rgba(94, 234, 212, 0.26);
   border-radius: 999px;
 }
 
@@ -541,26 +596,27 @@ onBeforeUnmount(() => {
 
 .clock {
   font-size: 14px;
-  letter-spacing: 1px;
-  color: var(--app-text-sub);
+  letter-spacing: 0.12em;
+  color: rgba(233, 255, 249, 0.7);
   font-variant-numeric: tabular-nums;
 }
 
 .exit-btn {
   padding: 8px 18px;
   font-size: 13px;
-  color: #0f766e;
-  background: #ffffff;
-  border: 1px solid #cfe6e2;
-  border-radius: 9px;
+  color: #d8fff6;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(94, 234, 212, 0.24);
+  border-radius: 10px;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .exit-btn:hover {
-  background: var(--app-primary-soft);
-  border-color: #9fd8cf;
-  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.12);
+  color: #ffffff;
+  background: rgba(61, 214, 191, 0.14);
+  border-color: rgba(94, 234, 212, 0.4);
+  box-shadow: 0 8px 20px -12px rgba(61, 214, 191, 0.8);
 }
 
 .screen-body {
@@ -568,7 +624,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px 30px 26px;
+  padding: 22px 34px 30px;
 }
 
 .screen-alert {
@@ -582,22 +638,25 @@ onBeforeUnmount(() => {
 }
 
 .kpi-card {
-  --kpi-accent: #0ea5e9;
+  --kpi-accent: #38bdf8;
   position: relative;
-  padding: 16px 18px;
-  border-radius: 16px;
-  background: #ffffff;
-  border: 1px solid var(--app-border);
-  box-shadow: var(--app-shadow-sm);
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(94, 234, 212, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(10px);
   overflow: hidden;
   transition:
     transform 0.2s ease,
-    box-shadow 0.2s ease;
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .kpi-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--app-shadow-md);
+  transform: translateY(-3px);
+  border-color: rgba(94, 234, 212, 0.3);
+  box-shadow: 0 22px 44px -26px rgba(0, 0, 0, 0.8);
 }
 
 .kpi-card::after {
@@ -609,31 +668,33 @@ onBeforeUnmount(() => {
   height: 100%;
   background: var(--kpi-accent);
   opacity: 0.9;
+  box-shadow: 0 0 18px var(--kpi-accent);
 }
 
 .kpi-card.teal {
-  --kpi-accent: #0d9488;
+  --kpi-accent: #2dd4bf;
 }
 
 .kpi-card.red {
-  --kpi-accent: #ef4444;
+  --kpi-accent: #fb7185;
 }
 
 .kpi-card.amber {
-  --kpi-accent: #f59e0b;
+  --kpi-accent: #fbbf24;
 }
 
 .kpi-label {
   font-size: 12px;
-  letter-spacing: 0.5px;
-  color: #7b8a93;
+  letter-spacing: 0.08em;
+  color: rgba(233, 255, 249, 0.55);
 }
 
 .kpi-value {
-  margin-top: 8px;
-  font-size: 30px;
-  font-weight: 700;
-  color: var(--app-text);
+  margin-top: 9px;
+  font-size: 32px;
+  font-weight: 750;
+  letter-spacing: -1px;
+  color: #f2fffb;
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
@@ -642,28 +703,29 @@ onBeforeUnmount(() => {
   margin-left: 5px;
   font-size: 12px;
   font-weight: 400;
-  color: var(--app-text-muted);
+  color: rgba(233, 255, 249, 0.5);
 }
 
 .kpi-delta {
-  margin-top: 8px;
+  margin-top: 9px;
   font-size: 12px;
   font-weight: 500;
-  color: #8a99a3;
+  color: rgba(233, 255, 249, 0.42);
 }
 
 .kpi-delta.good {
-  color: #0d9488;
+  color: #5eead4;
 }
 
 .kpi-delta.bad {
-  color: #e11d48;
+  color: #fb7185;
 }
 
 .panel-grid {
   display: grid;
   grid-template-columns: 1.15fr 1fr 1fr;
   gap: 16px;
+  flex: 1 1 auto;
   min-height: 330px;
 }
 
@@ -672,16 +734,18 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   padding: 18px;
-  border-radius: 16px;
-  background: #ffffff;
-  border: 1px solid var(--app-border);
-  box-shadow: var(--app-shadow-sm);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(94, 234, 212, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  backdrop-filter: blur(10px);
   min-height: 0;
-  transition: box-shadow 0.25s ease;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
 .panel:hover {
-  box-shadow: var(--app-shadow-md);
+  border-color: rgba(94, 234, 212, 0.22);
+  box-shadow: 0 26px 52px -34px rgba(0, 0, 0, 0.85);
 }
 
 /* 顶部渐变细线：轻量强调，替代原来的深色流光边框 */
@@ -693,8 +757,8 @@ onBeforeUnmount(() => {
   top: 0;
   height: 3px;
   border-radius: 0 0 4px 4px;
-  background: linear-gradient(90deg, #14b8a6, #38bdf8 70%, transparent);
-  opacity: 0.75;
+  background: linear-gradient(90deg, #2dd4bf, #38bdf8 70%, transparent);
+  opacity: 0.7;
   pointer-events: none;
 }
 
@@ -708,9 +772,9 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: var(--app-text);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: #eafffb;
 }
 
 .panel-title::before {
@@ -718,17 +782,17 @@ onBeforeUnmount(() => {
   width: 4px;
   height: 14px;
   border-radius: 2px;
-  background: linear-gradient(180deg, #14b8a6, #38bdf8);
+  background: linear-gradient(180deg, #5eead4, #38bdf8);
 }
 
 .live-tag {
   margin-left: auto;
   padding: 3px 9px;
   font-size: 10px;
-  letter-spacing: 1px;
-  color: #0f766e;
-  background: var(--app-primary-soft);
-  border: 1px solid #cceae4;
+  letter-spacing: 0.1em;
+  color: #7ff0de;
+  background: rgba(61, 214, 191, 0.1);
+  border: 1px solid rgba(94, 234, 212, 0.24);
   border-radius: 999px;
 }
 
@@ -739,6 +803,7 @@ onBeforeUnmount(() => {
 }
 
 .event-panel {
+  flex: 0 0 auto;
   min-height: 200px;
 }
 
@@ -754,29 +819,30 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: 14px 120px 90px 170px 100px 1fr;
   align-items: center;
-  padding: 10px 14px;
+  padding: 11px 14px;
   font-size: 13px;
-  color: var(--app-text-sub);
-  border-radius: 10px;
-  background: #f8fbfc;
-  border: 1px solid #eef4f6;
+  color: rgba(233, 255, 249, 0.68);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(94, 234, 212, 0.1);
 }
 
 .event-item:nth-child(odd) {
-  background: #ffffff;
-  border-color: var(--app-border);
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(94, 234, 212, 0.14);
 }
 
 .event-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #14b8a6;
+  background: #2dd4bf;
+  box-shadow: 0 0 10px rgba(45, 212, 191, 0.7);
 }
 
 .event-dot.danger {
-  background: #ef4444;
-  box-shadow: 0 0 10px rgba(239, 68, 68, 0.65);
+  background: #fb7185;
+  box-shadow: 0 0 12px rgba(251, 113, 133, 0.8);
   animation: blink 1.1s ease-in-out infinite;
 }
 
@@ -787,24 +853,24 @@ onBeforeUnmount(() => {
 }
 
 .event-name {
-  font-weight: 600;
-  color: var(--app-text);
+  font-weight: 650;
+  color: #f2fffb;
 }
 
 .event-type {
-  color: #0e7490;
+  color: #7dd3fc;
 }
 
 .event-level {
-  color: #64748b;
+  color: rgba(233, 255, 249, 0.5);
 }
 
 .event-level.escalated {
-  color: #dc2626;
+  color: #fb7185;
 }
 
 .event-time {
-  color: var(--app-text-muted);
+  color: rgba(233, 255, 249, 0.45);
   font-variant-numeric: tabular-nums;
 }
 
@@ -816,32 +882,32 @@ onBeforeUnmount(() => {
 }
 
 .event-status.pending {
-  color: #b91c1c;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
+  color: #fecdd3;
+  background: rgba(251, 113, 133, 0.12);
+  border: 1px solid rgba(251, 113, 133, 0.34);
 }
 
 .event-status.done {
-  color: #0f766e;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
+  color: #99f6e4;
+  background: rgba(45, 212, 191, 0.12);
+  border: 1px solid rgba(94, 234, 212, 0.28);
 }
 
 .screen-empty {
   flex: 1;
-  color: var(--app-text-muted);
+  color: rgba(233, 255, 249, 0.5);
 }
 
 .screen-empty .app-empty__icon {
-  color: #0f766e;
-  background: var(--app-primary-soft);
+  color: #7ff0de;
+  background: rgba(61, 214, 191, 0.12);
 }
 
 .panel-hint {
   margin-left: 10px;
   font-size: 12px;
   font-weight: 400;
-  color: var(--app-text-muted);
+  color: rgba(233, 255, 249, 0.42);
 }
 
 .chart-clickable {

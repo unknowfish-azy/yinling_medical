@@ -19,6 +19,11 @@ import java.time.LocalTime;
 @TableName("medication_plan")
 public class MedicationPlan {
 
+    /** 停用：不再物化新的应服剂次 */
+    public static final int STATUS_DISABLED = 0;
+    /** 启用：参与每日提醒与台账物化 */
+    public static final int STATUS_ENABLED = 1;
+
     @TableId(type = IdType.AUTO)
     private Long id;
 
@@ -35,7 +40,7 @@ public class MedicationPlan {
     @JsonFormat(pattern = "HH:mm:ss")
     private LocalTime remindTime;
 
-    /** 状态：0-停用，1-启用，2-已完成 */
+    /** 见本类常量：0-停用，1-启用 */
     private Integer status;
 
     /** 最近一次提醒日期：等于今天表示今日已提醒，用于每日重复提醒去重 */

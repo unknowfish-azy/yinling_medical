@@ -9,6 +9,7 @@ import com.example.ylysh.entity.MedicationPlan;
 import com.example.ylysh.entity.VoiceRecord;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.CommunityWorkOrderService;
+import com.example.ylysh.service.ElderRiskIndex;
 import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.MedicationPlanService;
@@ -138,7 +139,7 @@ public class RiskController {
         Map<String, Object> risk = riskScoringService.analyze(elderId, elder.getName(), records, plans);
 
         int score = ((Number) risk.get("score")).intValue();
-        String riskLevel = score >= 60 ? "high" : score >= 40 ? "medium" : "low";
+        String riskLevel = ElderRiskIndex.riskLevelCode(score);
         List<String> factors = ((List<?>) risk.get("factors")).stream()
                 .map(String::valueOf)
                 .collect(Collectors.toList());

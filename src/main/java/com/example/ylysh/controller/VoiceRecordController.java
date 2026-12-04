@@ -1,9 +1,11 @@
 package com.example.ylysh.controller;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.VoiceRecord;
 import com.example.ylysh.service.AuditLogService;
+import com.example.ylysh.service.DoseTaskService;
 import com.example.ylysh.service.EventStreamService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.HuaweiCloudService;
@@ -25,6 +27,7 @@ import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -36,11 +39,6 @@ import java.util.regex.Pattern;
 @RequestMapping("/api/voice")
 @RequiredArgsConstructor
 public class VoiceRecordController {
-
-    /** 语音记录状态：3-已确认（老人确认已服药） */
-    private static final int STATUS_CONFIRMED = 3;
-    /** 语音记录状态：5-需关注（命中负面词，已生成家属预警） */
-    private static final int STATUS_ALERT = 5;
 
     /**
      * 确认用药的句式：吃/服 + 可选“药/用” + 了/过/完/啦。
@@ -57,9 +55,43 @@ public class VoiceRecordController {
     private final FamilyElderService familyElderService;
     private final EventStreamService eventStreamService;
     private final AuditLogService auditLogService;
+    private final DoseTaskService doseTaskService;
 
     @Value("${voice.upload-dir:}")
     private String uploadDir;
+
+    /**
+     * 通用一句话识别：把前端「按住说话」录的音频转成文本。
+     * 供不支持 Web Speech API 的浏览器（如 Firefox）降级使用，不写入用药记录。
+     */
+    @PostMapping("/asr")
+    public Result<Map<String, Object>> asr(@RequestParam("file") MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            return Result.fail("没有收到音频，请按住说话后重试");
+        }
+        if (!huaweiCloudService.isConfigured()) {
+            return Result.fail("云端语音识别未配置，请换用 Chrome / Edge");
+        }
+        Path savedFile = null;
+        try {
+            savedFile = saveAudio(file);
+            String text = huaweiCloudService.speechToText(savedFile.toFile());
+            Map<String, Object> data = new HashMap<>();
+            data.put("text", text == null ? "" : text.trim());
+            return Result.ok(data);
+        } catch (Exception e) {
+            log.warn("通用语音识别失败：{}", e.getMessage());
+            return Result.fail("语音识别失败，请稍后重试");
+        } finally {
+            if (savedFile != null) {
+                try {
+                    Files.deleteIfExists(savedFile);
+                } catch (IOException ignored) {
+                    // 临时文件删除失败不影响识别结果
+                }
+            }
+        }
+    }
 
     /**
      * 接收老人端确认录音：保存音频 → ASR 识别 → 命中确认关键词则把语音记录标记为已确认。
@@ -83,7 +115,7 @@ public class VoiceRecordController {
             return Result.fail("语音记录不存在: " + voiceRecordId);
         }
         // 只能确认自己（当前登录老人）的提醒，防止越权
-        if (!record.getElderId().equals(UserContext.getUserId())) {
+        if (!Objects.equals(record.getElderId(), UserContext.getUserId())) {
             auditLogService.record("voice.confirm.denied", "voice_record", voiceRecordId,
                     "越权确认他人用药提醒，记录所属老人 " + record.getElderId(), record.getElderId());
             return Result.fail("这条提醒不属于当前登录老人，无法确认");
@@ -136,7 +168,7 @@ public class VoiceRecordController {
         if (record == null) {
             return Result.fail("语音记录不存在: " + voiceRecordId);
         }
-        if (!record.getElderId().equals(UserContext.getUserId())) {
+        if (!Objects.equals(record.getElderId(), UserContext.getUserId())) {
             auditLogService.record("voice.confirm.denied", "voice_record", voiceRecordId,
                     "越权语音确认他人用药提醒，记录所属老人 " + record.getElderId(), record.getElderId());
             return Result.fail("这条提醒不属于当前登录老人，无法确认");
@@ -156,7 +188,7 @@ public class VoiceRecordController {
     private Result<Map<String, Object>> applyConfirm(VoiceRecord record, String asrText,
                                                      String audioPath, String photoPath) {
         Long voiceRecordId = record.getId();
-        if (Integer.valueOf(STATUS_CONFIRMED).equals(record.getStatus())) {
+        if (Integer.valueOf(VoiceRecord.STATUS_CONFIRMED).equals(record.getStatus())) {
             return Result.fail("这条提醒已经确认过了");
         }
 
@@ -169,19 +201,24 @@ public class VoiceRecordController {
         if (photoPath != null) {
             update.setPhotoPath(photoPath);
             update.setEvidenceType("both");
-        } else {
+        } else if (record.getEvidenceType() == null || record.getEvidenceType().isBlank()) {
+            // 纯文本确认不该把已有的照片证据抹成 voice
             update.setEvidenceType("voice");
         }
 
         // 否定词优先：如"还没吃药""不想吃药"，不能当作确认，直接生成家属预警
         String negation = matchNegation(asrText);
         if (negation != null) {
-            update.setStatus(STATUS_ALERT);
+            VoiceRecord.assertCanTransit(record.getStatus(), VoiceRecord.STATUS_ALERT);
+            update.setStatus(VoiceRecord.STATUS_ALERT);
             update.setModerationResult(1);
             update.setModerationLabel("negation:" + negation);
             update.setErrorMsg("老人表示尚未服药：" + negation);
-            voiceRecordService.updateById(update);
-            notifyFamily(record, STATUS_ALERT);
+            if (!updateIfPending(update)) {
+                return Result.fail("这条提醒已经被处理过了");
+            }
+            doseTaskService.settle(update);
+            notifyFamily(record, VoiceRecord.STATUS_ALERT);
             log.warn("识别到否定/未服药表达，已生成家属预警，voiceRecordId={}，text={}", voiceRecordId, asrText);
             return Result.fail("听到「" + negation + "」，已通知家属，请尽快按时服药");
         }
@@ -191,35 +228,43 @@ public class VoiceRecordController {
 
         // 命中负面词：标记"需关注"，家属端通过 /api/record/alerts 看到预警
         if (!safe) {
-            update.setStatus(STATUS_ALERT);
+            VoiceRecord.assertCanTransit(record.getStatus(), VoiceRecord.STATUS_ALERT);
+            update.setStatus(VoiceRecord.STATUS_ALERT);
             update.setModerationResult(2);
             update.setModerationLabel("negative_word");
             update.setErrorMsg("语音内容命中负面词，已生成家属预警");
-            voiceRecordService.updateById(update);
-            notifyFamily(record, STATUS_ALERT);
+            if (!updateIfPending(update)) {
+                return Result.fail("这条提醒已经被处理过了");
+            }
+            doseTaskService.settle(update);
+            notifyFamily(record, VoiceRecord.STATUS_ALERT);
             log.warn("语音内容需关注，已通知家属，voiceRecordId={}，text={}", voiceRecordId, asrText);
             return Result.fail("已通知家属，请注意身体");
         }
 
         boolean confirmed = matchConfirmKeyword(asrText);
         if (confirmed) {
-            update.setStatus(STATUS_CONFIRMED);
+            VoiceRecord.assertCanTransit(record.getStatus(), VoiceRecord.STATUS_CONFIRMED);
+            update.setStatus(VoiceRecord.STATUS_CONFIRMED);
             update.setModerationResult(0);
             update.setModerationLabel("normal");
         }
-        voiceRecordService.updateById(update);
+        if (!updateIfPending(update)) {
+            return Result.fail("这条提醒已经被处理过了");
+        }
+        doseTaskService.settle(update);
 
         if (!confirmed) {
             log.info("未匹配到确认用语，voiceRecordId={}，text={}", voiceRecordId, asrText);
             return Result.fail("没有听清确认内容，请再说一次「我已经吃过药了」");
         }
 
-        notifyFamily(record, STATUS_CONFIRMED);
+        notifyFamily(record, VoiceRecord.STATUS_CONFIRMED);
         log.info("老人已确认服药，voiceRecordId={}，text={}", voiceRecordId, asrText);
         Map<String, Object> data = new HashMap<>();
         data.put("voiceRecordId", voiceRecordId);
         data.put("asrText", asrText);
-        data.put("status", STATUS_CONFIRMED);
+        data.put("status", VoiceRecord.STATUS_CONFIRMED);
         data.put("moderationResult", 0);
         data.put("evidenceType", update.getEvidenceType());
         return Result.ok(data);
@@ -280,6 +325,16 @@ public class VoiceRecordController {
         return (uploadDir == null || uploadDir.isBlank())
                 ? Paths.get(System.getProperty("java.io.tmpdir"), "voice")
                 : Paths.get(uploadDir);
+    }
+
+    /**
+     * 只在记录仍是「待确认」时落库：语音确认与漏服巡检、双端连点会同时到达，
+     * 先查后改会让确认把已经判定的漏服改回去。返回 false 表示已被别的操作处理。
+     */
+    private boolean updateIfPending(VoiceRecord update) {
+        return voiceRecordService.update(update, Wrappers.<VoiceRecord>lambdaUpdate()
+                .eq(VoiceRecord::getId, update.getId())
+                .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_PENDING));
     }
 
     private boolean matchConfirmKeyword(String asrText) {

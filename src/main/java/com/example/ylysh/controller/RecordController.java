@@ -41,15 +41,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class RecordController {
 
-    /** 语音记录状态：5-需关注 */
-    private static final int STATUS_ALERT = 5;
-    /** 语音记录状态：0-待确认 */
-    private static final int STATUS_PENDING = 0;
-    /** 语音记录状态：6-疑似漏服 */
-    private static final int STATUS_SUSPECTED = 6;
-    /** 语音记录状态：7-严重漏服 */
-    private static final int STATUS_SEVERE = 7;
-
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final VoiceRecordService voiceRecordService;
@@ -67,7 +58,7 @@ public class RecordController {
         Long elderId = UserContext.getUserId();
         List<VoiceRecord> records = voiceRecordService.list(Wrappers.<VoiceRecord>lambdaQuery()
                 .eq(VoiceRecord::getElderId, elderId)
-                .eq(VoiceRecord::getStatus, STATUS_PENDING)
+                .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_PENDING)
                 .orderByDesc(VoiceRecord::getCreatedAt)
                 .last("LIMIT 1"));
         if (records.isEmpty()) {
@@ -94,24 +85,47 @@ public class RecordController {
     }
 
     /**
-     * 家属端预警列表：仅返回当前家属绑定老人的"需关注"记录，按时间倒序。
+     * 家属端预警列表：仅返回当前家属绑定老人的"需关注"记录，按时间倒序分页。
+     * 返回 records / total / elderCount，供前端分页与统计卡片使用。
      */
     @GetMapping("/alerts")
-    public Result<List<Map<String, Object>>> alerts() {
+    public Result<Map<String, Object>> alerts(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(50, Math.max(1, size));
         List<Long> elderIds = familyElderService.elderIdsOf(UserContext.getUserId());
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("page", safePage);
+        data.put("size", safeSize);
         if (elderIds.isEmpty()) {
-            return Result.ok(List.of());
+            data.put("records", List.of());
+            data.put("total", 0);
+            data.put("elderCount", 0);
+            return Result.ok(data);
         }
+
+        LambdaQueryWrapper<VoiceRecord> scope = Wrappers.<VoiceRecord>lambdaQuery()
+                .in(VoiceRecord::getElderId, elderIds)
+                .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_ALERT);
+        long total = voiceRecordService.count(scope);
+        // 涉及老人数：按 elder_id 去重统计，避免只统计当前页
+        long elderCount = voiceRecordService.listMaps(Wrappers.<VoiceRecord>query()
+                .select("DISTINCT elder_id")
+                .in("elder_id", elderIds)
+                .eq("status", VoiceRecord.STATUS_ALERT)).size();
 
         List<VoiceRecord> records = voiceRecordService.list(Wrappers.<VoiceRecord>lambdaQuery()
                 .in(VoiceRecord::getElderId, elderIds)
-                .eq(VoiceRecord::getStatus, STATUS_ALERT)
-                .orderByDesc(VoiceRecord::getCreatedAt));
+                .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_ALERT)
+                .orderByDesc(VoiceRecord::getCreatedAt)
+                .last("LIMIT " + safeSize + " OFFSET " + (long) (safePage - 1) * safeSize));
 
         Map<Long, String> elderNames = elderService.listByIds(elderIds).stream()
                 .collect(Collectors.toMap(Elder::getId, Elder::getName, (a, b) -> a));
 
-        List<Map<String, Object>> data = records.stream().map(r -> {
+        List<Map<String, Object>> items = records.stream().map(r -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", r.getId());
             item.put("elderId", r.getElderId());
@@ -123,6 +137,9 @@ public class RecordController {
             return item;
         }).collect(Collectors.toList());
 
+        data.put("records", items);
+        data.put("total", total);
+        data.put("elderCount", elderCount);
         return Result.ok(data);
     }
 
@@ -205,10 +222,10 @@ public class RecordController {
         // 顶部风险提示使用全量统计，不受分页与筛选影响
         long severe = voiceRecordService.count(Wrappers.<VoiceRecord>lambdaQuery()
                 .in(VoiceRecord::getElderId, scopeIds)
-                .eq(VoiceRecord::getStatus, STATUS_SEVERE));
+                .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_SEVERE));
         long suspected = voiceRecordService.count(Wrappers.<VoiceRecord>lambdaQuery()
                 .in(VoiceRecord::getElderId, scopeIds)
-                .eq(VoiceRecord::getStatus, STATUS_SUSPECTED));
+                .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_SUSPECTED));
 
         data.put("records", list);
         data.put("total", total);

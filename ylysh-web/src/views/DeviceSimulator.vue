@@ -4,6 +4,10 @@ import { ElMessage } from 'element-plus'
 import { getIotDevices, getIotEvents, reportIotEvent } from '../api/iot'
 import { simulateLocationAway, simulateLocationTrail } from '../api/location'
 
+defineProps({
+  embedded: { type: Boolean, default: false }
+})
+
 const devices = ref([])
 const events = ref([])
 const loading = ref(false)
@@ -244,7 +248,7 @@ onMounted(load)
               自定义心率上报
             </el-button>
           </div>
-          <div class="custom-bpm">
+          <div v-if="!embedded" class="custom-bpm">
             <el-button size="small" type="primary" plain :loading="seedingTrail" @click="generateTrail">
               生成一天轨迹
             </el-button>
@@ -370,7 +374,7 @@ onMounted(load)
 .device-name {
   font-size: 15px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--app-text);
   display: flex;
   gap: 8px;
   align-items: center;
@@ -379,12 +383,12 @@ onMounted(load)
 .device-meta {
   margin-top: 4px;
   font-size: 12px;
-  color: #8a9199;
+  color: var(--app-text-muted);
 }
 
 .device-status {
   font-size: 12px;
-  color: #64748b;
+  color: var(--app-text-muted);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -414,17 +418,17 @@ onMounted(load)
   flex-direction: column;
   gap: 3px;
   font-size: 12px;
-  color: #8a9199;
+  color: var(--app-text-muted);
 }
 
 .metric b {
   font-size: 13px;
-  color: #1e293b;
+  color: var(--app-text);
 }
 
 .metric b.muted {
   font-size: 12px;
-  color: #8a9199;
+  color: var(--app-text-muted);
   font-weight: 400;
 }
 
@@ -432,7 +436,7 @@ onMounted(load)
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  border-top: 1px dashed #eef2f7;
+  border-top: 1px dashed var(--app-border);
   padding-top: 12px;
 }
 
@@ -464,7 +468,7 @@ onMounted(load)
 .panel-title {
   font-size: 14px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--app-text);
   margin-bottom: 10px;
 }
 
@@ -479,23 +483,23 @@ onMounted(load)
   align-items: center;
   gap: 12px;
   padding: 7px 0;
-  border-bottom: 1px dashed #f1f5f9;
+  border-bottom: 1px dashed var(--app-border);
   font-size: 13px;
 }
 
 .result-row span {
   width: 74px;
-  color: #8a9199;
+  color: var(--app-text-muted);
   flex-shrink: 0;
 }
 
 .result-row b {
-  color: #1e293b;
+  color: var(--app-text);
   font-weight: 500;
 }
 
 .result-row b.ok {
-  color: #0d9488;
+  color: var(--app-primary);
 }
 
 .result-row b.danger {
@@ -503,7 +507,7 @@ onMounted(load)
 }
 
 .result-row b.muted {
-  color: #8a9199;
+  color: var(--app-text-muted);
   font-weight: 400;
 }
 
@@ -511,31 +515,32 @@ onMounted(load)
   padding: 26px 0;
   text-align: center;
   font-size: 13px;
-  color: #9aa5b1;
+  color: var(--app-text-muted);
 }
 
 .muted {
   font-size: 12px;
-  color: #8a9199;
+  color: var(--app-text-muted);
 }
 
 .protocol {
   margin-top: 14px;
   padding: 12px;
-  background: #f8fafc;
-  border-radius: 8px;
+  background: var(--app-surface-2);
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
 }
 
 .protocol-title {
   font-size: 12px;
-  color: #64748b;
+  color: var(--app-text-muted);
   margin-bottom: 6px;
 }
 
 .protocol pre {
   margin: 0;
   font-size: 11px;
-  color: #475569;
+  color: var(--app-text-sub);
   line-height: 1.6;
   white-space: pre-wrap;
 }
@@ -549,7 +554,7 @@ onMounted(load)
   display: flex;
   gap: 10px;
   padding: 8px 0;
-  border-bottom: 1px dashed #f1f5f9;
+  border-bottom: 1px dashed var(--app-border);
   align-items: flex-start;
 }
 
@@ -566,12 +571,180 @@ onMounted(load)
 .timeline-meta {
   margin-top: 3px;
   font-size: 11px;
-  color: #9aa5b1;
+  color: var(--app-text-muted);
 }
 
 @media (max-width: 1100px) {
   .bottom-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ===== 2026-11 视觉改版：静谧医疗科技 ===== */
+/* 设备卡保留终端感（等宽数字、协议块），但底色与状态改为浅底胶囊 */
+.device-card {
+  padding: 18px;
+  box-shadow: 0 1px 2px rgba(10, 47, 43, 0.04), 0 18px 40px -30px rgba(10, 47, 43, 0.36);
+}
+
+.device-card:hover {
+  transform: translateY(-3px);
+}
+
+.device-name {
+  font-size: 16px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  color: var(--app-ink, #082521);
+}
+
+.device-meta {
+  font-size: 11px;
+  letter-spacing: 0.03em;
+  color: var(--app-text-muted, #8a9a94);
+  font-variant-numeric: tabular-nums;
+}
+
+.device-status {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--app-surface-2, #faf7ef);
+  box-shadow: inset 0 0 0 1px var(--app-border, rgba(16, 39, 36, 0.09));
+  font-size: 11.5px;
+  color: var(--app-text-sub, #4d605b);
+}
+
+.dot {
+  background: #c3cbc7;
+}
+
+.dot.online {
+  background: var(--app-mint, #3dd6bf);
+  box-shadow: 0 0 0 3px rgba(61, 214, 191, 0.2);
+}
+
+.device-body {
+  gap: 26px;
+  margin: 0 0 12px;
+  padding: 12px 0 0;
+  border-top: 1px dashed var(--app-border, rgba(16, 39, 36, 0.09));
+}
+
+.metric {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.metric b {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--app-ink, #082521);
+  font-variant-numeric: tabular-nums;
+}
+
+.metric b.muted {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.actions {
+  padding-top: 14px;
+  border-top: 1px dashed var(--app-border, rgba(16, 39, 36, 0.09));
+}
+
+.panel {
+  box-shadow: 0 1px 2px rgba(10, 47, 43, 0.04), 0 14px 30px -26px rgba(10, 47, 43, 0.3);
+}
+
+.panel-title {
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  color: var(--app-ink, #082521);
+}
+
+.result-row {
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--app-border, rgba(16, 39, 36, 0.09));
+}
+
+.result-row span {
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.result-row b {
+  color: var(--app-text, #102724);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-row b.ok {
+  color: var(--app-primary, #0f766e);
+}
+
+.result-row b.danger {
+  color: var(--app-danger, #d95563);
+}
+
+.protocol {
+  padding: 12px 14px;
+  border: 1px solid var(--app-border, rgba(16, 39, 36, 0.09));
+  border-radius: var(--app-radius-md, 14px);
+  background: var(--app-surface-2, #faf7ef);
+}
+
+.protocol-title {
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.protocol pre {
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+  font-size: 11px;
+  line-height: 1.75;
+  color: var(--app-text-sub, #4d605b);
+}
+
+.timeline-item {
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--app-border, rgba(16, 39, 36, 0.09));
+}
+
+.timeline-text {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--app-text-sub, #4d605b);
+}
+
+.timeline-meta {
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  color: var(--app-text-muted, #8a9a94);
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  font-size: 12.5px;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+.muted {
+  font-size: 11.5px;
+  color: var(--app-text-muted, #8a9a94);
+}
+
+@media (max-width: 640px) {
+  .device-grid {
+    gap: 12px;
+  }
+
+  .device-body {
+    gap: 18px;
   }
 }
 </style>

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { elderLogin } from '../api/auth'
 import { setElderAuth } from '../utils/auth'
+import { playEntryTransition } from '../composables/entryTransition'
 
 const router = useRouter()
 const route = useRoute()
@@ -33,8 +34,14 @@ async function submit() {
       return
     }
     setElderAuth(body.data || {})
-    ElMessage.success(`您好，${body.data?.user?.name || ''}`)
-    router.replace(route.query.redirect || '/elderly')
+    // 老人端字少、动作慢一点，看得清再进页面
+    playEntryTransition(() => router.replace(route.query.redirect || '/elderly'), {
+      name: body.data?.user?.name || '',
+      portal: '老人端',
+      hint: '正在打开今天的用药确认',
+      accent: 'amber',
+      minDuration: 1600
+    })
   } catch {
     // 网络/服务异常已由 request 拦截器统一提示
   } finally {
@@ -87,52 +94,59 @@ async function submit() {
 <style scoped>
 .elder-login-page {
   min-height: 100vh;
-  padding: 24px 16px;
+  padding: 28px 16px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(165deg, #0d9488 0%, #0f766e 55%, #114e49 100%);
+  background:
+    radial-gradient(110% 66% at 12% -10%, rgba(61, 214, 191, 0.24), transparent 62%),
+    radial-gradient(100% 60% at 100% 102%, rgba(217, 154, 78, 0.16), transparent 64%),
+    linear-gradient(168deg, #0b3a34 0%, #08251f 55%, #051a16 100%);
 }
 
 .elder-login-card {
   width: 100%;
   max-width: 440px;
-  padding: 30px 26px 24px;
-  border-radius: 20px;
-  background: #ffffff;
-  box-shadow: 0 18px 44px rgba(4, 30, 27, 0.3);
+  padding: 32px 28px 26px;
+  border-radius: 26px;
+  background: #fffdf8;
+  border: 1px solid rgba(233, 255, 249, 0.4);
+  box-shadow: 0 30px 70px -34px rgba(4, 24, 21, 0.75);
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 18px;
+  margin-bottom: 20px;
 }
 
 .logo {
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
+  width: 50px;
+  height: 50px;
+  border-radius: 15px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font-size: 23px;
   font-weight: 700;
-  color: #ffffff;
-  background: linear-gradient(135deg, #0d9488, #14b8a6);
+  color: #05332d;
+  background: linear-gradient(145deg, #b8ffee 0%, #6ee7d4 48%, #3dd6bf 100%);
+  box-shadow: 0 12px 26px -10px rgba(61, 214, 191, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.7);
 }
 
 .brand h1 {
   margin: 0;
-  font-size: 23px;
-  color: #10302c;
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: #102724;
 }
 
 .brand p {
   margin: 4px 0 0;
   font-size: 14px;
-  color: #8a9199;
+  color: #5f6f69;
 }
 
 .submit {
@@ -140,16 +154,16 @@ async function submit() {
   height: 54px;
   margin-top: 6px;
   font-size: 19px;
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .demo {
   margin-top: 18px;
   padding-top: 14px;
-  border-top: 1px dashed #e8edf2;
+  border-top: 1px dashed var(--app-border);
   font-size: 14px;
   line-height: 1.9;
-  color: #8a9199;
+  color: #5f6f69;
 }
 
 .demo p {
@@ -160,8 +174,8 @@ async function submit() {
   margin-right: 8px;
   padding: 1px 8px;
   border-radius: 6px;
-  background: #f2f5f7;
-  color: #0d9488;
+  background: var(--app-primary-soft);
+  color: #0b5751;
   font-size: 15px;
 }
 
@@ -170,7 +184,7 @@ async function submit() {
   margin-top: 14px;
   text-align: center;
   font-size: 14px;
-  color: #0d9488;
+  color: var(--app-primary);
   text-decoration: none;
 }
 </style>

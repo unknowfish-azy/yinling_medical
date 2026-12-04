@@ -1,0 +1,69 @@
+{
+  "version": "1.0",
+  "description": "口语化时间词的参数探针：衡量 days 参数是否解析正确。与金标集分开版本，指标只在同版本内比较。",
+  "cases": [
+    {
+      "id": "p01",
+      "question": "她近半个月漏服了几次",
+      "tool": "record.adherence",
+      "expectDays": 15,
+      "note": "近半个月 = 15 天"
+    },
+    {
+      "id": "p02",
+      "question": "这半个月她吃药规律吗",
+      "tool": "record.adherence",
+      "expectDays": 15,
+      "note": "半个月 = 15 天"
+    },
+    {
+      "id": "p03",
+      "question": "她上个礼拜漏服几次",
+      "tool": "record.adherence",
+      "expectDays": 7,
+      "note": "上个礼拜 = 7 天"
+    },
+    {
+      "id": "p04",
+      "question": "她前两个礼拜漏服几次",
+      "tool": "record.adherence",
+      "expectDays": 14,
+      "note": "两个礼拜 = 14 天"
+    },
+    {
+      "id": "p05",
+      "question": "她小半个月漏服几次",
+      "tool": "record.adherence",
+      "expectDays": 10,
+      "note": "小半个月 = 10 天"
+    },
+    {
+      "id": "p06",
+      "question": "她今儿个吃药了吗",
+      "tool": "record.adherence",
+      "expectDays": 1,
+      "note": "今儿个 = 今天"
+    },
+    {
+      "id": "p07",
+      "question": "她这两天漏服几次",
+      "tool": "record.adherence",
+      "expectDays": 2,
+      "note": "对照组：基线已正确"
+    },
+    {
+      "id": "p08",
+      "question": "她一个月内漏服几次",
+      "tool": "record.adherence",
+      "expectDays": 30,
+      "note": "对照组：基线已正确"
+    },
+    {
+      "id": "p09",
+      "question": "她十天里漏服几次",
+      "tool": "record.adherence",
+      "expectDays": 10,
+      "note": "对照组：基线已正确"
+    }
+  ]
+}

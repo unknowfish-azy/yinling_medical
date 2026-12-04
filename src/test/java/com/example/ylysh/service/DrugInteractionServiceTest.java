@@ -21,7 +21,8 @@ import static org.mockito.Mockito.when;
 class DrugInteractionServiceTest {
 
     private final MedicationPlanService planService = mock(MedicationPlanService.class);
-    private final DrugInteractionService service = new DrugInteractionService(planService);
+    private final DrugKnowledgeService knowledgeService = mock(DrugKnowledgeService.class);
+    private final DrugInteractionService service = new DrugInteractionService(planService, knowledgeService);
 
     @Test
     @DisplayName("阿司匹林肠溶片 与已启用华法林应命中严重出血冲突")

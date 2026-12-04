@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { login, register } from '../api/auth'
 import { setAuth } from '../utils/auth'
+import { playEntryTransition } from '../composables/entryTransition'
+import AuthShell from '../components/AuthShell.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -32,20 +34,26 @@ const registerRules = {
   ]
 }
 
-function afterLogin(data) {
+async function afterLogin(data) {
   if (data?.code !== 0) {
     ElMessage.error(data?.message || '登录失败')
     return false
   }
   const payload = data.data || {}
   setAuth(payload)
-  ElMessage.success(`欢迎回来，${payload.user?.nickname || payload.user?.username || ''}`)
-  router.replace(route.query.redirect || '/plan')
+  // 欢迎语放进转场遮罩里，既避免了 toast 被遮罩挡住，也少一次重复提示
+  await playEntryTransition(() => router.replace(route.query.redirect || '/home'), {
+    variant: 'simple',
+    name: payload.user?.nickname || payload.user?.username || '',
+    portal: '家属看板',
+    hint: '正在载入用药计划与今日提醒',
+    accent: 'teal'
+  })
   return true
 }
 
 async function submitLogin() {
-  if (!loginFormRef.value) return
+  if (loading.value || !loginFormRef.value) return
   try {
     await loginFormRef.value.validate()
   } catch {
@@ -53,7 +61,7 @@ async function submitLogin() {
   }
   loading.value = true
   try {
-    afterLogin(await login(loginForm.username.trim(), loginForm.password))
+    await afterLogin(await login(loginForm.username.trim(), loginForm.password))
   } catch {
     // 网络/服务异常已由 request 拦截器统一提示
   } finally {
@@ -62,7 +70,7 @@ async function submitLogin() {
 }
 
 async function submitRegister() {
-  if (!registerFormRef.value) return
+  if (loading.value || !registerFormRef.value) return
   try {
     await registerFormRef.value.validate()
   } catch {
@@ -70,7 +78,7 @@ async function submitRegister() {
   }
   loading.value = true
   try {
-    afterLogin(
+    await afterLogin(
       await register({
         username: registerForm.username.trim(),
         password: registerForm.password,
@@ -86,17 +94,14 @@ async function submitRegister() {
 </script>
 
 <template>
-  <div class="login-page">
-    <div class="login-card">
-      <div class="brand">
-        <div class="logo">药</div>
-        <div>
-          <h1>银铃药守</h1>
-          <p>适老化用药安全与关怀系统 · 家属端</p>
-        </div>
-      </div>
-
-      <el-tabs v-model="mode" class="tabs">
+  <AuthShell
+    portal="家属端"
+    tone="ios"
+    title="每一次按时吃药，家里人都看得见"
+    subtitle="家人、社区与 AI 一起守护老人用药，漏服第一时间提醒，异常自动升级。"
+    :features="['语音确认与否定词拦截', '漏服预警自动通知家属', '家庭协作与就诊报告']"
+  >
+    <el-tabs v-model="mode" class="tabs">
         <el-tab-pane label="登录" name="login">
           <el-form ref="loginFormRef" :model="loginForm" :rules="loginRules" label-position="top">
             <el-form-item label="账号" prop="username">
@@ -144,75 +149,22 @@ async function submitRegister() {
       </el-tabs>
 
       <div class="demo">
-        <span>演示账号：</span>
-        <code>wang / 123456</code>
-        <span>（绑定王秀兰）</span>
-        <code>li / 123456</code>
-        <span>（绑定李建国）</span>
+        <span class="demo-label">演示账号</span>
+        <div class="demo-row"><code>wang / 123456</code><span>（绑定王秀兰）</span></div>
+        <div class="demo-row"><code>li / 123456</code><span>（绑定李建国）</span></div>
       </div>
-    </div>
 
-    <div class="entry-links">
+    <template #footer>
       <router-link to="/elder-login" class="elder-link">老人端登录入口 →</router-link>
       <router-link to="/community/login" class="elder-link">社区工作台入口 →</router-link>
-    </div>
-  </div>
+      <router-link to="/admin/login" class="elder-link">管理后台入口 →</router-link>
+    </template>
+  </AuthShell>
 </template>
 
 <style scoped>
-.login-page {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  background: linear-gradient(160deg, #e6f4f2 0%, #f7fafc 55%, #ffffff 100%);
-}
-
-.login-card {
-  width: 420px;
-  max-width: calc(100vw - 32px);
-  padding: 32px 32px 24px;
-  background: #ffffff;
-  border-radius: 18px;
-  box-shadow: 0 18px 48px rgba(13, 148, 136, 0.12);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
-.logo {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 22px;
-  font-weight: 700;
-  color: #ffffff;
-  background: linear-gradient(135deg, #0d9488, #14b8a6);
-}
-
-.brand h1 {
-  margin: 0;
-  font-size: 20px;
-  color: #10302c;
-}
-
-.brand p {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: #8a9199;
-}
-
 .tabs {
-  margin-top: 8px;
+  margin-top: 2px;
 }
 
 .submit {
@@ -223,35 +175,48 @@ async function submitRegister() {
 .tip {
   margin: 10px 0 0;
   font-size: 12px;
-  color: #8a9199;
+  color: rgba(60, 60, 67, 0.56);
 }
 
 .demo {
+  display: grid;
+  gap: 4px;
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px dashed #e8edf2;
+  border-top: 1px dashed rgba(60, 60, 67, 0.14);
   font-size: 12px;
-  line-height: 1.8;
-  color: #8a9199;
+  line-height: 1.7;
+  color: rgba(60, 60, 67, 0.56);
+}
+
+.demo-label {
+  color: rgba(60, 60, 67, 0.46);
+}
+
+.demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
 }
 
 .demo code {
-  margin: 0 4px;
   padding: 1px 6px;
-  border-radius: 4px;
-  background: #f2f5f7;
-  color: #0d9488;
-}
-
-.entry-links {
-  display: flex;
-  gap: 22px;
-  margin-top: 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+  background: rgba(0, 122, 255, 0.08);
+  color: #007aff;
 }
 
 .elder-link {
   font-size: 13px;
-  color: #0d9488;
+  color: #007aff;
   text-decoration: none;
+  transition: color var(--app-transition);
+}
+
+.elder-link:hover {
+  color: #0062cc;
+  text-decoration: underline;
 }
 </style>

@@ -1,0 +1,469 @@
+/* ============================================================================
+   动效与质感层
+   ----------------------------------------------------------------------------
+   这一层只做「看上去怎么动」，不承载任何业务语义。约定：
+
+   1. 时长只用三个 token（fast / base / slow），不要临时写 0.3s；
+   2. 位移距离控制在 30px 以内 —— 护理场景多是中老年家属，幅度大了会晕；
+   3. 所有动效必须在 prefers-reduced-motion 下退化为「无位移、无延迟」；
+   4. 只在 transform / opacity / box-shadow 上做动画，不动 width / height，
+      避免长列表页面重排掉帧。
+   ========================================================================== */
+
+:root {
+  --motion-fast: 140ms;
+  --motion-base: 240ms;
+  --motion-slow: 420ms;
+
+  /* 出场：快起慢收，收尾干净 */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* 往返：两头都在减速，用于滑块/抽屉 */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* 轻微回弹：只给「被点中的东西」用，不要大面积用 */
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+
+  --glow-primary: 0 0 0 1px rgba(13, 148, 136, 0.16), 0 14px 34px -14px rgba(13, 148, 136, 0.5);
+  --glow-lift: 0 10px 26px -12px rgba(16, 48, 44, 0.28);
+}
+
+/* ============================================================================
+   一、路由切换：方向感知的「流动」过渡
+   ----------------------------------------------------------------------------
+   前进（菜单往下点）：新页从右侧轻推入，旧页向左退半步；
+   后退（往上返回）：方向相反。
+   用 out-in 模式：旧页先撤，新页再进，图表类页面不会因为容器仍在过渡而算错尺寸。
+   ========================================================================== */
+
+.route-forward-enter-from {
+  opacity: 0;
+  transform: translate3d(26px, 0, 0) scale(0.988);
+  filter: blur(3px);
+}
+
+.route-forward-leave-to {
+  opacity: 0;
+  transform: translate3d(-16px, 0, 0) scale(0.992);
+  filter: blur(2px);
+}
+
+.route-back-enter-from {
+  opacity: 0;
+  transform: translate3d(-26px, 0, 0) scale(0.988);
+  filter: blur(3px);
+}
+
+.route-back-leave-to {
+  opacity: 0;
+  transform: translate3d(16px, 0, 0) scale(0.992);
+  filter: blur(2px);
+}
+
+.route-forward-enter-active,
+.route-back-enter-active {
+  transition:
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-out),
+    filter var(--motion-base) var(--ease-out);
+  will-change: transform, opacity, filter;
+}
+
+.route-forward-leave-active,
+.route-back-leave-active {
+  transition:
+    opacity 150ms ease-in,
+    transform 150ms ease-in,
+    filter 150ms ease-in;
+  will-change: transform, opacity, filter;
+}
+
+/* 手机 GPU 余量小，整页模糊的收益不高，去掉模糊只保留位移 */
+@media (max-width: 640px) {
+  .route-forward-enter-from,
+  .route-forward-leave-to,
+  .route-back-enter-from,
+  .route-back-leave-to {
+    filter: none;
+  }
+}
+
+/* ============================================================================
+   二、页面内容错峰入场 + 滚动揭示
+   ----------------------------------------------------------------------------
+   首屏：页面根容器的直接子元素按顺序浮起，最多排队 9 个。
+   首屏之外：支持 animation-timeline 的浏览器（Chrome 115+）里，
+   卡片与分区随滚动进入视口时再浮起，像 landing page 的逐段揭示；
+   不支持的浏览器保持原来的「一次入场」，不做降级动画。
+   用 backwards 填充：延迟期间保持首帧，动画结束立刻交回元素自身样式，
+   这样不会残留 transform —— 残留 transform 会让内部 position: sticky 失效。
+   ========================================================================== */
+
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+    filter: blur(2px);
+  }
+}
+
+@keyframes scrollReveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 30px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.page > * {
+  animation: riseIn var(--motion-slow) var(--ease-out) var(--reveal-delay, 0ms) backwards;
+}
+
+.page > *:nth-child(1) { --reveal-delay: 0ms; }
+.page > *:nth-child(2) { --reveal-delay: 40ms; }
+.page > *:nth-child(3) { --reveal-delay: 80ms; }
+.page > *:nth-child(4) { --reveal-delay: 120ms; }
+.page > *:nth-child(5) { --reveal-delay: 160ms; }
+.page > *:nth-child(6) { --reveal-delay: 200ms; }
+.page > *:nth-child(7) { --reveal-delay: 240ms; }
+.page > *:nth-child(8) { --reveal-delay: 280ms; }
+.page > *:nth-child(n + 9) { --reveal-delay: 320ms; }
+
+/* 滚动揭示：只对「已经滚到下面」的元素生效，首屏元素保持静止，
+   避免一进页面所有卡片再抖一次 */
+@supports (animation-timeline: view()) {
+  .page > * {
+    animation: scrollReveal linear both;
+    animation-timeline: view();
+    animation-range: entry 2% entry 34%;
+  }
+
+  /* 长列表里的卡片与指标也逐块浮现 */
+  .page .stat-card,
+  .page .entry-card,
+  .page .chart-card {
+    animation: scrollReveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 30%;
+  }
+}
+
+/* 表格/列表页里首屏还没数据的骨架也走同一节奏，避免「先静后跳」 */
+.app-skeleton {
+  animation-fill-mode: backwards;
+}
+
+/* ============================================================================
+   三、按钮：涟漪 + 按压 + 主按钮的光
+   ----------------------------------------------------------------------------
+   涟漪元素由 utils/ripple.js 在 pointerdown 时插入，这里只管形态与动画。
+   ========================================================================== */
+
+.ripple-ink {
+  position: absolute;
+  border-radius: 50%;
+  transform: scale(0);
+  background: currentColor;
+  opacity: 0.22;
+  pointer-events: none;
+  animation: rippleOut 620ms var(--ease-out) forwards;
+}
+
+@keyframes rippleOut {
+  to {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+
+/* 承载涟漪的元素需要裁切，否则圆会溢出到相邻按钮上 */
+.ripple-host {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.el-button {
+  /* 按压回弹：先缩后弹，比单纯位移更像「按到了」 */
+  transition:
+    transform var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    background-color var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out),
+    color var(--motion-base) var(--ease-out);
+}
+
+.el-button:not(.is-disabled):active {
+  transform: scale(0.975);
+}
+
+.el-button--primary:not(.is-plain):not(.is-text):not(.is-link) {
+  background-image: linear-gradient(
+    135deg,
+    var(--page-accent) 0%,
+    var(--page-primary) 55%,
+    var(--page-primary-dark) 100%
+  );
+  border-color: transparent;
+}
+
+.el-button--primary:not(.is-disabled):hover {
+  background-image: linear-gradient(
+    135deg,
+    var(--page-accent-light) 0%,
+    var(--page-accent) 60%,
+    var(--page-primary) 100%
+  );
+}
+
+.el-button--success:not(.is-plain):not(.is-text):not(.is-link) {
+  background-image: linear-gradient(135deg, #34d399 0%, #10b981 55%, #059669 100%);
+  border-color: transparent;
+}
+
+.el-button--warning:not(.is-plain):not(.is-text):not(.is-link) {
+  background-image: linear-gradient(135deg, #fbbf24 0%, #f59e0b 55%, #d97706 100%);
+  border-color: transparent;
+}
+
+.el-button--danger:not(.is-plain):not(.is-text):not(.is-link) {
+  background-image: linear-gradient(135deg, #fb7185 0%, #ef4444 55%, #dc2626 100%);
+  border-color: transparent;
+}
+
+/* 文字按钮/链接按钮不做涟漪裁切，保持基线对齐 */
+.el-button.is-link,
+.el-button.is-text {
+  overflow: visible;
+}
+
+/* ============================================================================
+   四、卡片：悬停抬升 + 顶部一线光
+   ========================================================================== */
+
+.el-card {
+  position: relative;
+  transition:
+    transform var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out);
+}
+
+.el-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--glow-lift);
+}
+
+/* 悬停时顶边浮出一条渐变线，指示「这块是可交互的」；
+   用渐变 background 而不是伪元素，避免影响卡片内部的层叠顺序 */
+.el-card.is-hovered,
+.el-card:hover {
+  border-color: var(--page-accent-border);
+}
+
+/* 页面里承担「重点信息」的卡片，允许整块被点开 */
+.el-card.is-clickable {
+  cursor: pointer;
+}
+
+.el-card.is-clickable:hover {
+  border-color: var(--page-accent-border);
+  box-shadow: var(--glow-primary);
+}
+
+/* ============================================================================
+   五、表格：行首色条 + 行悬停位移
+   ----------------------------------------------------------------------------
+   只做 1px 的横向位移，多列宽表不会因为位移导致对齐错乱（单元格背景仍对齐）。
+   ========================================================================== */
+
+.el-table tbody tr {
+  transition: background-color var(--motion-fast) linear;
+}
+
+.el-table tbody tr > td:first-child {
+  position: relative;
+}
+
+.el-table tbody tr > td:first-child::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 20%;
+  bottom: 20%;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: linear-gradient(180deg, var(--page-accent-light), var(--page-accent));
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition:
+    opacity var(--motion-base) var(--ease-out),
+    transform var(--motion-base) var(--ease-spring);
+}
+
+.el-table tbody tr:hover > td:first-child::before {
+  opacity: 1;
+  transform: scaleY(1);
+}
+
+/* ============================================================================
+   六、标签 / 分页 / 弹层
+   ========================================================================== */
+
+.el-tag {
+  transition:
+    background-color var(--motion-fast) linear,
+    border-color var(--motion-fast) linear,
+    transform var(--motion-fast) var(--ease-spring);
+}
+
+.el-tag:hover {
+  transform: translateY(-1px);
+}
+
+.el-dialog,
+.el-drawer {
+  animation-duration: var(--motion-base);
+  animation-timing-function: var(--ease-out);
+}
+
+/* 弹层统一从「略微偏低」的位置起来，比纯淡入更有方向感 */
+.dialog-rise-enter-from {
+  opacity: 0;
+  transform: translateY(16px) scale(0.985);
+}
+
+.dialog-rise-leave-to {
+  opacity: 0;
+  transform: translateY(8px) scale(0.99);
+}
+
+/* 键盘聚焦：只在键盘操作时出现，鼠标点击不打扰 */
+:focus-visible {
+  outline: 2px solid var(--page-accent);
+  outline-offset: 2px;
+}
+
+.el-button:focus-visible,
+.el-input__wrapper:focus-within {
+  outline: none;
+}
+
+/* ============================================================================
+   六、表格行渐显
+   ----------------------------------------------------------------------------
+   只动 opacity，不碰 transform：表格里有固定列与 hover 单元格背景，
+   位移会让列错位。前 8 行错峰 24ms，之后的行走同一节奏，避免长表拖尾。
+   ========================================================================== */
+
+@keyframes rowIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.el-table .el-table__row {
+  animation: rowIn 320ms var(--ease-out) both;
+}
+
+.el-table .el-table__row:nth-child(1) { animation-delay: 0ms; }
+.el-table .el-table__row:nth-child(2) { animation-delay: 24ms; }
+.el-table .el-table__row:nth-child(3) { animation-delay: 48ms; }
+.el-table .el-table__row:nth-child(4) { animation-delay: 72ms; }
+.el-table .el-table__row:nth-child(5) { animation-delay: 96ms; }
+.el-table .el-table__row:nth-child(6) { animation-delay: 120ms; }
+.el-table .el-table__row:nth-child(7) { animation-delay: 144ms; }
+.el-table .el-table__row:nth-child(n + 8) { animation-delay: 168ms; }
+
+/* ============================================================================
+   七、指标数字入场
+   ----------------------------------------------------------------------------
+   各页 KPI 的类名不完全统一，这里挑最常用的几个统一处理：
+   数字从下方 6px 浮起，和卡片入场错开半拍。只动 opacity/transform。
+   ========================================================================== */
+
+@keyframes metricIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.stat-value,
+.kpi-value,
+.pulse-value,
+.metric-value,
+.score-value {
+  animation: metricIn 0.45s var(--ease-out) 80ms backwards;
+}
+
+/* ============================================================================
+   八、图表淡入
+   ----------------------------------------------------------------------------
+   ECharts 首帧是直接「啪」地出现；给画布一个很短的淡入，
+   和卡片的入场对齐。只影响首次挂载，交互重绘不会反复闪。
+   ========================================================================== */
+
+@keyframes chartFade {
+  from {
+    opacity: 0;
+  }
+}
+
+.chart canvas,
+.chart-box canvas,
+.chart-tall canvas,
+.line-body canvas,
+.bar-chart canvas,
+.trend-chart canvas,
+.drift-chart canvas {
+  animation: chartFade 0.55s ease 100ms backwards;
+}
+
+/* ============================================================================
+   九、可访问性：系统开启「减少动效」时全部退化
+   ----------------------------------------------------------------------------
+   注意这里不是「动画变快」，而是「不位移、不延迟」——
+   前庭功能敏感的用户对位移比对手速更敏感。
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    /* 滚动驱动动画不受 duration 影响，必须把时间线复位，
+       否则「减少动效」下元素仍会跟着滚动位移 */
+    animation-timeline: auto !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .page > * {
+    --reveal-delay: 0ms !important;
+    animation: none !important;
+  }
+
+  .route-forward-enter-from,
+  .route-forward-leave-to,
+  .route-back-enter-from,
+  .route-back-leave-to {
+    transform: none !important;
+  }
+
+  .el-card:hover,
+  .el-tag:hover {
+    transform: none !important;
+  }
+
+  /* 高光扫过属于纯装饰，减少动效时直接去掉 */
+  .el-button--primary::after {
+    display: none;
+  }
+}

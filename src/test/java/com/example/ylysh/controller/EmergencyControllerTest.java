@@ -24,10 +24,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -42,6 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @ExtendWith(MockitoExtension.class)
 class EmergencyControllerTest {
+
+    private static final DateTimeFormatter SOS_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     @Mock
     private EmergencyEventService emergencyEventService;
@@ -145,6 +149,99 @@ class EmergencyControllerTest {
                 .andExpect(jsonPath("$.code").value(1));
 
         verify(emergencyEventService, never()).updateById(any());
+    }
+
+    /**
+     * 这个接口对设备端/老人端开放、不过鉴权拦截器，所以「没有 elderId 的请求」
+     * 必须不能触达任何人：不能广播全站、不能建工单、不能发通知。
+     * 否则任何人都能把任意文案推给所有在线家属（钓鱼 / 告警轰炸）。
+     */
+    @Test
+    void sosWithoutElderIdKeepsRecordButNeverBroadcasts() throws Exception {
+        mockMvc.perform(post("/api/emergency/sos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"elderlyName\":\"王秀兰\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        verify(emergencyEventService).save(any());
+        verify(eventStreamService, never()).broadcast(any(), any());
+        verify(eventStreamService, never()).publishToUsers(any(), any(), any());
+        verify(notificationService, never())
+                .notifyElderPrimary(any(), any(), any(), any(), any());
+        verify(communityWorkOrderService, never())
+                .createOrder(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void sosRejectsElderIdThatDoesNotExist() throws Exception {
+        when(elderService.getById(999L)).thenReturn(null);
+
+        mockMvc.perform(post("/api/emergency/sos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"elderId\":999,\"elderlyName\":\"伪造\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(1));
+
+        verify(emergencyEventService, never()).save(any());
+    }
+
+    @Test
+    void sosNotifiesFamilyOfVerifiedElder() throws Exception {
+        when(elderService.getById(1L)).thenReturn(elder);
+        when(familyElderService.userIdsOfElder(1L)).thenReturn(List.of(9L));
+
+        mockMvc.perform(post("/api/emergency/sos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"elderId\":1,\"elderlyName\":\"前端传错的名字\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        ArgumentCaptor<EmergencyEvent> captor = ArgumentCaptor.forClass(EmergencyEvent.class);
+        verify(emergencyEventService).save(captor.capture());
+        // 姓名以数据库为准，不采用请求体里的值
+        assertThat(captor.getValue().getElderlyName()).isEqualTo("王秀兰");
+        verify(eventStreamService).publishToUsers(eq(List.of(9L)), eq("sos"), any());
+        verify(notificationService).notifyElderPrimary(eq(1L), any(), any(), any(), any());
+        verify(communityWorkOrderService)
+                .createOrder(eq(1L), eq("王秀兰"), eq("13800000001"), eq("sos"), any(), any(), eq("high"));
+    }
+
+    @Test
+    void sosIsIdempotentByClientEventId() throws Exception {
+        EmergencyEvent existing = event(77L, 1L, "王秀兰");
+        existing.setClientEventId("sos-offline-1");
+        when(emergencyEventService.getOne(any(), anyBoolean())).thenReturn(existing);
+
+        mockMvc.perform(post("/api/emergency/sos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"elderId\":1,\"elderlyName\":\"王秀兰\",\"clientEventId\":\"sos-offline-1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data").value(77));
+
+        verify(emergencyEventService, never()).save(any());
+        verify(notificationService, never()).notifyElderPrimary(any(), any(), any(), any(), any());
+        verify(communityWorkOrderService, never())
+                .createOrder(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void sosKeepsOriginalTimeForOfflineReplay() throws Exception {
+        when(elderService.getById(1L)).thenReturn(elder);
+        when(familyElderService.userIdsOfElder(1L)).thenReturn(List.of(9L));
+        LocalDateTime occurredAt = LocalDateTime.now().minusMinutes(10).withNano(0);
+
+        mockMvc.perform(post("/api/emergency/sos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"elderId\":1,\"elderlyName\":\"王秀兰\",\"clientEventId\":\"sos-offline-2\","
+                                + "\"createTime\":\"" + occurredAt.format(SOS_TIME) + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        ArgumentCaptor<EmergencyEvent> captor = ArgumentCaptor.forClass(EmergencyEvent.class);
+        verify(emergencyEventService).save(captor.capture());
+        assertThat(captor.getValue().getCreateTime()).isEqualTo(occurredAt);
     }
 
     private EmergencyEvent event(Long id, Long elderId, String name) {

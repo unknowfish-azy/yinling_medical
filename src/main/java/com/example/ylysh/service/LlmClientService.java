@@ -3,9 +3,11 @@ package com.example.ylysh.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,10 +17,14 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 /**
  * 华为云 ModelArts Studio 大模型客户端（OpenAI 兼容协议）。
@@ -26,6 +32,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * 支持 MaaS 提供的盘古 / DeepSeek 等模型，也兼容任何 OpenAI 兼容网关。
  * 统一封装超时、鉴权、Function Calling 解析与调用统计，供照护智能体使用；
  * 未配置或调用失败时由上层自动降级为本地规则引擎，保证演示不中断。
+ * <p>
+ * 多端点：主端点失败会按 {@code agent.llm.fallbacks} 的顺序换备用源继续，
+ * 连续失败的端点进入冷却（见 {@link LlmProviderChain}）。流式回答一旦已经推给前端，
+ * 就不再做切换——否则用户会看到两段拼接的回答。
  */
 @Slf4j
 @Service
@@ -39,101 +49,281 @@ public class LlmClientService {
             .build();
 
     private final boolean enabled;
-    private final String endpoint;
-    private final String apiKey;
-    private final String model;
     private final String provider;
-    private final int timeoutSeconds;
-    private final int maxTokens;
+    private final String lightModel;
+    private final String routing;
+    private final boolean lightFallbackToPrimary;
+    private final String reasoningEffort;
+    private final LlmProviderChain chain;
 
+    // 口径说明：calls 是一次业务调用，attempts 是实际发出的请求数（含换源重试）
     private final AtomicLong calls = new AtomicLong();
+    private final AtomicLong attempts = new AtomicLong();
     private final AtomicLong successes = new AtomicLong();
     private final AtomicLong failures = new AtomicLong();
+    private final AtomicLong primaryCalls = new AtomicLong();
+    private final AtomicLong lightCalls = new AtomicLong();
+    private final AtomicLong modelFallbacks = new AtomicLong();
+
+    /** 「端点|模型」维度的在途请求数，用于 least-inflight 路由与状态展示 */
+    private final Map<String, AtomicInteger> inFlight = new ConcurrentHashMap<>();
     private final AtomicLong totalLatency = new AtomicLong();
     private volatile String lastError;
     private volatile String lastCallAt;
 
-    public LlmClientService(ObjectMapper objectMapper,
-                            @Value("${agent.llm.enabled:false}") boolean enabled,
-                            @Value("${agent.llm.endpoint:}") String endpoint,
-                            @Value("${agent.llm.api-key:}") String apiKey,
-                            @Value("${agent.llm.model:}") String model,
-                            @Value("${agent.llm.provider:auto}") String provider,
-                            @Value("${agent.llm.timeout-seconds:20}") int timeoutSeconds,
-                            @Value("${agent.llm.max-tokens:500}") int maxTokens) {
+    public LlmClientService(ObjectMapper objectMapper, LlmProperties properties) {
         this.objectMapper = objectMapper;
-        this.enabled = enabled;
-        this.endpoint = endpoint == null ? "" : endpoint.trim();
-        this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.model = model == null ? "" : model.trim();
-        this.provider = provider == null ? "auto" : provider.trim();
-        this.timeoutSeconds = timeoutSeconds;
-        this.maxTokens = maxTokens;
+        this.enabled = properties.isEnabled();
+        this.provider = properties.getProvider() == null ? "auto" : properties.getProvider().trim();
+        this.lightModel = trim(properties.getLightModel());
+        this.routing = properties.getRouting() == null ? "priority" : properties.getRouting().trim();
+        this.lightFallbackToPrimary = properties.isLightFallbackToPrimary();
+        this.reasoningEffort = trim(properties.getReasoningEffort());
+        this.chain = new LlmProviderChain(buildEndpoints(properties),
+                properties.getCircuit().getFailureThreshold(),
+                properties.getCircuit().getCooldownSeconds());
+    }
+
+    private List<LlmProviderChain.Endpoint> buildEndpoints(LlmProperties properties) {
+        List<LlmProviderChain.Endpoint> endpoints = new ArrayList<>();
+        endpoints.add(new LlmProviderChain.Endpoint(
+                blankToDefault(properties.getProvider(), "primary"),
+                trim(properties.getEndpoint()), trim(properties.getApiKey()), trim(properties.getModel()),
+                properties.getTimeoutSeconds(), properties.getMaxTokens(),
+                trim(properties.getEmbeddingModel())));
+        if (properties.getFallbacks() != null) {
+            for (LlmProperties.Fallback fallback : properties.getFallbacks()) {
+                if (fallback == null) {
+                    continue;
+                }
+                endpoints.add(new LlmProviderChain.Endpoint(
+                        blankToDefault(fallback.getName(), trim(fallback.getModel())),
+                        trim(fallback.getEndpoint()), trim(fallback.getApiKey()), trim(fallback.getModel()),
+                        fallback.getTimeoutSeconds() == null
+                                ? properties.getTimeoutSeconds() : fallback.getTimeoutSeconds(),
+                        fallback.getMaxTokens() == null
+                                ? properties.getMaxTokens() : fallback.getMaxTokens(),
+                        fallback.getEmbeddingModel() == null
+                                ? trim(properties.getEmbeddingModel()) : trim(fallback.getEmbeddingModel())));
+            }
+        }
+        return endpoints;
+    }
+
+    /** 是否支持向量化（用于知识库语义检索），未配置 embedding-model 时自动关闭 */
+    public boolean embeddingAvailable() {
+        return isAvailable() && chain.all().stream().anyMatch(LlmProviderChain.Endpoint::supportsEmbedding);
+    }
+
+    /**
+     * 文本向量化（OpenAI 兼容 /embeddings）。
+     * 失败时返回空列表，由调用方降级为关键词检索。
+     */
+    public List<List<Double>> embed(List<String> texts) {
+        if (!embeddingAvailable() || texts == null || texts.isEmpty()) {
+            return List.of();
+        }
+        List<LlmProviderChain.Endpoint> candidates = new ArrayList<>();
+        chain.candidates().stream().filter(LlmProviderChain.Endpoint::supportsEmbedding).forEach(candidates::add);
+        if (candidates.isEmpty()) {
+            chain.all().stream().filter(LlmProviderChain.Endpoint::supportsEmbedding).forEach(candidates::add);
+        }
+        for (LlmProviderChain.Endpoint endpoint : candidates) {
+            try {
+                List<List<Double>> vectors = doEmbed(endpoint, texts);
+                chain.recordSuccess(endpoint);
+                return vectors;
+            } catch (Exception e) {
+                chain.recordFailure(endpoint, e.getMessage());
+                log.warn("向量化失败（{}），尝试下一个端点：{}", endpoint.label(), e.getMessage());
+            }
+        }
+        log.warn("全部向量化端点不可用，知识库降级为关键词检索");
+        return List.of();
+    }
+
+    private List<List<Double>> doEmbed(LlmProviderChain.Endpoint endpoint, List<String> texts) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", endpoint.embeddingModel());
+        body.put("input", texts);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(endpoint.embeddingUrl()))
+                .timeout(Duration.ofSeconds(endpoint.timeoutSeconds()))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        objectMapper.writeValueAsString(body), StandardCharsets.UTF_8));
+        if (!endpoint.apiKey().isBlank()) {
+            builder.header("Authorization", "Bearer " + endpoint.apiKey());
+        }
+        HttpResponse<String> response = httpClient.send(builder.build(),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() / 100 != 2) {
+            throw new LlmException("向量化接口返回 HTTP " + response.statusCode()
+                    + "：" + abbreviate(response.body(), 120));
+        }
+        JsonNode data = objectMapper.readTree(response.body()).path("data");
+        List<List<Double>> vectors = new ArrayList<>();
+        for (JsonNode item : data) {
+            List<Double> vector = new ArrayList<>();
+            for (JsonNode value : item.path("embedding")) {
+                vector.add(value.asDouble());
+            }
+            vectors.add(vector);
+        }
+        return vectors;
     }
 
     public boolean isAvailable() {
-        return enabled && !endpoint.isBlank() && !model.isBlank();
+        return enabled && !chain.isEmpty();
     }
 
     public String modelName() {
-        return model;
+        LlmProviderChain.Endpoint primary = chain.primary();
+        return primary == null ? "" : primary.model();
+    }
+
+    /** 轻量模型名：未配置时回退主模型，调用方不需要判断空值 */
+    public String lightModelName() {
+        return lightModel.isBlank() ? modelName() : lightModel;
+    }
+
+    /** 本次调用使用的模型：只有主端点切轻模型，备用端点保持各自配置 */
+    private String modelOf(LlmProviderChain.Endpoint endpoint, boolean light) {
+        if (!light || lightModel.isBlank()) {
+            return endpoint.model();
+        }
+        return endpoint.equals(chain.primary()) ? lightModel : endpoint.model();
     }
 
     public String providerLabel() {
-        String configured = provider == null ? "" : provider.toLowerCase();
-        if (configured.contains("modelarts")) {
-            return "华为云 ModelArts Studio";
-        }
-        if (configured.contains("pangu") || configured.contains("盘古")) {
-            return "华为云盘古大模型";
-        }
-        if (configured.contains("openai")) {
-            return "OpenAI 兼容接口";
-        }
-        String lower = endpoint.toLowerCase();
+        LlmProviderChain.Endpoint primary = chain.primary();
+        String base = primary == null ? "未配置大模型" : labelOf(provider, primary.endpoint());
+        int fallbacks = Math.max(0, chain.all().size() - 1);
+        return fallbacks == 0 ? base : base + "（+" + fallbacks + " 备用）";
+    }
+
+    private String labelOf(String configured, String endpoint) {
+        String lower = configured == null ? "" : configured.toLowerCase();
         if (lower.contains("modelarts")) {
             return "华为云 ModelArts Studio";
         }
-        if (lower.contains("huaweicloud") || lower.contains("myhuaweicloud")) {
+        if (lower.contains("pangu") || lower.contains("盘古")) {
+            return "华为云盘古大模型";
+        }
+        if (lower.contains("openai")) {
+            return "OpenAI 兼容接口";
+        }
+        String endpointLower = endpoint == null ? "" : endpoint.toLowerCase();
+        // 百炼走 OpenAI 兼容模式，只有地址能区分；不映射的话前端一律显示"OpenAI 兼容大模型"
+        if (lower.contains("dashscope") || lower.contains("bailian")
+                || endpointLower.contains("dashscope") || endpointLower.contains("aliyuncs")) {
+            return "阿里云百炼";
+        }
+        if (endpointLower.contains("modelarts")) {
+            return "华为云 ModelArts Studio";
+        }
+        if (endpointLower.contains("huaweicloud") || endpointLower.contains("myhuaweicloud")) {
             return "华为云大模型服务";
         }
         return "OpenAI 兼容大模型";
     }
 
     /**
-     * 发起一次对话补全。
+     * 发起一次对话补全。主端点失败时按备用链切换，全部失败才抛错。
      *
-     * @param messages 消息列表（role/content）
-     * @param tools    Function Calling 工具定义，可为空
+     * @param messages    消息列表（role/content）
+     * @param tools       Function Calling 工具定义，可为空
      * @param temperature 采样温度
      */
     public ChatResult chat(List<Map<String, Object>> messages, List<Map<String, Object>> tools,
                            double temperature) {
+        return chat(messages, tools, temperature, false);
+    }
+
+    /**
+     * 发起一次对话补全，可选择轻量模型。
+     *
+     * @param light 是否走轻量模型；未配置轻模型时自动回退主模型
+     */
+    public ChatResult chat(List<Map<String, Object>> messages, List<Map<String, Object>> tools,
+                           double temperature, boolean light) {
         if (!isAvailable()) {
             throw new LlmException("大模型未启用或配置不完整");
         }
-        long start = System.currentTimeMillis();
         calls.incrementAndGet();
+        if (light) {
+            lightCalls.incrementAndGet();
+        } else {
+            primaryCalls.incrementAndGet();
+        }
         lastCallAt = LocalDateTime.now().format(TIME_FORMATTER);
+        LlmException lastFailure = null;
+        List<LlmProviderChain.Endpoint> candidates = orderedCandidates(light);
+        for (int i = 0; i < candidates.size(); i++) {
+            LlmProviderChain.Endpoint endpoint = candidates.get(i);
+            try {
+                ChatResult result = chatTracked(endpoint, messages, tools, temperature, light);
+                chain.recordSuccess(endpoint);
+                if (i > 0) {
+                    chain.recordFailover();
+                    log.info("主模型不可用，已切换到备用端点 {} 并成功应答", endpoint.label());
+                }
+                successes.incrementAndGet();
+                lastError = null;
+                return result;
+            } catch (Exception e) {
+                failures.incrementAndGet();
+                chain.recordFailure(endpoint, describe(e));
+                lastError = describe(e);
+                lastFailure = e instanceof LlmException llm ? llm : new LlmException("大模型调用失败：" + describe(e), e);
+                // 轻量模型不可用时，先在原端点回退主模型，再考虑换端点
+                if (light && lightFallbackToPrimary && !lightModel.isBlank() && endpoint.equals(chain.primary())) {
+                    try {
+                        ChatResult fallback = chatTracked(endpoint, messages, tools, temperature, false);
+                        chain.recordSuccess(endpoint);
+                        modelFallbacks.incrementAndGet();
+                        successes.incrementAndGet();
+                        lastError = null;
+                        log.warn("轻量模型 {} 调用失败，已回退主模型 {} 并成功应答", lightModel, endpoint.model());
+                        return fallback;
+                    } catch (Exception fallbackError) {
+                        lastError = describe(fallbackError);
+                    }
+                }
+                if (i < candidates.size() - 1) {
+                    log.warn("端点 {} 调用失败，切换下一备用源：{}", endpoint.label(), e.getMessage());
+                }
+            }
+        }
+        throw lastFailure == null ? new LlmException("大模型调用失败：无可用端点") : lastFailure;
+    }
+
+    private ChatResult doChat(LlmProviderChain.Endpoint endpoint, List<Map<String, Object>> messages,
+                              List<Map<String, Object>> tools, double temperature, boolean light) throws Exception {
+        long start = System.currentTimeMillis();
+        attempts.incrementAndGet();
         try {
             Map<String, Object> body = new LinkedHashMap<>();
-            body.put("model", model);
+            body.put("model", modelOf(endpoint, light));
             body.put("messages", messages);
             body.put("temperature", temperature);
-            body.put("max_tokens", maxTokens);
+            body.put("max_tokens", endpoint.maxTokens());
             body.put("stream", false);
+            // 只有显式配置才发送：普通对话模型不识别该字段，带上可能直接 400
+            if (!reasoningEffort.isBlank()) {
+                body.put("reasoning_effort", reasoningEffort);
+            }
             if (tools != null && !tools.isEmpty()) {
                 body.put("tools", tools);
                 body.put("tool_choice", "auto");
             }
 
-            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(chatUrl()))
-                    .timeout(Duration.ofSeconds(timeoutSeconds))
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(endpoint.chatUrl()))
+                    .timeout(Duration.ofSeconds(endpoint.timeoutSeconds()))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(
                             objectMapper.writeValueAsString(body), StandardCharsets.UTF_8));
-            if (!apiKey.isBlank()) {
-                builder.header("Authorization", "Bearer " + apiKey);
+            if (!endpoint.apiKey().isBlank()) {
+                builder.header("Authorization", "Bearer " + endpoint.apiKey());
             }
 
             HttpResponse<String> response = httpClient.send(builder.build(),
@@ -146,36 +336,171 @@ public class LlmClientService {
             JsonNode root = objectMapper.readTree(response.body());
             JsonNode message = root.path("choices").path(0).path("message");
             String content = message.path("content").asText("");
+            // 推理模型把思考过程放在 reasoning_content，与最终答复分开；
+            // 这里只解析不外露，供上层记录思考长度或做调试，避免把内部推理直接展示给家属。
+            String reasoning = message.path("reasoning_content").asText("");
             List<ToolCall> toolCalls = parseToolCalls(message.path("tool_calls"));
             JsonNode usage = root.path("usage");
 
             long latency = System.currentTimeMillis() - start;
             totalLatency.addAndGet(latency);
-            successes.incrementAndGet();
-            lastError = null;
             return new ChatResult(content == null ? "" : content.trim(), toolCalls,
                     usage.path("prompt_tokens").asInt(0), usage.path("completion_tokens").asInt(0),
-                    latency, root.path("choices").path(0).path("finish_reason").asText(""));
+                    latency, root.path("choices").path(0).path("finish_reason").asText(""),
+                    reasoning == null ? "" : reasoning.trim());
+        } catch (LlmException e) {
+            throw e;
         } catch (Exception e) {
-            failures.incrementAndGet();
-            lastError = e.getMessage();
-            if (e instanceof LlmException llmException) {
-                throw llmException;
-            }
-            throw new LlmException("大模型调用失败：" + e.getMessage(), e);
+            throw new LlmException("大模型调用失败：" + describe(e), e);
         }
     }
 
     /**
-     * 接入检测：发送一次最小请求，返回耗时与模型真实回复片段。
+     * 流式对话补全（OpenAI 兼容 SSE）。
+     * <p>
+     * 逐段解析 {@code data: {...}} 中的 delta.content，并通过回调实时推给前端；
+     * 返回完整答复文本，便于写入会话记忆和审计。
+     * <p>
+     * 换源只在「一个字都还没推出去」时进行：已经推了片段再换模型，前端会出现两段拼接的回答。
+     */
+    public String streamChat(List<Map<String, Object>> messages, double temperature,
+                             Consumer<String> onDelta) {
+        return streamChat(messages, temperature, false, onDelta);
+    }
+
+    /** 流式调用，可选择轻量模型（短回答 / 润色等低复杂度场景） */
+    public String streamChat(List<Map<String, Object>> messages, double temperature,
+                             boolean light, Consumer<String> onDelta) {
+        if (!isAvailable()) {
+            throw new LlmException("大模型未启用或配置不完整");
+        }
+        calls.incrementAndGet();
+        if (light) {
+            lightCalls.incrementAndGet();
+        } else {
+            primaryCalls.incrementAndGet();
+        }
+        lastCallAt = LocalDateTime.now().format(TIME_FORMATTER);
+        LlmException lastFailure = null;
+        List<LlmProviderChain.Endpoint> candidates = orderedCandidates(light);
+        for (int i = 0; i < candidates.size(); i++) {
+            LlmProviderChain.Endpoint endpoint = candidates.get(i);
+            boolean[] emitted = {false};
+            Consumer<String> guarded = piece -> {
+                emitted[0] = true;
+                onDelta.accept(piece);
+            };
+            try {
+                String content = streamTracked(endpoint, messages, temperature, light, guarded);
+                chain.recordSuccess(endpoint);
+                if (i > 0) {
+                    chain.recordFailover();
+                }
+                successes.incrementAndGet();
+                lastError = null;
+                return content;
+            } catch (Exception e) {
+                failures.incrementAndGet();
+                chain.recordFailure(endpoint, describe(e));
+                lastError = describe(e);
+                lastFailure = e instanceof LlmException llm
+                        ? llm : new LlmException("大模型流式调用失败：" + describe(e), e);
+                if (emitted[0]) {
+                    // 已经推给用户的内容不能撤回，也不该再拼一段别的模型的回答
+                    log.warn("流式输出中途失败（{}），已推送内容不重试：{}", endpoint.label(), e.getMessage());
+                    throw lastFailure;
+                }
+                if (light && lightFallbackToPrimary && !lightModel.isBlank() && endpoint.equals(chain.primary())) {
+                    try {
+                        String content = streamTracked(endpoint, messages, temperature, false, onDelta);
+                        chain.recordSuccess(endpoint);
+                        modelFallbacks.incrementAndGet();
+                        successes.incrementAndGet();
+                        lastError = null;
+                        log.warn("轻量模型流式调用失败，已回退主模型 {} 并成功应答", endpoint.model());
+                        return content;
+                    } catch (Exception fallbackError) {
+                        lastError = describe(fallbackError);
+                    }
+                }
+                if (i < candidates.size() - 1) {
+                    log.warn("流式端点 {} 未产出内容即失败，切换备用源：{}", endpoint.label(), e.getMessage());
+                }
+            }
+        }
+        throw lastFailure == null ? new LlmException("大模型流式调用失败：无可用端点") : lastFailure;
+    }
+
+    private String doStreamChat(LlmProviderChain.Endpoint endpoint, List<Map<String, Object>> messages,
+                                double temperature, boolean light, Consumer<String> onDelta) throws Exception {
+        long start = System.currentTimeMillis();
+        attempts.incrementAndGet();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", modelOf(endpoint, light));
+        body.put("messages", messages);
+        body.put("temperature", temperature);
+        body.put("max_tokens", endpoint.maxTokens());
+        body.put("stream", true);
+
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(endpoint.chatUrl()))
+                .timeout(Duration.ofSeconds(endpoint.timeoutSeconds()))
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        objectMapper.writeValueAsString(body), StandardCharsets.UTF_8));
+        if (!endpoint.apiKey().isBlank()) {
+            builder.header("Authorization", "Bearer " + endpoint.apiKey());
+        }
+
+        HttpResponse<InputStream> response = httpClient.send(builder.build(),
+                HttpResponse.BodyHandlers.ofInputStream());
+        if (response.statusCode() / 100 != 2) {
+            String error = new String(response.body().readAllBytes(), StandardCharsets.UTF_8);
+            throw new LlmException("大模型流式接口返回 HTTP " + response.statusCode()
+                    + "：" + abbreviate(error, 160));
+        }
+
+        StringBuilder content = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty() || trimmed.startsWith(":") || !trimmed.startsWith("data:")) {
+                    continue;
+                }
+                String data = trimmed.substring(5).trim();
+                if (data.isEmpty()) {
+                    continue;
+                }
+                if ("[DONE]".equals(data)) {
+                    break;
+                }
+                JsonNode root = objectMapper.readTree(data);
+                JsonNode delta = root.path("choices").path(0).path("delta");
+                String piece = delta.path("content").asText("");
+                if (!piece.isEmpty()) {
+                    content.append(piece);
+                    onDelta.accept(piece);
+                }
+            }
+        }
+
+        log.debug("大模型流式生成完成，chars={}，耗时={}ms", content.length(),
+                System.currentTimeMillis() - start);
+        return content.toString().trim();
+    }
+
+    /**
+     * 接入检测：逐个端点发一次最小请求，返回每个端点的耗时与真实回复片段。
      */
     public Map<String, Object> test() {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("enabled", enabled);
         result.put("configured", isAvailable());
         result.put("provider", providerLabel());
-        result.put("model", model);
-        result.put("endpoint", endpoint);
+        result.put("model", modelName());
+        result.put("endpoint", chain.primary() == null ? "" : chain.primary().endpoint());
         if (!isAvailable()) {
             result.put("ok", false);
             result.put("message", !enabled
@@ -184,32 +509,47 @@ public class LlmClientService {
             result.put("missing", missingConfig());
             return result;
         }
-        try {
-            List<Map<String, Object>> messages = new ArrayList<>();
-            Map<String, Object> system = new LinkedHashMap<>();
-            system.put("role", "system");
-            system.put("content", "你是华为云大模型接入检测助手，请用一句不超过 30 字的话确认服务可用。");
-            messages.add(system);
-            Map<String, Object> user = new LinkedHashMap<>();
-            user.put("role", "user");
-            user.put("content", "请回复：连接正常，可以开始照护问答。");
-            messages.add(user);
-
-            ChatResult chat = chat(messages, List.of(), 0.1);
-            result.put("ok", true);
-            result.put("latencyMs", chat.latencyMs());
-            result.put("sample", abbreviate(chat.content(), 120));
-            result.put("promptTokens", chat.promptTokens());
-            result.put("completionTokens", chat.completionTokens());
-            result.put("message", "接入成功：" + providerLabel() + " · " + model
-                    + " · " + chat.latencyMs() + "ms");
-        } catch (Exception e) {
-            result.put("ok", false);
-            result.put("message", e.getMessage());
-            result.put("missing", missingConfig());
+        List<Map<String, Object>> probes = new ArrayList<>();
+        boolean anyOk = false;
+        for (LlmProviderChain.Endpoint endpoint : chain.all()) {
+            Map<String, Object> probe = new LinkedHashMap<>();
+            probe.put("name", endpoint.label());
+            probe.put("model", endpoint.model());
+            try {
+                ChatResult chat = doChat(endpoint, probeMessages(), List.of(), 0.1, false);
+                chain.recordSuccess(endpoint);
+                anyOk = true;
+                probe.put("ok", true);
+                probe.put("latencyMs", chat.latencyMs());
+                probe.put("sample", abbreviate(chat.content(), 80));
+            } catch (Exception e) {
+                chain.recordFailure(endpoint, e.getMessage());
+                probe.put("ok", false);
+                probe.put("message", e.getMessage());
+            }
+            probes.add(probe);
         }
+        result.put("ok", anyOk);
+        result.put("providers", probes);
+        result.put("message", anyOk
+                ? "接入成功：" + providerLabel() + "，可用端点 " + probes.stream()
+                        .filter(p -> Boolean.TRUE.equals(p.get("ok"))).count() + "/" + probes.size()
+                : "全部端点不可用，请检查配置与网络");
         result.putAll(stats());
         return result;
+    }
+
+    private List<Map<String, Object>> probeMessages() {
+        List<Map<String, Object>> messages = new ArrayList<>();
+        Map<String, Object> system = new LinkedHashMap<>();
+        system.put("role", "system");
+        system.put("content", "你是华为云大模型接入检测助手，请用一句不超过 30 字的话确认服务可用。");
+        messages.add(system);
+        Map<String, Object> user = new LinkedHashMap<>();
+        user.put("role", "user");
+        user.put("content", "请回复：连接正常，可以开始照护问答。");
+        messages.add(user);
+        return messages;
     }
 
     /**
@@ -220,22 +560,115 @@ public class LlmClientService {
         data.put("enabled", enabled);
         data.put("configured", isAvailable());
         data.put("provider", providerLabel());
-        data.put("model", model);
-        data.put("endpoint", endpoint);
-        data.put("timeoutSeconds", timeoutSeconds);
-        data.put("maxTokens", maxTokens);
+        data.put("model", modelName());
+        data.put("lightModel", lightModelName());
+        data.put("reasoningEffort", reasoningEffort);
+        data.put("endpoint", chain.primary() == null ? "" : chain.primary().endpoint());
+        data.put("timeoutSeconds", chain.primary() == null ? 0 : chain.primary().timeoutSeconds());
+        data.put("maxTokens", chain.primary() == null ? 0 : chain.primary().maxTokens());
         data.put("missing", missingConfig());
+        data.put("routing", routingInfo());
+        data.put("models", modelSnapshots());
+        data.put("providers", chain.snapshot());
         data.putAll(stats());
         return data;
+    }
+
+    /** 双模型路由配置与调用计数 */
+    private Map<String, Object> routingInfo() {
+        Map<String, Object> info = new LinkedHashMap<>();
+        info.put("strategy", routing);
+        info.put("lightFallbackToPrimary", lightFallbackToPrimary);
+        info.put("primaryCalls", primaryCalls.get());
+        info.put("lightCalls", lightCalls.get());
+        info.put("modelFallbacks", modelFallbacks.get());
+        return info;
+    }
+
+    /** 双模型状态：主模型与轻量模型各自的可配置、可用与负载情况 */
+    private List<Map<String, Object>> modelSnapshots() {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        LlmProviderChain.Endpoint primary = chain.primary();
+        if (primary == null) {
+            return rows;
+        }
+        rows.add(modelRow("primary", primary.model(), primary));
+        if (!lightModel.isBlank() && !lightModel.equals(primary.model())) {
+            rows.add(modelRow("light", lightModel, primary));
+        }
+        return rows;
+    }
+
+    private Map<String, Object> modelRow(String role, String model, LlmProviderChain.Endpoint endpoint) {
+        boolean light = "light".equals(role);
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("role", role);
+        row.put("model", model);
+        row.put("endpoint", endpoint.endpoint());
+        row.put("configured", !model.isBlank());
+        row.put("cooling", chain.isCooling(endpoint));
+        row.put("available", endpoint.usable() && !chain.isCooling(endpoint));
+        AtomicInteger counter = inFlight.get(flightKey(endpoint, light));
+        row.put("inFlight", counter == null ? 0 : counter.get());
+        row.put("calls", light ? lightCalls.get() : primaryCalls.get());
+        return row;
+    }
+
+    /** 候选端点排序：priority 保持配置顺序；least-inflight 按当前并发升序（稳定排序） */
+    private List<LlmProviderChain.Endpoint> orderedCandidates(boolean light) {
+        List<LlmProviderChain.Endpoint> list = new ArrayList<>(chain.candidates());
+        if ("least-inflight".equalsIgnoreCase(routing)) {
+            list.sort(Comparator.comparingInt(endpoint -> {
+                AtomicInteger counter = inFlight.get(flightKey(endpoint, light));
+                return counter == null ? 0 : counter.get();
+            }));
+        }
+        return list;
+    }
+
+    private String flightKey(LlmProviderChain.Endpoint endpoint, boolean light) {
+        return endpoint.label() + "|" + modelOf(endpoint, light);
+    }
+
+    private ChatResult chatTracked(LlmProviderChain.Endpoint endpoint, List<Map<String, Object>> messages,
+                                   List<Map<String, Object>> tools, double temperature, boolean light)
+            throws Exception {
+        String key = flightKey(endpoint, light);
+        inFlight.computeIfAbsent(key, ignored -> new AtomicInteger()).incrementAndGet();
+        try {
+            return doChat(endpoint, messages, tools, temperature, light);
+        } finally {
+            AtomicInteger counter = inFlight.get(key);
+            if (counter != null) {
+                counter.decrementAndGet();
+            }
+        }
+    }
+
+    private String streamTracked(LlmProviderChain.Endpoint endpoint, List<Map<String, Object>> messages,
+                                 double temperature, boolean light, Consumer<String> onDelta) throws Exception {
+        String key = flightKey(endpoint, light);
+        inFlight.computeIfAbsent(key, ignored -> new AtomicInteger()).incrementAndGet();
+        try {
+            return doStreamChat(endpoint, messages, temperature, light, onDelta);
+        } finally {
+            AtomicInteger counter = inFlight.get(key);
+            if (counter != null) {
+                counter.decrementAndGet();
+            }
+        }
     }
 
     private Map<String, Object> stats() {
         long totalCalls = calls.get();
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("calls", totalCalls);
+        stats.put("attempts", attempts.get());
         stats.put("successes", successes.get());
         stats.put("failures", failures.get());
-        stats.put("avgLatencyMs", totalCalls == 0 ? 0 : totalLatency.get() / totalCalls);
+        stats.put("failovers", chain.failovers());
+        stats.put("activeProvider", chain.lastUsed());
+        stats.put("avgLatencyMs", attempts.get() == 0 ? 0 : totalLatency.get() / attempts.get());
         stats.put("lastCallAt", lastCallAt);
         stats.put("lastError", lastError);
         return stats;
@@ -246,13 +679,14 @@ public class LlmClientService {
         if (!enabled) {
             missing.add("AGENT_LLM_ENABLED=true");
         }
-        if (endpoint.isBlank()) {
+        LlmProviderChain.Endpoint primary = chain.primary();
+        if (primary == null || primary.endpoint().isBlank()) {
             missing.add("AGENT_LLM_ENDPOINT（如 https://api.modelarts-maas.com/v1）");
         }
-        if (model.isBlank()) {
+        if (primary == null || primary.model().isBlank()) {
             missing.add("AGENT_LLM_MODEL（如 pangu-chat 或 deepseek-v3）");
         }
-        if (apiKey.isBlank()) {
+        if (primary == null || primary.apiKey().isBlank()) {
             missing.add("AGENT_LLM_API_KEY（ModelArts Studio API Key）");
         }
         return missing;
@@ -274,14 +708,6 @@ public class LlmClientService {
         return calls;
     }
 
-    private String chatUrl() {
-        String url = endpoint.replaceAll("/+$", "");
-        if (url.endsWith("/chat/completions")) {
-            return url;
-        }
-        return url + "/chat/completions";
-    }
-
     private String abbreviate(String text, int max) {
         if (text == null) {
             return "";
@@ -289,9 +715,27 @@ public class LlmClientService {
         return text.length() <= max ? text : text.substring(0, max) + "…";
     }
 
+    /** 连接被拒这类异常 getMessage() 为 null，退回异常类型名，别让日志出现「失败：null」 */
+    private static String describe(Exception e) {
+        if (e == null) {
+            return "unknown";
+        }
+        String message = e.getMessage();
+        return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
+    }
+
+    private static String trim(String text) {
+        return text == null ? "" : text.trim();
+    }
+
+    private static String blankToDefault(String text, String fallback) {
+        return text == null || text.isBlank() ? fallback : text.trim();
+    }
+
     /** 单次对话结果 */
     public record ChatResult(String content, List<ToolCall> toolCalls, int promptTokens,
-                             int completionTokens, long latencyMs, String finishReason) {
+                             int completionTokens, long latencyMs, String finishReason,
+                             String reasoning) {
     }
 
     /** 模型返回的工具调用 */

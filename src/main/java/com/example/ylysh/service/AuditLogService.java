@@ -23,4 +23,10 @@ public interface AuditLogService extends IService<AuditLog> {
      * @param elderId 关联老人ID，与老人无关的操作传 null
      */
     void record(String action, String targetType, Object targetId, String detail, Long elderId);
+
+    /**
+     * 以指定身份写入审计，用于登录等尚未建立会话的操作。
+     */
+    void recordAs(String role, Long userId, String username, String action,
+                  String targetType, Object targetId, String detail);
 }

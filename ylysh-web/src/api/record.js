@@ -2,21 +2,23 @@ import request from './request'
 import { USE_MOCK } from '../config'
 import { mockApi } from '../mock'
 
-function toList(response) {
-  const body = response?.data ?? response
-  const data = body?.data ?? body
-  if (Array.isArray(data)) return data
-  if (Array.isArray(data?.records)) return data.records
-  if (Array.isArray(data?.list)) return data.list
-  return []
-}
-
-// GET http://localhost:8080/api/record/alerts
-export async function getAlertList() {
+// GET http://localhost:8080/api/record/alerts?page=&size=
+// 家属端异常预警列表：服务端分页，返回 { list, total, elderCount }
+export async function getAlertList({ page = 1, size = 10 } = {}) {
   const response = USE_MOCK
     ? await mockApi.listAlerts()
-    : await request.get('/api/record/alerts')
-  return toList(response)
+    : await request.get('/api/record/alerts', { params: { page, size } })
+  const body = response?.data ?? {}
+  const data = body?.data ?? {}
+  // mock 直接返回数组，真实接口返回分页对象
+  if (Array.isArray(data)) {
+    return { list: data, total: data.length, elderCount: new Set(data.map((item) => item.elderId)).size }
+  }
+  return {
+    list: Array.isArray(data.records) ? data.records : [],
+    total: Number(data.total) || 0,
+    elderCount: Number(data.elderCount) || 0
+  }
 }
 
 // GET http://localhost:8080/api/record/list?page=&size=&status=&keyword=
@@ -38,8 +40,8 @@ export async function getRecordList({ page = 1, size = 10, status = '', keyword 
 
 // GET http://localhost:8080/api/record/pending
 // 老人身份取自老人端 token，返回该老人最近一条"待确认"的语音记录，没有则返回 null
-export async function getPendingRecord() {
-  const response = await request.get('/api/record/pending')
+export async function getPendingRecord(silent = false) {
+  const response = await request.get('/api/record/pending', { silentError: silent })
   const body = response?.data ?? {}
   return body?.data ?? null
 }
@@ -70,6 +72,20 @@ export async function confirmVoiceText(voiceRecordId, text, silent = false) {
     { silentError: silent }
   )
   return response?.data ?? {}
+}
+
+// POST /api/voice/asr
+// 不支持 Web Speech API 的浏览器按住说话：上传 WAV，后端用华为云 SIS 转成文本
+export async function recognizeSpeech(audioBlob) {
+  const form = new FormData()
+  form.append('file', audioBlob, 'speech.wav')
+  const response = await request.post('/api/voice/asr', form, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 30000
+  })
+  const body = response?.data ?? {}
+  const data = body?.data ?? {}
+  return String(data.text || '').trim()
 }
 
 // GET /api/record/{id}/photo

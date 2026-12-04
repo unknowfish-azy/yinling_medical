@@ -65,13 +65,31 @@ export const mockApi = {
   },
 
   savePlan(payload) {
+    const duplicated = plans.find(
+      (item) =>
+        item.status === 1 &&
+        String(item.elderId) === String(payload.elderId) &&
+        item.medicineName === payload.medicineName &&
+        item.remindTime === payload.remindTime
+    )
+    if (duplicated) {
+      return delay({
+        code: 0,
+        message: 'ok',
+        data: { id: duplicated.id, created: false, duplicate: true, medicineName: duplicated.medicineName }
+      })
+    }
     const plan = {
       id: ++planId,
       status: 1,
       ...payload
     }
     plans = [plan, ...plans]
-    return delay({ code: 0, message: 'ok', data: plan.id })
+    return delay({
+      code: 0,
+      message: 'ok',
+      data: { id: plan.id, created: true, duplicate: false, medicineName: plan.medicineName }
+    })
   },
 
   listAlerts() {

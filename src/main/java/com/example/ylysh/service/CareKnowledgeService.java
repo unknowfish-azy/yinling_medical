@@ -1,5 +1,7 @@
 package com.example.ylysh.service;
 
+import com.example.ylysh.service.knowledge.KnowledgeLexicon;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -8,7 +10,9 @@ import org.springframework.util.StreamUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -20,60 +24,619 @@ import java.util.Set;
  * 用药护理知识库（轻量 RAG）。
  * <p>
  * 知识条目来自 classpath:knowledge/care-knowledge.md，按二级标题切块；
- * 检索使用「查询二元组 + 标题加权」的轻量打分，不依赖外部向量库，离线可演示。
+ * 每条标题下可带一行 {@code > 分类：… ｜ 来源：… ｜ 发布机构：… ｜ 复核：… ｜ 标签：…} 元数据，
+ * 检索时用来做二次加权，展示时用来给家属一个"这话是谁说的"。
+ * <p>
+ * 召回 = 关键词（标题/正文二元组）+ 向量语义（配置了 embedding 时）+ 标签/分类命中加权；
+ * 未配置模型或调用失败时自动退化为纯关键词，保证离线可演示。
+ * 检索结果为空或分数过低时写一条缺口日志，供运营知道"该补什么知识"。
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class CareKnowledgeService {
+
+    private static final String ML_CATEGORY = "机器学习";
+    /** 只有明确问到机器学习术语时才召回 ML 条目，避免"风险评估模型"这类照护问法被跨域知识稀释 */
+    private static final List<String> ML_TRIGGERS = List.of(
+            "机器学习", "深度学习", "神经网络", "Transformer", "注意力机制",
+            "监督学习", "无监督学习", "自监督", "强化学习", "梯度下降", "反向传播",
+            "过拟合", "欠拟合", "正则化", "交叉验证", "超参数", "数据泄漏",
+            "精确率", "召回率", "AUC", "ROC", "NDCG", "MRR",
+            "随机森林", "决策树", "支持向量机", "SVM", "聚类", "K-means", "DBSCAN",
+            "XGBoost", "LightGBM", "逻辑回归", "线性回归", "模型训练", "梯度提升",
+            "损失函数", "优化器", "数据漂移", "概念漂移", "大模型", "RAG",
+            "大模型幻觉", "AI幻觉", "F1", "混淆矩阵", "MAE", "RMSE", "MAPE"
+    );
 
     private static final int TITLE_WEIGHT = 8;
     private static final int CONTENT_WEIGHT = 2;
     private static final int FULL_MATCH_BONUS = 10;
-    private static final int MIN_SCORE = 2;
-
-    private final List<Entry> entries = loadEntries();
+    /** 标签整词命中：标签是人工标的"这条例讲什么"，比正文二元组更可信 */
+    private static final int TAG_WEIGHT = 14;
+    private static final int CATEGORY_WEIGHT = 6;
+    /** 口语同义词整词命中：权重低于用户原话，高于普通二元组 */
+    private static final int SYNONYM_BONUS = 8;
+    /**
+     * 标题主题词加权：标题多以实体开头（「阿司匹林与抗血小板药」「噎食与海姆立克急救」），
+     * 提问里直接出现标题前 3~4 个字，说明问的就是这个主题，应压过只命中通用症状词的泛化条目。
+     * 取 2×TITLE_WEIGHT，保证与标题二元组命中同量级但不至于压倒一切。
+     */
+    private static final int TOPIC_PREFIX_BONUS = 16;
+    private static final int TOPIC_PREFIX_MIN = 3;
+    private static final int TOPIC_PREFIX_MAX = 4;
 
     /**
-     * 检索最相关的知识条目。
+     * 口语说法 → 知识库书面词。
+     * <p>
+     * 家属常说「忘吃药了」「不记得吃」，知识条目里写的是「漏服」；没有语义向量时，
+     * 只靠二元组召回不到。这里用一张可解释的小词表做查询改写，离线也能命中；
+     * 新增说法只需补一行，不影响原有评分口径。
      */
+    private static final Map<String, List<String>> SYNONYMS = Map.ofEntries(
+            Map.entry("忘记吃", List.of("漏服")),
+            Map.entry("忘了吃", List.of("漏服")),
+            Map.entry("忘吃", List.of("漏服")),
+            Map.entry("漏吃", List.of("漏服")),
+            Map.entry("没吃", List.of("漏服")),
+            Map.entry("不记得吃", List.of("漏服")),
+            Map.entry("副作用", List.of("不良反应")),
+            Map.entry("不良反应", List.of("副作用")),
+            Map.entry("一起吃", List.of("相互作用", "同服")),
+            Map.entry("同服", List.of("相互作用")),
+            Map.entry("合用", List.of("相互作用")),
+            Map.entry("空腹", List.of("饭前")),
+            Map.entry("饭前", List.of("空腹")),
+            Map.entry("停药", List.of("撤药")),
+            Map.entry("吃多了", List.of("过量")),
+            Map.entry("吃了两倍", List.of("双倍剂量")),
+            Map.entry("血压高", List.of("高血压")),
+            Map.entry("血糖高", List.of("高血糖", "糖尿病")),
+            // 急症口语：家属常说"噎住/卡喉/呛到"，知识库标题用的是"噎食/海姆立克"
+            Map.entry("噎住", List.of("噎食", "海姆立克")),
+            Map.entry("噎着", List.of("噎食", "海姆立克")),
+            Map.entry("卡住", List.of("噎食", "海姆立克")),
+            Map.entry("卡喉", List.of("噎食", "海姆立克")),
+            Map.entry("呛到", List.of("噎食", "海姆立克")),
+            // 卒中：口语"中风/脑梗"，科普标题统一用"卒中"
+            Map.entry("中风", List.of("卒中")),
+            Map.entry("脑卒中", List.of("卒中")),
+            Map.entry("脑梗", List.of("卒中")),
+            // 相互作用：家属常说"打架/冲突/相冲"，标题用"多种药…一起吃"
+            Map.entry("打架", List.of("相互作用", "同服", "多种药")),
+            Map.entry("冲突", List.of("相互作用")),
+            Map.entry("相冲", List.of("相互作用")),
+            Map.entry("两种药", List.of("多种药", "相互作用")));
+    private static final int MIN_SCORE = 2;
+    /** 关键词分达到该值视为「精准命中」；否则只算相关参考，需要提示用户核对 */
+    private static final int EXACT_KEYWORD_SCORE = 20;
+    /** 低于此分视为"没真正答上"，记缺口 */
+    private static final double USABLE_SCORE = 8;
+    /** 语义分在总分中的权重，余弦相似度 0~1 */
+    private static final double SEMANTIC_WEIGHT = 40;
+    /** 语义召回的最低余弦相似度（可在 care.knowledge.semantic-min 配置） */
+    private static final double DEFAULT_SEMANTIC_MIN = 0.35;
+    /** 复核日期早于该天数的条目视为过期：降权而不是丢弃，避免旧知识被彻底藏起来 */
+    private static final int DEFAULT_STALE_DAYS = 730;
+    private static final double STALE_PENALTY = 0.6;
+
+    @org.springframework.beans.factory.annotation.Value("${care.knowledge.stale-days:730}")
+    private int staleDays = DEFAULT_STALE_DAYS;
+
+    private final LlmClientService llmClient;
+    private final com.example.ylysh.config.CareThresholds thresholds;
+    private final KnowledgeGapService gapService;
+
+    private static final String DEFAULT_LEXICON_LOCATION = "classpath:knowledge/knowledge-lexicon.json";
+
+    /** 可维护词表位置，运营可按环境替换；文件缺失时自动回退内置词表 */
+    @org.springframework.beans.factory.annotation.Value("${care.knowledge.lexicon:" + DEFAULT_LEXICON_LOCATION + "}")
+    private String lexiconLocation = DEFAULT_LEXICON_LOCATION;
+
+    private volatile KnowledgeLexicon lexicon;
+    private volatile Map<String, List<String>> synonymTable;
+
+    private double semanticMin() {
+        return thresholds == null || thresholds.getKnowledgeSemanticMin() <= 0
+                ? DEFAULT_SEMANTIC_MIN : thresholds.getKnowledgeSemanticMin();
+    }
+
+    private KnowledgeLexicon lexicon() {
+        KnowledgeLexicon current = lexicon;
+        if (current == null) {
+            synchronized (this) {
+                current = lexicon;
+                if (current == null) {
+                    current = KnowledgeLexicon.load(lexiconLocation);
+                    warnUnknownEntities(current);
+                    lexicon = current;
+                }
+            }
+        }
+        return current;
+    }
+
+    /**
+     * 词表巡检：实体配了但知识库里根本没有，说明这条权重永远不会生效，
+     * 启动日志里点出来，避免运营改了词表却以为已生效。
+     */
+    private void warnUnknownEntities(KnowledgeLexicon current) {
+        if (current.entities().isEmpty()) {
+            return;
+        }
+        StringBuilder corpus = new StringBuilder();
+        for (Entry entry : entries) {
+            corpus.append(entry.title()).append('\n').append(entry.content()).append('\n');
+        }
+        List<String> missing = current.entitiesAbsentFrom(corpus.toString());
+        if (!missing.isEmpty()) {
+            log.warn("以下实体未出现在知识库中，权重不会生效：{}", missing);
+        }
+    }
+
+    /** 内置词表 + 外部词表合并；同键时做并集，外部词表只增不减，保证升级可回退 */
+    private Map<String, List<String>> synonymTable() {
+        Map<String, List<String>> current = synonymTable;
+        if (current == null) {
+            synchronized (this) {
+                current = synonymTable;
+                if (current == null) {
+                    Map<String, List<String>> merged = new LinkedHashMap<>(SYNONYMS);
+                    lexicon().synonyms().forEach((key, values) ->
+                            merged.merge(key, values, (builtin, external) -> {
+                                List<String> union = new ArrayList<>(builtin);
+                                for (String value : external) {
+                                    if (!union.contains(value)) {
+                                        union.add(value);
+                                    }
+                                }
+                                return List.copyOf(union);
+                            }));
+                    current = Collections.unmodifiableMap(merged);
+                    synonymTable = current;
+                }
+            }
+        }
+        return current;
+    }
+
+    private final List<Entry> entries = loadEntries();
+    private volatile List<double[]> entryVectors = List.of();
+    private final Map<String, double[]> queryVectors =
+            Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, double[]> eldest) {
+                    return size() > 64;
+                }
+            });
+
+    /** 智能体内部调用：缺口只记到 agent 场景，不关联具体账号 */
     public List<Map<String, Object>> search(String query, int limit) {
+        return search(query, limit, "agent", null, null);
+    }
+
+    /**
+     * 检索最相关的知识条目：关键词分 + 标签/分类加权 + 语义相似度。
+     *
+     * @param scene   缺口日志的来源场景
+     * @param elderId 提问时关注的老人（可空）
+     * @param userId  提问账号（可空）
+     */
+    public List<Map<String, Object>> search(String query, int limit, String scene, Long elderId, Long userId) {
         String normalized = normalize(query);
         if (normalized.length() < 2) {
             return List.of();
         }
-        List<String> grams = bigrams(normalized);
+        // 查询改写：原话 + 口语同义词，一起参与关键词召回；语义向量仍用原话，避免改写引入偏差
+        List<String> terms = new ArrayList<>();
+        terms.add(normalized);
+        terms.addAll(expansionsFor(normalized));
+        LinkedHashSet<String> gramSet = new LinkedHashSet<>();
+        for (String term : terms) {
+            gramSet.addAll(bigrams(term));
+        }
+        List<String> grams = new ArrayList<>(gramSet);
+        double[] queryVector = semanticQuery(normalized);
+        boolean machineLearningQuery = isMachineLearningQuery(normalized);
         List<ScoredEntry> scored = new ArrayList<>();
-        for (Entry entry : entries) {
-            int score = 0;
-            if (entry.title().contains(normalized)) {
-                score += FULL_MATCH_BONUS;
+        for (int index = 0; index < entries.size(); index++) {
+            Entry entry = entries.get(index);
+            if (!machineLearningQuery && ML_CATEGORY.equals(entry.category())) {
+                continue;
             }
-            if (entry.content().contains(normalized)) {
-                score += FULL_MATCH_BONUS;
+            int keyword = 0;
+            boolean titleHit = false;
+            for (String term : terms) {
+                int bonus = term.equals(normalized) ? FULL_MATCH_BONUS : SYNONYM_BONUS;
+                if (entry.title().contains(term)) {
+                    keyword += bonus;
+                    titleHit = true;
+                }
+                if (entry.content().contains(term)) {
+                    keyword += bonus;
+                }
             }
             for (String gram : grams) {
                 if (entry.title().contains(gram)) {
-                    score += TITLE_WEIGHT;
+                    keyword += TITLE_WEIGHT;
+                    titleHit = true;
                 }
                 if (entry.content().contains(gram)) {
-                    score += CONTENT_WEIGHT;
+                    keyword += CONTENT_WEIGHT;
                 }
             }
-            if (score >= MIN_SCORE) {
-                scored.add(new ScoredEntry(entry, score));
+            int tagHits = tagHitCount(entry, terms);
+            keyword += metadataBoost(entry, terms);
+            int entityBonus = lexicon().bestBonus(normalized, entry.title());
+            // 实体词表优先；未登记实体再退回标题前缀启发式，保证老规则兼容
+            keyword += entityBonus > 0 ? entityBonus : topicPrefixBonus(entry.title(), normalized);
+            // 属性加权：同一实体内按"固定/冲管/堵管/更换"等细节词细分排序
+            int attributeBonus = lexicon().attributeBonus(normalized, entry.title());
+            keyword += attributeBonus;
+            // 主题冲突：问的是急性期前兆/表现，却命中康复条目时降权。
+            // 新增卒中康复知识后，「中风有什么前兆」曾把康复条目排到急性识别之前。
+            keyword += topicConflictPenalty(entry.title(), normalized);
+            double semantic = queryVector == null || index >= entryVectors.size()
+                    ? 0 : cosine(queryVector, entryVectors.get(index));
+            boolean stale = isStale(entry);
+            double score = (keyword + semantic * SEMANTIC_WEIGHT) * (stale ? STALE_PENALTY : 1.0);
+            // 证据门槛：分数够高还不够，必须能在标题、实体、器械属性、语义或两个以上标签上找到落点。
+            // 否则「夜里呼救」会仅凭一个"呼救"标签命中「意识状态怎么快速判断」这类泛化条目。
+            boolean supported = titleHit || entityBonus > 0 || attributeBonus > 0
+                    || semantic >= semanticMin() || tagHits >= 2;
+            // 低于可用分或无证据落点的条目直接丢弃：宁可回答"知识库没有相关内容"，也不拿不相干条目凑数
+            if ((keyword >= MIN_SCORE || semantic >= semanticMin()) && score >= USABLE_SCORE && supported) {
+                int priority = lexicon().isTubeIntent(normalized, entry.title()) ? 1 : 0;
+                scored.add(new ScoredEntry(entry, keyword, score, semantic, stale, priority));
             }
         }
-        scored.sort(Comparator.comparingInt(ScoredEntry::score).reversed());
+        // 同分时优先"复核日期更新"的条目，避免两条近似知识里挑到更旧的那条
+        Comparator<ScoredEntry> byScore = Comparator.comparingDouble(ScoredEntry::score).reversed();
+        // 器械意图优先：点名了尿管/气切等器械时，器械条目排在只命中症状词的通用条目之前
+        scored.sort(Comparator.comparingInt(ScoredEntry::priority).reversed()
+                .thenComparing(byScore)
+                .thenComparing(ScoredEntry::stale)
+                .thenComparing(item -> item.entry().reviewed() == null ? "" : item.entry().reviewed(),
+                        Comparator.<String>reverseOrder())
+                .thenComparing(item -> item.entry().title()));
         int size = Math.min(Math.max(limit, 1), 5);
         List<Map<String, Object>> result = new ArrayList<>();
         for (ScoredEntry item : scored.stream().limit(size).toList()) {
             Map<String, Object> hit = new LinkedHashMap<>();
-            hit.put("title", item.entry().title());
-            hit.put("content", item.entry().content());
-            hit.put("score", item.score());
+            Entry entry = item.entry();
+            hit.put("title", entry.title());
+            hit.put("content", entry.content());
+            hit.put("score", Math.round(item.score() * 10) / 10.0);
+            hit.put("semantic", Math.round(item.semantic() * 100) / 100.0);
+            hit.put("category", entry.category());
+            hit.put("source", entry.source());
+            hit.put("issuer", entry.issuer());
+            hit.put("reviewedAt", entry.reviewed());
+            hit.put("tags", entry.tags());
+            hit.put("stale", item.stale());
+            hit.put("exact", item.keyword() >= EXACT_KEYWORD_SCORE);
+            Map<String, Object> citation = new LinkedHashMap<>();
+            citation.put("title", entry.title());
+            citation.put("source", entry.source());
+            citation.put("issuer", entry.issuer());
+            citation.put("reviewedAt", entry.reviewed());
+            citation.put("stale", item.stale());
+            hit.put("citation", citation);
             result.add(hit);
         }
+        double best = scored.isEmpty() ? 0 : scored.get(0).score();
+        if (best < USABLE_SCORE && gapService != null) {
+            gapService.record(query, normalized, scene, elderId, userId, Math.max(best, 0), scored.size());
+        }
         return result;
+    }
+
+    /**
+     * 三级响应的层级：
+     * <ul>
+     *   <li>{@code precise}：命中了关键词足够的条目，可以直接引用；</li>
+     *   <li>{@code related}：只召回语义相近/弱关键词条目，需要提示"不完全匹配"；</li>
+     *   <li>{@code unknown}：没有可用条目，缺口已记录，引导用户换说法或咨询医生。</li>
+     * </ul>
+     */
+    public String tierOf(List<Map<String, Object>> hits) {
+        if (hits == null || hits.isEmpty()) {
+            return "unknown";
+        }
+        return Boolean.TRUE.equals(hits.get(0).get("exact")) ? "precise" : "related";
+    }
+
+    /**
+     * 模糊提问/未知问题时的关联问题：优先同分类、同标签的条目标题，
+     * 完全没命中时再用查询词与标题/标签的重叠挑话题，最多返回 {@code limit} 条。
+     * <p>
+     * 只返回标题、不返回正文，前端可直接渲染成"猜你想问"气泡，避免把无关内容塞进答案。
+     */
+    public List<String> relatedQuestions(String query, List<Map<String, Object>> hits, int limit) {
+        int max = Math.max(1, limit);
+        LinkedHashSet<String> seen = new LinkedHashSet<>();
+        if (hits != null) {
+            for (Map<String, Object> hit : hits) {
+                String title = text(hit.get("title"));
+                if (!title.isBlank()) {
+                    seen.add(title);
+                }
+            }
+        }
+        LinkedHashSet<String> categories = new LinkedHashSet<>();
+        LinkedHashSet<String> tags = new LinkedHashSet<>();
+        if (hits != null) {
+            for (Map<String, Object> hit : hits) {
+                String category = normalize(text(hit.get("category")));
+                if (!category.isBlank()) {
+                    categories.add(category);
+                }
+                if (hit.get("tags") instanceof List<?> rawTags) {
+                    for (Object tag : rawTags) {
+                        String clean = normalize(text(tag));
+                        if (clean.length() >= 2) {
+                            tags.add(clean);
+                        }
+                    }
+                }
+            }
+        }
+        List<String> result = new ArrayList<>();
+        for (Entry entry : entries) {
+            if (seen.contains(entry.title())) {
+                continue;
+            }
+            boolean sameCategory = !categories.isEmpty()
+                    && categories.contains(normalize(entry.category()));
+            boolean sharedTag = entry.tags().stream()
+                    .map(this::normalize)
+                    .anyMatch(tags::contains);
+            if ((sameCategory || sharedTag) && seen.add(entry.title())) {
+                result.add(entry.title());
+                if (result.size() >= max) {
+                    return result;
+                }
+            }
+        }
+        if (hits == null || hits.isEmpty()) {
+            // 完全没命中：用查询词和标题/标签的重叠挑话题，仍然没有就老实返回空
+            LinkedHashSet<String> grams = new LinkedHashSet<>(bigrams(normalize(query)));
+            for (Entry entry : entries) {
+                if (seen.contains(entry.title())) {
+                    continue;
+                }
+                String corpus = normalize(entry.title()) + " "
+                        + normalize(String.join(" ", entry.tags()));
+                boolean matched = grams.stream()
+                        .anyMatch(gram -> !gram.isBlank() && corpus.contains(gram));
+                if (matched && seen.add(entry.title())) {
+                    result.add(entry.title());
+                    if (result.size() >= max) {
+                        break;
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private static String text(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    /** 急性期问法命中康复条目的降权分：足以让急性识别条目回到首位，但不会把康复条目彻底藏起来 */
+    private static final int TOPIC_CONFLICT_PENALTY = 24;
+    private static final List<String> ACUTE_HINTS =
+            List.of("前兆", "表现", "症状", "信号", "征兆", "突发", "急救", "识别");
+    private static final List<String> REHAB_HINTS = List.of("康复", "训练");
+
+    /**
+     * 主题冲突降权：用户问「中风有什么前兆/表现」时，重点是急性识别；
+     * 康复条目即使共享「卒中」实体，也不应压过「卒中要认准这几个信号」。
+     * 提问里只要明确提到康复/训练，就不降权。
+     */
+    private int topicConflictPenalty(String title, String normalized) {
+        if (title == null || normalized == null || normalized.isBlank()) {
+            return 0;
+        }
+        if (REHAB_HINTS.stream().anyMatch(normalized::contains)) {
+            return 0;
+        }
+        boolean acute = ACUTE_HINTS.stream().anyMatch(normalized::contains);
+        boolean rehabTitle = REHAB_HINTS.stream().anyMatch(title::contains);
+        return acute && rehabTitle ? -TOPIC_CONFLICT_PENALTY : 0;
+    }
+
+    /** 命中标签数：单个标签命中不足以证明相关性，两个以上才作为「有落点」的独立证据 */
+    private int tagHitCount(Entry entry, List<String> terms) {
+        int hit = 0;
+        for (String tag : entry.tags()) {
+            String clean = normalize(tag);
+            if (clean.length() >= 2 && terms.stream().anyMatch(term -> term.contains(clean))) {
+                hit++;
+            }
+        }
+        return hit;
+    }
+
+    /** 标签与分类命中加权：按"命中标签占全部标签的比例"给分，标签多的条目不至于天然占优 */
+    private int metadataBoost(Entry entry, List<String> terms) {
+        int boost = 0;
+        List<String> tags = entry.tags();
+        if (!tags.isEmpty()) {
+            int hit = 0;
+            for (String tag : tags) {
+                String clean = normalize(tag);
+                if (clean.length() >= 2 && terms.stream().anyMatch(term -> term.contains(clean))) {
+                    hit++;
+                }
+            }
+            if (hit > 0) {
+                boost += TAG_WEIGHT * hit / Math.max(1, (int) Math.ceil(tags.size() / 2.0));
+            }
+        }
+        if (entry.category() != null && !entry.category().isBlank()) {
+            String category = normalize(entry.category());
+            if (!category.isBlank() && terms.stream().anyMatch(term -> term.contains(category))) {
+                boost += CATEGORY_WEIGHT;
+            }
+        }
+        return boost;
+    }
+
+    /**
+     * 主题词加权：标题开头 3~4 字出现在用户原话里时加分，用于区分"问的就是这个实体"
+     * 与"只提了个通用症状"。只看原话，不看同义扩展，避免改写词把泛化条目抬上来。
+     */
+    private int topicPrefixBonus(String title, String normalized) {
+        if (title == null || normalized == null || title.length() < TOPIC_PREFIX_MIN) {
+            return 0;
+        }
+        int max = Math.min(TOPIC_PREFIX_MAX, title.length());
+        for (int len = max; len >= TOPIC_PREFIX_MIN; len--) {
+            if (normalized.contains(title.substring(0, len))) {
+                return TOPIC_PREFIX_BONUS;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * 口语同义扩展：返回命中的书面词。
+     * 已出现在原话里的词不重复加入，避免同一词被计两次分。
+     */
+    static List<String> expansions(String normalized) {
+        if (normalized == null || normalized.isBlank()) {
+            return List.of();
+        }
+        LinkedHashSet<String> extra = new LinkedHashSet<>();
+        for (Map.Entry<String, List<String>> entry : SYNONYMS.entrySet()) {
+            if (!normalized.contains(entry.getKey())) {
+                continue;
+            }
+            for (String synonym : entry.getValue()) {
+                if (!normalized.contains(synonym)) {
+                    extra.add(synonym);
+                }
+            }
+        }
+        return new ArrayList<>(extra);
+    }
+
+    /** 内置 + 外部词表的口语扩展；外部词表缺失时与旧行为完全一致 */
+    private List<String> expansionsFor(String normalized) {
+        if (normalized == null || normalized.isBlank()) {
+            return List.of();
+        }
+        LinkedHashSet<String> extra = new LinkedHashSet<>(expansions(normalized));
+        for (Map.Entry<String, List<String>> entry : synonymTable().entrySet()) {
+            if (!normalized.contains(entry.getKey())) {
+                continue;
+            }
+            for (String synonym : entry.getValue()) {
+                if (!normalized.contains(synonym)) {
+                    extra.add(synonym);
+                }
+            }
+        }
+        return new ArrayList<>(extra);
+    }
+
+    /** 知识库自检信息：条目数、分类分布、最近复核时间，供管理端与文档引用 */
+    public Map<String, Object> stats() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("entries", entries.size());
+        Map<String, Integer> byCategory = new LinkedHashMap<>();
+        String oldest = null;
+        String newest = null;
+        for (Entry entry : entries) {
+            String category = entry.category() == null || entry.category().isBlank() ? "未分类" : entry.category();
+            byCategory.merge(category, 1, Integer::sum);
+            String reviewed = entry.reviewed();
+            if (reviewed != null && !reviewed.isBlank()) {
+                if (oldest == null || reviewed.compareTo(oldest) < 0) {
+                    oldest = reviewed;
+                }
+                if (newest == null || reviewed.compareTo(newest) > 0) {
+                    newest = reviewed;
+                }
+            }
+        }
+        data.put("byCategory", byCategory);
+        data.put("oldestReviewedAt", oldest);
+        data.put("newestReviewedAt", newest);
+        KnowledgeLexicon current = lexicon();
+        Map<String, Object> lexiconInfo = new LinkedHashMap<>();
+        lexiconInfo.put("version", current.version());
+        lexiconInfo.put("synonyms", current.synonyms().size());
+        lexiconInfo.put("entities", current.entities().size());
+        lexiconInfo.put("attributeRules", current.attributeWeights().size());
+        lexiconInfo.put("warnings", current.warnings());
+        data.put("lexicon", lexiconInfo);
+        return data;
+    }
+
+    /** 查询向量：命中缓存直接复用，避免重复消耗 embedding 额度 */
+    private double[] semanticQuery(String normalized) {
+        if (!llmClient.embeddingAvailable()) {
+            return null;
+        }
+        double[] cached = queryVectors.get(normalized);
+        if (cached != null) {
+            return cached;
+        }
+        ensureEntryVectors();
+        if (entryVectors.isEmpty() || entryVectors.size() != entries.size()) {
+            return null;
+        }
+        List<List<Double>> vectors = llmClient.embed(List.of(normalized));
+        if (vectors.isEmpty()) {
+            return null;
+        }
+        double[] vector = toArray(vectors.get(0));
+        queryVectors.put(normalized, vector);
+        return vector;
+    }
+
+    /** 条目向量懒加载：首次语义检索时计算并缓存 */
+    private void ensureEntryVectors() {
+        if (!entryVectors.isEmpty() || entries.isEmpty() || !llmClient.embeddingAvailable()) {
+            return;
+        }
+        synchronized (this) {
+            if (!entryVectors.isEmpty()) {
+                return;
+            }
+            List<String> texts = entries.stream()
+                    .map(entry -> entry.title() + "。" + entry.content())
+                    .toList();
+            List<List<Double>> vectors = llmClient.embed(texts);
+            if (vectors.size() == entries.size()) {
+                entryVectors = vectors.stream().map(this::toArray).toList();
+            }
+        }
+    }
+
+    private double[] toArray(List<Double> vector) {
+        return vector.stream().mapToDouble(Double::doubleValue).toArray();
+    }
+
+    private double cosine(double[] left, double[] right) {
+        if (left.length != right.length || left.length == 0) {
+            return 0;
+        }
+        double dot = 0;
+        double leftNorm = 0;
+        double rightNorm = 0;
+        for (int i = 0; i < left.length; i++) {
+            dot += left[i] * right[i];
+            leftNorm += left[i] * left[i];
+            rightNorm += right[i] * right[i];
+        }
+        if (leftNorm == 0 || rightNorm == 0) {
+            return 0;
+        }
+        return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
     }
 
     private List<Entry> loadEntries() {
@@ -85,16 +648,35 @@ public class CareKnowledgeService {
         try (InputStream input = resource.getInputStream()) {
             String text = StreamUtils.copyToString(input, StandardCharsets.UTF_8);
             List<Entry> loaded = new ArrayList<>();
-            for (String block : text.split("(?m)^##\\s+")) {
+            // 只从第一个二级标题开始解析，文档开头的说明段不算知识条目
+            int start = text.indexOf("\n## ");
+            String source = start >= 0 ? text.substring(start) : text;
+            for (String block : source.split("(?m)^##\\s+")) {
                 String trimmed = block.trim();
                 if (trimmed.isEmpty()) {
                     continue;
                 }
                 int lineEnd = trimmed.indexOf('\n');
                 String title = lineEnd < 0 ? trimmed : trimmed.substring(0, lineEnd).trim();
-                String content = lineEnd < 0 ? "" : trimmed.substring(lineEnd + 1).trim();
-                if (!title.isEmpty() && !content.isEmpty()) {
-                    loaded.add(new Entry(title, content));
+                String body = lineEnd < 0 ? "" : trimmed.substring(lineEnd + 1);
+                if (title.isEmpty()) {
+                    continue;
+                }
+                // 元数据行固定在最前面，允许连续多行
+                Metadata meta = new Metadata();
+                StringBuilder content = new StringBuilder();
+                for (String line : body.split("\n")) {
+                    String lineTrimmed = line.trim();
+                    if (content.isEmpty() && lineTrimmed.startsWith(">")) {
+                        meta.parse(lineTrimmed.substring(1));
+                    } else if (!lineTrimmed.isEmpty() || !content.isEmpty()) {
+                        content.append(line).append('\n');
+                    }
+                }
+                String bodyText = content.toString().trim();
+                if (!bodyText.isEmpty()) {
+                    loaded.add(new Entry(title, bodyText, meta.category, meta.source, meta.issuer,
+                            meta.reviewed, meta.tagList()));
                 }
             }
             log.info("护理知识库加载完成，共 {} 条", loaded.size());
@@ -103,6 +685,19 @@ public class CareKnowledgeService {
             log.warn("护理知识库加载失败：{}", e.getMessage());
             return List.of();
         }
+    }
+
+    static boolean isMachineLearningQuery(String query) {
+        if (query == null || query.isBlank()) {
+            return false;
+        }
+        String lower = query.toLowerCase(java.util.Locale.ROOT);
+        for (String trigger : ML_TRIGGERS) {
+            if (lower.contains(trigger.toLowerCase(java.util.Locale.ROOT))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String normalize(String query) {
@@ -120,9 +715,80 @@ public class CareKnowledgeService {
         return new ArrayList<>(grams);
     }
 
-    private record Entry(String title, String content) {
+    /** 一行元数据：分类/来源/发布机构/复核日期/标签 */
+    private static final class Metadata {
+        private String category;
+        private String source;
+        private String issuer;
+        private String reviewed;
+        private final List<String> tags = new ArrayList<>();
+
+        void parse(String line) {
+            for (String part : line.split("[｜|]")) {
+                String item = part.trim();
+                int colon = indexOfColon(item);
+                if (colon <= 0) {
+                    continue;
+                }
+                String key = item.substring(0, colon).trim();
+                String value = item.substring(colon + 1).trim();
+                switch (key) {
+                    case "分类" -> category = value;
+                    case "来源" -> source = value;
+                    case "发布机构", "机构" -> issuer = value;
+                    case "复核", "复核日期", "更新" -> reviewed = value;
+                    case "标签" -> {
+                        for (String tag : value.split("[,，、]")) {
+                            if (!tag.isBlank()) {
+                                tags.add(tag.trim());
+                            }
+                        }
+                    }
+                    default -> {
+                        // 未知键忽略，保证后续新增字段不会让解析失败
+                    }
+                }
+            }
+        }
+
+        private int indexOfColon(String text) {
+            int cn = text.indexOf('：');
+            int en = text.indexOf(':');
+            if (cn < 0) {
+                return en;
+            }
+            if (en < 0) {
+                return cn;
+            }
+            return Math.min(cn, en);
+        }
+
+        List<String> tagList() {
+            return List.copyOf(tags);
+        }
     }
 
-    private record ScoredEntry(Entry entry, int score) {
+    private record Entry(String title, String content, String category, String source,
+                         String issuer, String reviewed, List<String> tags) {
+    }
+
+    private record ScoredEntry(Entry entry, int keyword, double score, double semantic,
+                               boolean stale, int priority) {
+    }
+
+    /** 复核日期是否已过期：日期解析失败时按「未过期」处理，避免误伤格式不同的条目 */
+    private boolean isStale(Entry entry) {
+        String reviewed = entry.reviewed();
+        if (reviewed == null || reviewed.isBlank()) {
+            return false;
+        }
+        try {
+            String text = reviewed.trim();
+            LocalDate date = LocalDate.parse(text.length() > 10 ? text.substring(0, 10) : text);
+            int days = staleDays > 0 ? staleDays : DEFAULT_STALE_DAYS;
+            return date.isBefore(LocalDate.now().minusDays(days));
+        } catch (Exception e) {
+            return false;
+        }
     }
 }

@@ -1,4 +1,4 @@
-﻿# =============================================================
+﻿﻿# =============================================================
 # 银铃药守 · 一键演示启动脚本
 # 用法：双击根目录 start-demo.bat，或在 PowerShell 中执行本脚本
 # 作用：检查环境 → 启动后端 8080 → 启动前端 5173 → 打开浏览器
@@ -48,6 +48,33 @@ if (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.
     }
 } else {
     Write-Ok "JAVA_HOME = $env:JAVA_HOME"
+}
+
+# ---------------- 1.1 加载可选的大模型配置 ----------------
+# 想让智能体走真实大模型时，在本文件同目录放 agent-llm.env（不建议提交到仓库），内容示例：
+#   AGENT_LLM_ENABLED=true
+#   AGENT_LLM_PROVIDER=modelarts
+#   AGENT_LLM_ENDPOINT=https://api.modelarts-maas.com/v1
+#   AGENT_LLM_MODEL=deepseek-v3
+#   AGENT_LLM_API_KEY=你的Key
+# 不配置时智能体使用本地规则引擎，演示不受影响。
+$llmEnv = Join-Path $PSScriptRoot 'agent-llm.env'
+if (Test-Path $llmEnv) {
+    Get-Content $llmEnv -Encoding UTF8 | ForEach-Object {
+        $line = $_.Trim()
+        if ($line -and -not $line.StartsWith('#') -and $line.Contains('=')) {
+            $idx = $line.IndexOf('=')
+            $key = $line.Substring(0, $idx).Trim()
+            $value = $line.Substring($idx + 1).Trim()
+            if ($key) { Set-Item -Path "Env:$key" -Value $value }
+        }
+    }
+    Write-Ok "已加载大模型配置：$llmEnv"
+}
+if ($env:AGENT_LLM_ENABLED -eq 'true' -and $env:AGENT_LLM_API_KEY) {
+    Write-Ok "大模型通道已启用（$($env:AGENT_LLM_PROVIDER)，模型 $($env:AGENT_LLM_MODEL)）"
+} else {
+    Write-Warn '未配置大模型，智能体使用本地规则引擎（配置方式见 scripts\start-demo.ps1 顶部注释）'
 }
 
 $mvn = $null

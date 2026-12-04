@@ -10,7 +10,13 @@ export async function startRecording() {
     throw new Error('当前浏览器不支持录音，请换用 Chrome / Edge')
   }
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+    audio: {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      // 老人说话轻、离麦克风远：自动增益把音量拉齐，ASR 才不会只识别到半句
+      autoGainControl: true
+    },
     video: false
   })
 

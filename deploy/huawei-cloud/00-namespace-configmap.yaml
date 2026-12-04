@@ -1,0 +1,37 @@
+# 命名空间与非敏感配置。敏感信息一律放 Secret（见 01-secret.example.yaml）。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ylysh
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ylysh-config
+  namespace: ylysh
+data:
+  SPRING_PROFILES_ACTIVE: "prod"
+  SERVER_PORT: "8080"
+  HUAWEI_REGION: "cn-north-4"
+  HUAWEI_SIS_ENDPOINT: "https://sis-ext.cn-north-4.myhuaweicloud.com"
+  HUAWEI_MODERATION_ENDPOINT: "https://moderation.cn-north-4.myhuaweicloud.com"
+  HUAWEI_OCR_REGION: "cn-north-4"
+  HUAWEI_SMS_ENABLED: "false"
+  # 大模型：未配置 Key 时自动降级为规则规划，不影响任务执行
+  AGENT_LLM_ENABLED: "false"
+  AGENT_LLM_PROVIDER: "auto"
+  AGENT_LLM_ENDPOINT: "https://api.modelarts-maas.com/v1"
+  # 任务运行时
+  EDA_WORKER_THREADS: "8"
+  EDA_WORKER_POLL_MS: "1000"
+  EDA_WORKER_LEASE_SECONDS: "120"
+  EDA_RETRY_MAX_ATTEMPTS: "3"
+  EDA_TASK_TIMEOUT: "60"
+  EDA_MAX_STEPS: "6"
+  EDA_MAX_MODEL_CALLS: "2"
+  EDA_MAX_COST_UNITS: "20"
+  # 生产不跑工具级评测，避免对真实数据产生额外读压力
+  EDA_EVAL_EXECUTE: "false"
+  EDA_EVOLUTION_MIN_SAMPLES: "30"
+  LOG_FILE: "/app/logs/yinling-medguard.log"
+  TZ: "Asia/Shanghai"

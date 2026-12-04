@@ -1,6 +1,7 @@
 package com.example.ylysh.controller;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.example.ylysh.agent.AgentPersona;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.Elder;
@@ -37,10 +38,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AvatarController {
 
-    /** 语音记录状态：0-待确认 */
-    private static final int STATUS_PENDING = 0;
-    /** 自定义播报文案长度上限 */
-    private static final int CUSTOM_TEXT_MAX_LENGTH = 120;
+    /** 自定义播报文案长度上限：对话回复可能较长，放宽到 200 字 */
+    private static final int CUSTOM_TEXT_MAX_LENGTH = 200;
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
@@ -48,6 +47,8 @@ public class AvatarController {
     private final MedicationPlanService medicationPlanService;
     private final ElderService elderService;
     private final HuaweiCloudService huaweiCloudService;
+    /** 形象名与音色统一走配置，避免播报接口写死一套、前端标题写死另一套 */
+    private final AgentPersona persona;
 
     /**
      * 数字人播报。
@@ -65,8 +66,8 @@ public class AvatarController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("text", text);
         data.put("type", type);
-        data.put("voice", "华为云 SIS · 小琪");
-        data.put("avatar", "数字护士·银铃");
+        data.put("voice", persona.voice());
+        data.put("avatar", persona.avatar());
 
         try {
             byte[] audio = huaweiCloudService.synthesize(text);
@@ -96,7 +97,7 @@ public class AvatarController {
 
         List<VoiceRecord> records = voiceRecordService.list(Wrappers.<VoiceRecord>lambdaQuery()
                 .eq(VoiceRecord::getElderId, elderId)
-                .eq(VoiceRecord::getStatus, STATUS_PENDING)
+                .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_PENDING)
                 .orderByDesc(VoiceRecord::getCreatedAt)
                 .last("LIMIT 1"));
         if (!records.isEmpty() && records.get(0).getPlanId() != null) {

@@ -1,5 +1,7 @@
 server:
   port: 8080
+  # 反向代理后保留原始协议与主机，便于审计日志记录真实来源
+  forward-headers-strategy: framework
 
 spring:
   application:
@@ -19,6 +21,15 @@ spring:
   jackson:
     time-zone: GMT+8
     default-property-inclusion: non_null
+  flyway:
+    # 结构变更统一走 classpath:db/migration，启动时自动执行未应用的版本
+    enabled: true
+    locations: classpath:db/migration
+    # 已存在的库（含演示数据）自动建立基线，从 V2 开始增量升级，不重复建表
+    baseline-on-migrate: true
+    baseline-version: 1
+    validate-on-migrate: true
+    table: flyway_schema_history
 
 mybatis-plus:
   mapper-locations: classpath*:/mapper/**/*.xml
@@ -59,6 +70,14 @@ huawei:
     tts:
       # TTS 生成的 MP3 存放目录，留空则使用系统临时目录
       output-dir: ${HUAWEI_TTS_OUTPUT_DIR:}
+  # 短信通知（华为云 MSGSMS）：未配置时自动回退为留痕模拟通道
+  sms:
+    enabled: ${HUAWEI_SMS_ENABLED:false}
+    endpoint: ${HUAWEI_SMS_ENDPOINT:https://smsapi.cn-north-4.myhuaweicloud.com}
+    app-key: ${HUAWEI_SMS_APP_KEY:}
+    app-secret: ${HUAWEI_SMS_APP_SECRET:}
+    sign-name: ${HUAWEI_SMS_SIGN_NAME:}
+    template-id: ${HUAWEI_SMS_TEMPLATE_ID:}
 
 # IoT 设备上报签名：HMAC-SHA256 + 时间窗 + nonce 去重，本地联调可临时关闭
 iot:
@@ -79,11 +98,167 @@ agent:
     endpoint: ${AGENT_LLM_ENDPOINT:}
     api-key: ${AGENT_LLM_API_KEY:}
     model: ${AGENT_LLM_MODEL:}
+    # 轻量模型：短问题与结果润色走这里；留空则回退 AGENT_LLM_MODEL
+    light-model: ${AGENT_LLM_MODEL_LIGHT:}
+    # 推理强度：low/medium/high，仅对支持 reasoning_effort 的推理模型发送；留空不发送
+    reasoning-effort: ${AGENT_LLM_REASONING_EFFORT:}
+    # 双模型路由：priority=按配置顺序；least-inflight=当前并发最少优先
+    routing: ${AGENT_LLM_ROUTING:least-inflight}
+    # 轻量模型失败时回退主模型再试一次
+    light-fallback-to-primary: ${AGENT_LLM_LIGHT_FALLBACK:true}
     timeout-seconds: ${AGENT_LLM_TIMEOUT:20}
     max-tokens: ${AGENT_LLM_MAX_TOKENS:500}
+    # 向量模型：配置后知识库启用语义检索（OpenAI 兼容 /embeddings），留空则仅用关键词
+    embedding-model: ${AGENT_LLM_EMBEDDING_MODEL:}
+    # 备用端点：主端点失败时按顺序切换，全空则只走主端点（列表用 YAML 声明，不用环境变量）
+    # 只填 endpoint + model 的条目视为不可用并被忽略，便于用 Profile 临时关掉某一家
+    fallbacks:
+      - name: ${AGENT_LLM_FALLBACK_NAME:deepseek}
+        endpoint: ${AGENT_LLM_FALLBACK_ENDPOINT:}
+        api-key: ${AGENT_LLM_FALLBACK_API_KEY:}
+        model: ${AGENT_LLM_FALLBACK_MODEL:}
+    # 熔断：连续失败 failure-threshold 次后，该端点冷却 cooldown-seconds 秒不再尝试
+    circuit:
+      failure-threshold: ${AGENT_LLM_FAILURE_THRESHOLD:2}
+      cooldown-seconds: ${AGENT_LLM_COOLDOWN_SECONDS:60}
+  # 会话记忆落盘路径：应用重启后仍能恢复最近的多轮对话
+  memory:
+    path: ${AGENT_MEMORY_PATH:./data/agent-sessions.json}
+
+# 可进化决策体（EDA）：任务运行时、预算、重试与进化门禁
+# 同一个 jar 通过 EDA_WORKER_ENABLED 决定是否承担 Worker 角色，API 与 Worker 可分开部署
+eda:
+  worker:
+    enabled: ${EDA_WORKER_ENABLED:true}
+    threads: ${EDA_WORKER_THREADS:8}
+    batch-size: ${EDA_WORKER_BATCH:4}
+    poll-interval-ms: ${EDA_WORKER_POLL_MS:1000}
+    lease-seconds: ${EDA_WORKER_LEASE_SECONDS:120}
+  watchdog:
+    enabled: ${EDA_WATCHDOG_ENABLED:true}
+    interval-ms: ${EDA_WATCHDOG_INTERVAL_MS:15000}
+  retry:
+    # 最大执行次数含首次；退避按 2^n 增长，上限 60 秒
+    max-attempts: ${EDA_RETRY_MAX_ATTEMPTS:3}
+    backoff-seconds: ${EDA_RETRY_BACKOFF_SECONDS:2}
+  task:
+    default-timeout-seconds: ${EDA_TASK_TIMEOUT:60}
+    max-per-minute: ${EDA_TASK_MAX_PER_MINUTE:10}
+  budget:
+    max-steps-per-task: ${EDA_MAX_STEPS:6}
+    max-model-calls-per-task: ${EDA_MAX_MODEL_CALLS:2}
+    max-cost-units-per-task: ${EDA_MAX_COST_UNITS:20}
+    # 单实例日配额，防止脚本刷任务把表打爆；多副本时实际上限为副本数×该值
+    max-tasks-per-day: ${EDA_MAX_TASKS_PER_DAY:5000}
+  tool:
+    default-version: ${EDA_TOOL_VERSION:1.0}
+    timeout-ms: ${EDA_TOOL_TIMEOUT_MS:8000}
+    # 单工具版本覆盖，格式 name=ver,name=ver
+    versions: ${EDA_TOOL_VERSIONS:}
+  eval:
+    max-cases: ${EDA_EVAL_MAX_CASES:60}
+    execute-tools: ${EDA_EVAL_EXECUTE:true}
+    tool-timeout-ms: ${EDA_EVAL_TOOL_TIMEOUT_MS:5000}
+  evolution:
+    # 样本不足时门禁只标 INSUFFICIENT_EVIDENCE，不放行
+    min-samples: ${EDA_EVOLUTION_MIN_SAMPLES:30}
+    benefit-threshold: ${EDA_EVOLUTION_BENEFIT:0.03}
+    accuracy-epsilon: ${EDA_EVOLUTION_EPSILON:0.02}
+    default-gray-percent: ${EDA_EVOLUTION_GRAY:20}
+
+# 照护业务阈值：集中配置，社区可按人群调整；不配置时沿用历史默认值
+care:
+  alert:
+    # 主动巡检：风险分达到该值即预警
+    score-threshold: ${CARE_ALERT_SCORE_THRESHOLD:40}
+    # 近 14 天漏服次数达到该值也预警
+    missed-threshold: ${CARE_ALERT_MISSED_THRESHOLD:3}
+  missed:
+    # 漏服判定按药物关键性分级：L1 关键药最严，L3 低风险最宽
+    critical-suspected-minutes: ${CARE_MISSED_CRITICAL_SUSPECTED:10}
+    critical-severe-minutes: ${CARE_MISSED_CRITICAL_SEVERE:20}
+    suspected-minutes: ${CARE_MISSED_SUSPECTED:15}
+    severe-minutes: ${CARE_MISSED_SEVERE:30}
+    routine-suspected-minutes: ${CARE_MISSED_ROUTINE_SUSPECTED:60}
+    routine-severe-minutes: ${CARE_MISSED_ROUTINE_SEVERE:120}
+  photo:
+    match-threshold: ${CARE_PHOTO_MATCH:0.62}
+    review-threshold: ${CARE_PHOTO_REVIEW:0.38}
+  knowledge:
+    semantic-min: ${CARE_KNOWLEDGE_SEMANTIC_MIN:0.35}
+  # 智能体编排：工具下发与结果缓存
+  agent:
+    # 工具结果缓存秒数：同一老人在该时间内重复提问不重复查库
+    tool-cache-seconds: ${CARE_AGENT_TOOL_CACHE_SECONDS:60}
+    # 单次下发给模型的工具上限；工具总量接近一百个，收窄到 12 个可减少提示词与误选。
+    # 设为 0 关闭裁剪，回到历史全量行为
+    max-tools-per-call: ${CARE_AGENT_MAX_TOOLS_PER_CALL:12}
+    # 数字人形象与唤醒配置：前端启动时读取，换社区/换形象只改这里
+    persona:
+      name: ${CARE_AGENT_PERSONA_NAME:小铃}
+      avatar: ${CARE_AGENT_PERSONA_AVATAR:数字护士·银铃}
+      voice: ${CARE_AGENT_PERSONA_VOICE:华为云 SIS · 小琪}
+      # 唤醒词，逗号分隔；少于 2 字的会被忽略，全部无效时回退内置词表
+      wake-words: ${CARE_AGENT_PERSONA_WAKE_WORDS:小铃,银铃,药守,小银}
+      # 欢迎语模板，可用 {name} 与 {elder} 占位；留空使用默认句式
+      greeting: ${CARE_AGENT_PERSONA_GREETING:}
+      # 华为云 SIS 音色枚举名；无效值自动回退 CHINESE_XIAOQI_COMMON
+      voice-code: ${CARE_AGENT_PERSONA_VOICE_CODE:CHINESE_XIAOQI_COMMON}
+      # 语速/音调/音量 0~100，适老化可把语速调到 40 左右
+      tts-speed: ${CARE_AGENT_PERSONA_TTS_SPEED:50}
+      tts-pitch: ${CARE_AGENT_PERSONA_TTS_PITCH:50}
+      tts-volume: ${CARE_AGENT_PERSONA_TTS_VOLUME:50}
 
 # 用药风险模型：离线训练产物路径（首次训练后自动生成，可随包发布）
 # 未训练或文件损坏时自动回退规则评分，不影响演示
 risk:
   model:
     path: ${RISK_MODEL_PATH:./model/risk-model.json}
+
+# 可观测性：/actuator/health 供容器探针使用，/actuator/prometheus 供监控抓取
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+    metrics:
+      access: read_only
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  observations:
+    annotations:
+      # 让 @Observed 生效：生成方法级观测（配合 tracing 生成 Span）
+      enabled: true
+  health:
+    redis:
+      # 默认使用内存限流，不检查 Redis；切换共享状态后再打开
+      enabled: ${HEALTH_REDIS_ENABLED:false}
+  tracing:
+    # 接入 OTLP/Jaeger 等后端后打开；关闭时 @Observed 只做本地观测，不产生额外开销
+    enabled: ${TRACING_ENABLED:false}
+    sampling:
+      probability: ${TRACING_SAMPLE:0.1}
+  otlp:
+    tracing:
+      endpoint: ${OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
+
+# OpenAPI 3 契约：生产环境默认关闭，避免暴露内部接口结构
+springdoc:
+  api-docs:
+    enabled: true
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+
+
+app:
+  # 跨实例共享状态：memory-进程内（默认），redis-多副本共享限流配额
+  shared-state: ${APP_SHARED_STATE:memory}
+  cors:
+    # 允许跨域的前端来源，多个用逗号分隔；部署时用 APP_CORS_ALLOWED_ORIGINS 覆盖
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}

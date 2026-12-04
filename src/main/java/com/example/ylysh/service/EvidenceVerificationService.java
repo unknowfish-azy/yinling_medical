@@ -6,10 +6,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,23 +23,26 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class EvidenceVerificationService {
 
-    /** 常见剂型后缀，用于提取药名主干 */
-    private static final Pattern FORM_SUFFIX = Pattern.compile(
-            "(片剂|分散片|缓释片|控释片|咀嚼片|泡腾片|含片|胶囊|颗粒|口服液|糖浆|软膏|乳膏|凝胶|"
-                    + "喷雾剂|气雾剂|滴眼液|滴耳液|滴鼻液|注射液|粉针剂|粉针|栓|散剂|贴剂|贴膏|"
-                    + "膜剂|洗剂|酊剂|混悬液|干混悬剂|滴剂|合剂|溶液|胶浆|茶剂|片|丸|散|锭)+$");
-
     /** 剂量描述，如 1片、2粒、10ml、0.5g */
     private static final Pattern DOSE_PATTERN = Pattern.compile(
             "(\\d+(?:\\.\\d+)?)\\s*(片|粒|袋|支|丸|毫升|ml|毫克|mg|克|g)", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern HAN_PATTERN = Pattern.compile("[\\u4e00-\\u9fa5]");
-
-    /** 匹配阈值：>=0.62 判为一致，>=0.38 判为需复核，其余判为不一致 */
-    private static final double MATCH_THRESHOLD = 0.62;
-    private static final double REVIEW_THRESHOLD = 0.38;
+    /** 匹配阈值：>=match 判为一致，>=review 判为需复核，其余判为不一致（可在 care.photo.* 配置） */
+    private static final double DEFAULT_MATCH_THRESHOLD = OcrTextMatcher.DEFAULT_MATCH_THRESHOLD;
+    private static final double DEFAULT_REVIEW_THRESHOLD = OcrTextMatcher.DEFAULT_REVIEW_THRESHOLD;
 
     private final HuaweiOcrService ocrService;
+    private final com.example.ylysh.config.CareThresholds thresholds;
+
+    private double matchThreshold() {
+        return thresholds == null || thresholds.getPhotoMatchThreshold() <= 0
+                ? DEFAULT_MATCH_THRESHOLD : thresholds.getPhotoMatchThreshold();
+    }
+
+    private double reviewThreshold() {
+        return thresholds == null || thresholds.getPhotoReviewThreshold() <= 0
+                ? DEFAULT_REVIEW_THRESHOLD : thresholds.getPhotoReviewThreshold();
+    }
 
     /**
      * 核验一张服药照片。
@@ -56,6 +57,29 @@ public class EvidenceVerificationService {
         String expected = safe(expectedMedicine);
         result.put("expectedMedicine", expected);
         result.put("expectedDosage", safe(expectedDosage));
+
+        // 图像质量前置：拍糊/过暗/过小直接说清楚怎么重拍，不必白跑一次云端 OCR
+        ImageQuality.Report quality = ImageQuality.analyze(imageBytes);
+        Map<String, Object> qualityMap = new LinkedHashMap<>();
+        qualityMap.put("verdict", quality.verdict());
+        qualityMap.put("width", quality.width());
+        qualityMap.put("height", quality.height());
+        qualityMap.put("brightness", quality.brightness());
+        qualityMap.put("sharpness", quality.sharpness());
+        qualityMap.put("text", quality.text());
+        result.put("imageQuality", qualityMap);
+        if (!quality.ok()) {
+            result.put("status", "unreadable");
+            result.put("statusText", "照片质量不足");
+            result.put("confidence", 0);
+            result.put("recognizedMedicine", "");
+            result.put("recognizedText", "");
+            result.put("doseCheck", "未执行剂量比对");
+            result.put("detail", quality.text() + "。" + quality.suggestion()
+                    + "（未调用云端识别，避免对同一张照片反复识别）");
+            result.put("latencyMs", System.currentTimeMillis() - start);
+            return result;
+        }
 
         List<String> lines;
         try {
@@ -87,7 +111,7 @@ public class EvidenceVerificationService {
             return result;
         }
 
-        if (lines.isEmpty() || countHan(recognizedText) < 2) {
+        if (lines.isEmpty() || !OcrTextMatcher.readable(lines)) {
             result.put("status", "unreadable");
             result.put("statusText", "未能识别");
             result.put("confidence", 0);
@@ -98,19 +122,9 @@ public class EvidenceVerificationService {
             return result;
         }
 
-        String core = core(expected);
-        String bestLine = "";
-        double bestScore = 0;
-        for (String line : lines) {
-            if (countHan(line) < 2) {
-                continue;
-            }
-            double score = similarity(core, line);
-            if (score > bestScore) {
-                bestScore = score;
-                bestLine = line;
-            }
-        }
+        // 比对规则集中在 OcrTextMatcher，离线评测集与线上核验走同一套
+        String bestLine = OcrTextMatcher.bestLine(expected, lines);
+        double bestScore = OcrTextMatcher.bestScore(expected, lines);
 
         String doseCheck = checkDosage(recognizedText, expectedDosage);
         result.put("recognizedMedicine", truncate(bestLine, 40));
@@ -119,17 +133,18 @@ public class EvidenceVerificationService {
         String status;
         int confidence;
         String detail;
-        if (bestScore >= MATCH_THRESHOLD) {
-            status = "matched";
+        String verdict = OcrTextMatcher.decide(bestScore, matchThreshold(), reviewThreshold());
+        if (OcrTextMatcher.MATCHED.equals(verdict)) {
+            status = OcrTextMatcher.MATCHED;
             confidence = Math.min(99, (int) Math.round(88 + bestScore * 11));
             detail = "识别到「" + brief(bestLine) + "」，与计划「" + expected + "」一致；" + doseCheck;
-        } else if (bestScore >= REVIEW_THRESHOLD) {
-            status = "uncertain";
+        } else if (OcrTextMatcher.UNCERTAIN.equals(verdict)) {
+            status = OcrTextMatcher.UNCERTAIN;
             confidence = (int) Math.round(45 + bestScore * 30);
             detail = "识别到「" + brief(bestLine) + "」，与计划「" + expected
                     + "」仅部分匹配，建议家属复核照片后再确认。";
         } else {
-            status = "mismatch";
+            status = OcrTextMatcher.MISMATCH;
             confidence = Math.min(95, (int) Math.round(62 + (1 - bestScore) * 30));
             detail = bestLine.isBlank()
                     ? "照片中未识别到与计划「" + expected + "」相符的文字，请核对是否吃错药或重拍。"
@@ -155,45 +170,6 @@ public class EvidenceVerificationService {
             case "degraded" -> "云端不可用";
             default -> "未关联计划";
         };
-    }
-
-    /** 提取药名主干：去掉剂型后缀，便于"阿司匹林肠溶片"与"阿司匹林"互相匹配 */
-    private String core(String medicine) {
-        String normalized = normalize(medicine);
-        String core = FORM_SUFFIX.matcher(normalized).replaceAll("");
-        if (core.length() < 2) {
-            return normalized;
-        }
-        return core;
-    }
-
-    private double similarity(String core, String line) {
-        String normalizedLine = normalize(line);
-        if (normalizedLine.contains(core)) {
-            return 1.0;
-        }
-        String lineCore = FORM_SUFFIX.matcher(normalizedLine).replaceAll("");
-        if (lineCore.length() >= 2 && (core.contains(lineCore) || lineCore.contains(core))) {
-            return 0.9;
-        }
-        return Math.max(dice(bigrams(core), bigrams(lineCore)), dice(bigrams(core), bigrams(normalizedLine)));
-    }
-
-    private Set<String> bigrams(String text) {
-        Set<String> grams = new LinkedHashSet<>();
-        for (int i = 0; i < text.length() - 1; i++) {
-            grams.add(text.substring(i, i + 2));
-        }
-        return grams;
-    }
-
-    /** Dice 系数：2×交集 / (集合大小之和) */
-    private double dice(Set<String> left, Set<String> right) {
-        if (left.isEmpty() || right.isEmpty()) {
-            return 0;
-        }
-        long overlap = left.stream().filter(right::contains).count();
-        return 2.0 * overlap / (left.size() + right.size());
     }
 
     /**
@@ -225,25 +201,10 @@ public class EvidenceVerificationService {
 
     private String pickDisplayLine(List<String> lines) {
         return lines.stream()
-                .filter(line -> countHan(line) >= 2)
+                .filter(line -> OcrTextMatcher.hanCount(line) >= 2)
                 .max((left, right) -> Integer.compare(left.length(), right.length()))
                 .map(line -> truncate(line, 40))
                 .orElse("");
-    }
-
-    private int countHan(String text) {
-        int count = 0;
-        Matcher matcher = HAN_PATTERN.matcher(safe(text));
-        while (matcher.find()) {
-            count++;
-        }
-        return count;
-    }
-
-    private String normalize(String text) {
-        return safe(text)
-                .replaceAll("[\\s\\p{Punct}，。；：、（）【】《》·]", "")
-                .toUpperCase();
     }
 
     private String safe(String text) {

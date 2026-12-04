@@ -23,7 +23,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class MedicationStockService {
 
-    private static final int PLAN_STATUS_ENABLED = 1;
     /** 24 小时内已生成过补药工单则不再重复建单 */
     private static final int REFILL_DEDUPE_HOURS = 24;
 
@@ -41,7 +40,7 @@ public class MedicationStockService {
             return List.of();
         }
         List<MedicationPlan> plans = medicationPlanService.listByElderIds(elderIds).stream()
-                .filter(plan -> Integer.valueOf(PLAN_STATUS_ENABLED).equals(plan.getStatus()))
+                .filter(plan -> Integer.valueOf(MedicationPlan.STATUS_ENABLED).equals(plan.getStatus()))
                 .filter(plan -> plan.getStockQuantity() != null)
                 .filter(plan -> plan.getMedicineName() != null && !plan.getMedicineName().isBlank())
                 .toList();

@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend:
+    name: 后端编译与单元测试
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # 单元测试全部使用 Mock，不依赖数据库；数据库结构由启动时的 Flyway 迁移保证
+      - name: 编译并运行测试
+        run: mvn -B --no-transfer-progress test
+
+      - name: 上传测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports
+          if-no-files-found: ignore
+
+  agent-baseline:
+    name: 智能体基线评测与门禁
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # 离线规则通道 + 知识检索，不依赖数据库与大模型；-Dbaseline.gate=true 时
+      # 任一门禁未达标、或核心指标较仓库内上一版基线下降超过 2pp 都会让构建失败。
+      - name: 基线评测与门禁校验
+        run: mvn -B --no-transfer-progress -Dtest=BaselineEvaluationTest -Dbaseline.gate=true test
+
+      - name: 上传基线评测报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-baseline-report
+          path: docs/evaluation/
+          if-no-files-found: ignore
+
+  frontend:
+    name: 前端依赖安装与构建
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ylysh-web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: ylysh-web/package-lock.json
+
+      - name: 安装依赖
+        run: npm ci
+
+      # 前端回归：口型、唤醒词、SSE 解析、动效收敛这些纯逻辑都靠 vitest 守着。
+      # 只跑 build 只能保证能编译，逻辑回归会静默通过。
+      - name: 单元测试
+        run: npx vitest run
+
+      - name: 生产构建
+        run: npm run build

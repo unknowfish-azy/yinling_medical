@@ -1,0 +1,147 @@
+package com.example.ylysh.agent;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 证据链：把本轮「查了什么、引用了哪条知识、数字校验过没过」整理成可展示、可审计的结构。
+ * <p>
+ * 与 {@link AgentEvidence} 的分工：
+ * <ul>
+ *   <li>{@code AgentEvidence} 挂在单个工具结果上，回答"这条数据从哪来"；</li>
+ *   <li>本类汇总整轮问答，回答"这版答复凭什么"。</li>
+ * </ul>
+ * 只输出工具步骤、知识引用和校验结论，不输出模型原始思维链。
+ */
+public final class AgentEvidenceChain {
+
+    /** 单轮最多展示的知识引用条数，避免证据面板被长列表淹没 */
+    public static final int MAX_CITATIONS = 5;
+
+    private static final String KNOWLEDGE_TOOL = "knowledge.search";
+    private static final String NOTE = "仅展示可核验依据，不含模型原始思维链";
+
+    private AgentEvidenceChain() {
+    }
+
+    /** 汇总本轮证据链；任何入参为空都返回结构完整的空证据，不抛异常 */
+    public static Map<String, Object> build(List<Map<String, Object>> steps,
+                                            List<Map<String, Object>> results,
+                                            GroundingGuard.Check check) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("tools", tools(steps));
+        data.put("citations", citations(results));
+        data.put("sources", AgentEvidence.summarize(results));
+        data.put("verification", verification(check));
+        data.put("note", NOTE);
+        return data;
+    }
+
+    /**
+     * 缓存命中时的证据链：优先复用写入缓存时的完整证据；旧缓存没有证据时，
+     * 至少把本轮计划工具标成 cached 上报，避免前端证据面板完全空白。
+     */
+    public static Map<String, Object> forCached(List<String> tools,
+                                                Map<String, Object> cachedEvidence) {
+        if (cachedEvidence != null && !cachedEvidence.isEmpty()) {
+            return cachedEvidence;
+        }
+        List<Map<String, Object>> steps = new ArrayList<>();
+        if (tools != null) {
+            for (String tool : tools) {
+                if (tool == null || tool.isBlank()) {
+                    continue;
+                }
+                Map<String, Object> step = new LinkedHashMap<>();
+                step.put("tool", tool);
+                step.put("title", "");
+                step.put("status", "cached");
+                steps.add(step);
+            }
+        }
+        return build(steps, List.of(), null);
+    }
+
+    private static List<Map<String, Object>> tools(List<Map<String, Object>> steps) {
+        if (steps == null || steps.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Map<String, Object>> byTool = new LinkedHashMap<>();
+        for (Map<String, Object> step : steps) {
+            if (step == null) {
+                continue;
+            }
+            String tool = string(step.get("tool"));
+            if (tool.isBlank()) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", tool);
+            row.put("title", string(step.get("title")));
+            row.put("status", string(step.get("status")));
+            byTool.put(tool, row);
+        }
+        return new ArrayList<>(byTool.values());
+    }
+
+    private static List<Map<String, Object>> citations(List<Map<String, Object>> results) {
+        if (results == null || results.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Map<String, Object>> byTitle = new LinkedHashMap<>();
+        for (Map<String, Object> result : results) {
+            if (result == null || !KNOWLEDGE_TOOL.equals(string(result.get("tool")))) {
+                continue;
+            }
+            if (!(result.get("data") instanceof Map<?, ?> data)) {
+                continue;
+            }
+            if (!(data.get("citations") instanceof List<?> rows)) {
+                continue;
+            }
+            for (Object item : rows) {
+                if (!(item instanceof Map<?, ?> citation)) {
+                    continue;
+                }
+                String title = string(citation.get("title"));
+                if (title.isBlank() || byTitle.containsKey(title)) {
+                    continue;
+                }
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("title", title);
+                row.put("source", string(citation.get("source")));
+                row.put("issuer", string(citation.get("issuer")));
+                row.put("reviewedAt", string(citation.get("reviewedAt")));
+                row.put("stale", Boolean.TRUE.equals(citation.get("stale")));
+                byTitle.put(title, row);
+                if (byTitle.size() >= MAX_CITATIONS) {
+                    return new ArrayList<>(byTitle.values());
+                }
+            }
+        }
+        return new ArrayList<>(byTitle.values());
+    }
+
+    private static Map<String, Object> verification(GroundingGuard.Check check) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        boolean passed = check == null || check.grounded();
+        data.put("passed", passed);
+        List<String> checks = new ArrayList<>();
+        checks.add("grounding");
+        if (check != null && check.attributed() > 0) {
+            checks.add("fact-attribution");
+        }
+        data.put("checks", checks);
+        data.put("groundedRate", check == null ? 100.0 : check.groundedRate());
+        data.put("checked", check == null ? 0 : check.checked());
+        data.put("misattributed", check == null ? 0 : check.misattributed().size());
+        data.put("ungrounded", check == null ? 0 : check.ungrounded().size());
+        return data;
+    }
+
+    private static String string(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+}

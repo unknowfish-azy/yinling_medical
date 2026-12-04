@@ -33,7 +33,16 @@
 
     <template v-else>
       <el-alert
-        v-if="track?.geofenceAlert"
+        v-if="loadFailed"
+        type="warning"
+        show-icon
+        :closable="false"
+        class="fence-alert"
+        title="定位数据加载失败"
+        description="当前页面的轨迹与统计暂时不可用，请点击右上角「刷新」重试。"
+      />
+      <el-alert
+        v-else-if="track?.geofenceAlert"
         type="error"
         show-icon
         :closable="false"
@@ -220,6 +229,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { VideoPause, VideoPlay } from '@element-plus/icons-vue'
 import TrajectoryMap from '../components/TrajectoryMap.vue'
@@ -234,6 +244,7 @@ import {
   simulateLocationTrail
 } from '../api/location'
 
+const route = useRoute()
 const elders = ref(getElders())
 
 function todayStr() {
@@ -241,7 +252,14 @@ function todayStr() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
-const elderId = ref(elders.value[0]?.id || null)
+/** 支持 /location?elderId=xx 下钻：只接受当前账号已绑定的老人 */
+function initialElderId() {
+  const queryId = Number(route.query.elderId)
+  if (queryId && elders.value.some((elder) => Number(elder.id) === queryId)) return queryId
+  return elders.value[0]?.id || null
+}
+
+const elderId = ref(initialElderId())
 const date = ref(todayStr())
 const loading = ref(false)
 const seeding = ref(false)
@@ -279,24 +297,43 @@ function formatDateLabel(value) {
   return `${year} 年 ${Number(month)} 月 ${Number(day)} 日`
 }
 
+// 快速切换老人/日期时丢弃过期响应，避免旧轨迹覆盖新选择
+let loadSeq = 0
+const loadFailed = ref(false)
+
 async function loadTrack() {
-  if (!elderId.value) return
-  loading.value = true
+  const targetElderId = elderId.value
+  const targetDate = date.value
+  const seq = ++loadSeq
+  if (!targetElderId) {
+    loading.value = false
+    return
+  }
   pause()
+  loading.value = true
+  loadFailed.value = false
+  // 先清空，加载期间不展示上一位老人/上一天的轨迹
+  track.value = null
+  latest.value = null
+  recentDays.value = []
+  playIndex.value = 0
   try {
     const [trackData, latestData, days] = await Promise.all([
-      getLocationTrack(elderId.value, date.value),
-      getLatestLocation(elderId.value),
-      getLocationDays(elderId.value, 14)
+      getLocationTrack(targetElderId, targetDate),
+      getLatestLocation(targetElderId),
+      getLocationDays(targetElderId, 14)
     ])
+    if (seq !== loadSeq) return
     track.value = trackData
     latest.value = latestData
     recentDays.value = days
     playIndex.value = Math.max((trackData?.points?.length || 1) - 1, 0)
   } catch (error) {
+    if (seq !== loadSeq) return
+    loadFailed.value = true
     ElMessage.error(error?.response?.data?.message || '定位数据加载失败')
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -326,9 +363,10 @@ function pause() {
 }
 
 async function generateDemoTrail() {
+  if (!elderId.value) return
   seeding.value = true
   try {
-    const result = await simulateLocationTrail(date.value)
+    const result = await simulateLocationTrail(date.value, elderId.value)
     if (result.code !== 0) {
       ElMessage.error(result.message || '生成失败')
       return
@@ -748,6 +786,146 @@ onBeforeUnmount(pause)
 
   .map-wrap {
     height: 360px;
+  }
+}
+
+/* ===== 2026-11 视觉改版：静谧医疗科技 ===== */
+/* 地图与轨迹容器尺寸不动，只优化卡片外壳、时间线与地址信息条 */
+.page-sub {
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+.stat-card {
+  padding: 18px 20px 17px;
+  box-shadow: 0 1px 2px rgba(10, 47, 43, 0.04), 0 16px 34px -26px rgba(10, 47, 43, 0.34);
+}
+
+.stat-card.is-alert {
+  border-color: rgba(217, 85, 99, 0.26);
+  background: linear-gradient(180deg, rgba(217, 85, 99, 0.07), rgba(255, 253, 248, 0.98) 64%);
+}
+
+.stat-label {
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+}
+
+.stat-value {
+  font-size: 30px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-ink, #082521);
+}
+
+.stat-value small {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.stat-time {
+  font-size: 26px;
+}
+
+.stat-foot {
+  font-size: 11px;
+}
+
+.panel {
+  box-shadow: 0 1px 2px rgba(10, 47, 43, 0.04), 0 14px 30px -26px rgba(10, 47, 43, 0.3);
+}
+
+.panel-head {
+  margin-bottom: 14px;
+}
+
+.panel-head h3 {
+  font-size: 15.5px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  color: var(--app-ink, #082521);
+}
+
+.map-wrap {
+  background: var(--app-surface-2, #faf7ef);
+  box-shadow: inset 0 0 0 1px var(--app-border, rgba(16, 39, 36, 0.09));
+}
+
+.playback {
+  padding: 9px 14px;
+  background: var(--app-surface-2, #faf7ef);
+}
+
+.playback-time {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--app-primary, #0f766e);
+}
+
+.current-address {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+}
+
+.meta-row {
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--app-border, rgba(16, 39, 36, 0.09));
+}
+
+.meta-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.meta-row b {
+  font-variant-numeric: tabular-nums;
+}
+
+.stop-item,
+.fence-item {
+  padding: 11px 12px;
+  background: var(--app-surface-2, #faf7ef);
+}
+
+.stop-index {
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 3px rgba(217, 154, 78, 0.16);
+}
+
+.stop-address,
+.fence-name {
+  font-weight: 650;
+}
+
+.day-chip {
+  padding: 8px 13px;
+  background: var(--app-surface-2, #faf7ef);
+  transition: transform var(--app-transition, 0.24s ease),
+    border-color var(--app-transition, 0.24s ease),
+    background var(--app-transition, 0.24s ease),
+    color var(--app-transition, 0.24s ease);
+}
+
+.day-chip:hover {
+  transform: translateY(-1px);
+}
+
+.day-chip.active {
+  border-color: rgba(15, 118, 110, 0.28);
+  color: var(--app-primary, #0f766e);
+}
+
+@media (max-width: 720px) {
+  .stat-value {
+    font-size: 26px;
+  }
+
+  .stat-time {
+    font-size: 23px;
   }
 }
 </style>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  日志格式：每条日志带 traceId，便于把一次请求的接入、业务与错误日志串起来排查。
+  控制台与文件使用同一套格式；文件路径由 logging.file.name 决定（生产建议挂载到持久卷）。
+-->
+<configuration>
+    <property name="CONSOLE_LOG_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-no-trace}] %logger{36} - %msg%n"/>
+    <property name="FILE_LOG_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-no-trace}] %logger{36} - %msg%n"/>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <!-- base.xml 内含 console + file 两个 appender，未配置 logging.file.name 时文件落到临时目录 -->
+    <include resource="org/springframework/boot/logging/logback/base.xml"/>
+</configuration>

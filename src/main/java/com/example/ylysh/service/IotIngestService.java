@@ -6,15 +6,19 @@ import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.EmergencyEvent;
 import com.example.ylysh.entity.IotDevice;
 import com.example.ylysh.entity.IotEvent;
+import com.example.ylysh.entity.NotifyBlockRule;
 import com.example.ylysh.entity.VoiceRecord;
+import io.micrometer.observation.annotation.Observed;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * IoT 事件接入服务：设备上报统一入口。
@@ -35,6 +39,9 @@ public class IotIngestService {
     /** 语音记录：0-待确认，3-已确认 */
     private static final int RECORD_PENDING = 0;
     private static final int RECORD_CONFIRMED = 3;
+    /** 设备可上报的事件类型；提前校验，避免无效类型触发去重与屏蔽规则命中计数 */
+    private static final Set<String> SUPPORTED_TYPES = Set.of(
+            "box_open", "heart_rate", "temp", "fall", "sos", "location", "offline");
 
     private final IotDeviceService iotDeviceService;
     private final IotEventService iotEventService;
@@ -45,12 +52,16 @@ public class IotIngestService {
     private final EventStreamService eventStreamService;
     private final CommunityWorkOrderService communityWorkOrderService;
     private final LocationService locationService;
+    private final NotifyBlockRuleService blockRuleService;
+    private final IotEventDeduper eventDeduper;
+    private final AlertRuleService alertRuleService;
 
     /**
      * 处理一条设备上报。
      *
      * @throws IllegalArgumentException 设备未注册或事件类型不支持
      */
+    @Observed(name = "iot.ingest", contextualName = "iot-ingest")
     public Map<String, Object> report(IotEvent input) {
         if (input == null || input.getDeviceSn() == null || input.getDeviceSn().isBlank()) {
             throw new IllegalArgumentException("缺少设备序列号 deviceSn");
@@ -62,6 +73,9 @@ public class IotIngestService {
         String type = input.getEventType() == null ? "" : input.getEventType().trim();
         if (type.isEmpty()) {
             throw new IllegalArgumentException("缺少事件类型 eventType");
+        }
+        if (!SUPPORTED_TYPES.contains(type)) {
+            throw new IllegalArgumentException("不支持的事件类型：" + type);
         }
 
         Long elderId = device.getElderId();
@@ -77,6 +91,46 @@ public class IotIngestService {
         event.setHandled(0);
         event.setLevel("normal");
 
+        // 统一屏蔽规则：先于业务联动执行，命中后只留事件流水，不生成工单、不通知家属。
+        // SOS / 跌倒属于安全事件，规则永远不生效。
+        IotEventDeduper.Result dedupe = eventDeduper.inspect(device, type, input, now);
+        String ingestText = type + " " + device.getDeviceSn() + " "
+                + (input.getValueText() == null ? "" : input.getValueText()) + " "
+                + (input.getValueInt() == null ? "" : input.getValueInt());
+        NotifyBlockRule blockRule = blockRuleService.matchIngest(type, device.getDeviceSn(), elderId, ingestText);
+        if (blockRule != null && !blockRuleService.isSafetyEvent(type)) {
+            event.setFingerprint(dedupe.fingerprint());
+            event.setValueText((input.getValueText() == null ? type : input.getValueText())
+                    + "（命中屏蔽规则 #" + blockRule.getId() + "：" + safeNote(blockRule.getNote()) + "）");
+            event.setHandled(0);
+            iotEventService.save(event);
+            touchDevice(device, type, now);
+            Map<String, Object> blocked = baseResult(event, device, elder, type, now);
+            blocked.put("blocked", true);
+            blocked.put("blockRuleId", blockRule.getId());
+            blocked.put("blockReason", blockRule.getNote());
+            blocked.put("deviceTrust", dedupe.trust());
+            return blocked;
+        }
+
+        // 跨源重复上报：同一老人短时间内多台设备报同一件事，归并到先到的主事件。
+        if (dedupe.duplicate()) {
+            event.setFingerprint(dedupe.fingerprint());
+            event.setCanonicalId(dedupe.canonicalId());
+            event.setDedupeNote(dedupe.note());
+            event.setValueText((input.getValueText() == null ? type : input.getValueText())
+                    + "（重复上报已合并）");
+            event.setHandled(1);
+            iotEventService.save(event);
+            touchDevice(device, type, now);
+            Map<String, Object> merged = baseResult(event, device, elder, type, now);
+            merged.put("duplicateOf", dedupe.canonicalId());
+            merged.put("dedupeNote", dedupe.note());
+            merged.put("deviceTrust", dedupe.trust());
+            return merged;
+        }
+        event.setFingerprint(dedupe.fingerprint());
+
         Long emergencyId = null;
         Long workOrderId = null;
         int autoConfirmed = 0;
@@ -91,7 +145,16 @@ public class IotIngestService {
             case "heart_rate" -> {
                 int bpm = input.getValueInt() == null ? 0 : input.getValueInt();
                 event.setValueText("心率 " + bpm + " bpm");
-                if (bpm <= 0) {
+                AlertRuleService.Decision decision = alertRuleService.evaluate(type, Map.of("value", bpm));
+                if (decision != null) {
+                    Map<String, Object> linked = applyDecision(decision, event, "heart", elder, device,
+                            "智能手环心率异常：" + bpm + " bpm",
+                            "设备 " + device.getDeviceSn() + " 检测到心率 " + bpm + " bpm，超出安全阈值，需立即联系老人。");
+                    if (linked != null) {
+                        emergencyId = (Long) linked.get("emergencyId");
+                        workOrderId = (Long) linked.get("workOrderId");
+                    }
+                } else if (bpm <= 0) {
                     event.setLevel("warning");
                 } else if (bpm < 45 || bpm > 120) {
                     event.setLevel("danger");
@@ -110,7 +173,17 @@ public class IotIngestService {
                 // 体温以 0.1℃ 为单位上报，如 375 表示 37.5℃
                 double temp = value / 10.0;
                 event.setValueText("体温 " + temp + " ℃");
-                if (value >= 390 || (value > 0 && value < 350)) {
+                AlertRuleService.Decision decision = alertRuleService.evaluate(type,
+                        Map.of("value", value, "display", temp));
+                if (decision != null) {
+                    Map<String, Object> linked = applyDecision(decision, event, "device", elder, device,
+                            "体温异常：" + temp + " ℃",
+                            "设备 " + device.getDeviceSn() + " 检测到体温 " + temp + " ℃，需排查发热或设备佩戴异常。");
+                    if (linked != null) {
+                        emergencyId = (Long) linked.get("emergencyId");
+                        workOrderId = (Long) linked.get("workOrderId");
+                    }
+                } else if (value >= 390 || (value > 0 && value < 350)) {
                     event.setLevel("danger");
                     Map<String, Object> linked = triggerEmergency(elder, device, "device",
                             "体温异常：" + temp + " ℃",
@@ -181,8 +254,55 @@ public class IotIngestService {
         data.put("emergencyId", emergencyId);
         data.put("workOrderId", workOrderId);
         data.put("locationAlert", locationAlert);
+        data.put("blocked", false);
+        data.put("deviceTrust", dedupe.trust());
         data.put("createTime", now.toString());
         return data;
+    }
+
+    private void touchDevice(IotDevice device, String type, LocalDateTime now) {
+        device.setLastSeen(now);
+        if (!"offline".equals(type)) {
+            device.setStatus(1);
+        }
+        iotDeviceService.updateById(device);
+    }
+
+    private Map<String, Object> baseResult(IotEvent event, IotDevice device, Elder elder,
+                                           String type, LocalDateTime now) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("eventId", event.getId());
+        data.put("deviceSn", device.getDeviceSn());
+        data.put("elderName", elder == null ? null : elder.getName());
+        data.put("eventType", type);
+        data.put("level", event.getLevel());
+        data.put("autoConfirmed", 0);
+        data.put("emergencyId", null);
+        data.put("workOrderId", null);
+        data.put("locationAlert", false);
+        data.put("createTime", now.toString());
+        return data;
+    }
+
+    private String safeNote(String note) {
+        return note == null || note.isBlank() ? "未填写说明" : note;
+    }
+
+    /**
+     * 应用告警规则结论：设置级别，紧急动作再走统一的呼救联动。
+     *
+     * @return 触发紧急联动时返回 emergencyId / workOrderId，否则 null
+     */
+    private Map<String, Object> applyDecision(AlertRuleService.Decision decision, IotEvent event,
+                                              String source, Elder elder, IotDevice device,
+                                              String fallbackTitle, String fallbackContent) {
+        event.setLevel(StringUtils.hasText(decision.level()) ? decision.level() : "warning");
+        if (!AlertRuleService.ACTION_EMERGENCY.equals(decision.action())) {
+            return null;
+        }
+        return triggerEmergency(elder, device, source,
+                StringUtils.hasText(decision.title()) ? decision.title() : fallbackTitle,
+                StringUtils.hasText(decision.content()) ? decision.content() : fallbackContent);
     }
 
     /**

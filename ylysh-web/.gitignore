@@ -1,6 +1,7 @@
 node_modules
 dist
 dist-ssr
+dist-*
 *.local
 # 本地环境变量（含高德 Key / 安全密钥），禁止提交
 .env.local

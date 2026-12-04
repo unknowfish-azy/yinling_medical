@@ -1,6 +1,7 @@
 package com.example.ylysh.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.Elder;
@@ -14,6 +15,7 @@ import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.FamilyUserService;
 import com.example.ylysh.service.NotificationService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -55,41 +57,98 @@ public class EmergencyController {
     @PostMapping("/sos")
     public Result<Long> sos(@RequestBody EmergencyEvent event) {
         event.setId(null);
+        String clientEventId = normalizeClientEventId(event.getClientEventId());
+        event.setClientEventId(clientEventId);
+        // 离线补发：同一 clientEventId 只落一条，重复请求直接返回已有事件 id
+        Long existingId = findExistingSos(clientEventId);
+        if (existingId != null) {
+            return Result.ok(existingId);
+        }
         event.setEventType(event.getEventType() == null ? "SOS" : event.getEventType());
         event.setStatus(0);
         event.setNotifyLevel(1);
         event.setAckTime(null);
         event.setAckBy(null);
         event.setEscalateTime(null);
-        event.setCreateTime(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime requestedTime = event.getCreateTime();
+        // 离线队列补发时保留原始呼救时间；只接受最近 24 小时内的值，避免脏时间影响升级判断
+        event.setCreateTime(requestedTime != null
+                && !requestedTime.isBefore(now.minusHours(24))
+                && !requestedTime.isAfter(now.plusMinutes(1)) ? requestedTime : now);
         event.setHandleTime(null);
         event.setHandleBy(null);
         event.setHandleRemark(null);
 
-        // 老人端上报时只带 elderId，姓名以数据库为准，避免前端传错
-        Elder elder = null;
-        if (event.getElderId() != null) {
-            elder = elderService.getById(event.getElderId());
-            if (elder != null) {
-                event.setElderlyName(elder.getName());
-            }
+        // 这个接口因为要支持老人端/设备端无登录呼救，不进鉴权拦截器，
+        // 所以归属校验只能在这里做：
+        // 1) 没有 elderId 的呼救无法定位到任何家属，只落库留痕，
+        //    绝不广播——否则任何人都能把任意文案推给全部在线家属（钓鱼/告警轰炸）；
+        // 2) elderId 查不到档案说明是伪造或脏数据，直接拒绝，避免建出无人认领的工单。
+        if (event.getElderId() == null) {
+            return saveSos(event);
         }
-        emergencyEventService.save(event);
+        Elder elder = elderService.getById(event.getElderId());
+        if (elder == null) {
+            return Result.fail("老人档案不存在，请在老人端重新登录后重试");
+        }
+        event.setElderlyName(elder.getName());
+        Result<Long> saved = saveSos(event);
+        if (saved.getCode() != 0) {
+            return saved;
+        }
         publish(event, "sos");
 
-        // 多通道触达家属：站内 SSE 之外，同步推送飞书 / 短信
-        notificationService.notifyElderFamily(event.getElderId(), NotificationService.SEVERITY_CRITICAL,
+        // 多通道触达家属：首轮只通知第一优先级联系人，3 分钟未处理再升级
+        notificationService.notifyElderPrimary(event.getElderId(), NotificationService.SEVERITY_CRITICAL,
                 "sos:" + event.getId(), "紧急呼救",
-                (elder == null ? "老人" : elder.getName()) + " 触发紧急呼救，请立即联系确认安全。");
+                elder.getName() + " 触发紧急呼救，请立即联系确认安全。");
 
         // 呼救自动转社区工单：高风险 SLA 15 分钟，按负载自动派给网格员
         communityWorkOrderService.createOrder(event.getElderId(), event.getElderlyName(),
-                elder == null ? null : elder.getPhone(), "sos",
+                elder.getPhone(), "sos",
                 "老人紧急呼救",
                 event.getEventType() == null ? "老人触发 SOS 紧急呼救，请立即联系确认安全。"
                         : event.getEventType() + "，请立即联系老人确认安全。",
                 "high");
-        return Result.ok(event.getId());
+        return saved;
+    }
+
+    /** 保存呼救；clientEventId 唯一键冲突时回查已有事件，实现幂等 */
+    private Result<Long> saveSos(EmergencyEvent event) {
+        try {
+            emergencyEventService.save(event);
+            return Result.ok(event.getId());
+        } catch (DuplicateKeyException e) {
+            Long existingId = findExistingSos(event.getClientEventId());
+            if (existingId != null) {
+                return Result.ok(existingId);
+            }
+            throw e;
+        }
+    }
+
+    private Long findExistingSos(String clientEventId) {
+        if (clientEventId == null) {
+            return null;
+        }
+        EmergencyEvent existing = emergencyEventService.getOne(
+                Wrappers.<EmergencyEvent>lambdaQuery()
+                        .eq(EmergencyEvent::getClientEventId, clientEventId)
+                        .last("limit 1"),
+                false);
+        return existing == null ? null : existing.getId();
+    }
+
+    private String normalizeClientEventId(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed.length() > 64 ? trimmed.substring(0, 64) : trimmed;
     }
 
     /**
@@ -139,6 +198,8 @@ public class EmergencyController {
         event.setAckTime(LocalDateTime.now());
         event.setAckBy(currentNickname());
         emergencyEventService.updateById(event);
+        // 同一条 SOS 在通知中心的飞书/短信记录一并回执，避免家属确认两遍
+        notificationService.ackByBizKey(UserContext.getUserId(), "sos:" + event.getId(), event.getAckBy());
         publish(event, "sos-update");
         return Result.ok(event.getAckTime());
     }

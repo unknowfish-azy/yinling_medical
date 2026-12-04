@@ -109,4 +109,31 @@ class RecordControllerTest {
         // 越权老人 ID 不会触发任何记录查询
         verify(voiceRecordService, never()).list(any(Wrapper.class));
     }
+
+    @Test
+    void alertsReturnsPagedRecordsWithElderCount() throws Exception {
+        when(familyElderService.elderIdsOf(9L)).thenReturn(List.of(1L));
+        when(voiceRecordService.count(any())).thenReturn(2L);
+        when(voiceRecordService.listMaps(any(Wrapper.class)))
+                .thenReturn(List.of(java.util.Map.of("elder_id", 1L)));
+        VoiceRecord record = new VoiceRecord();
+        record.setId(7L);
+        record.setElderId(1L);
+        record.setStatus(5);
+        record.setAsrText("今天头晕");
+        record.setCreatedAt(LocalDateTime.now());
+        when(voiceRecordService.list(any(Wrapper.class))).thenReturn(List.of(record));
+        when(elderService.listByIds(List.of(1L))).thenReturn(List.of(elder));
+
+        mockMvc.perform(get("/api/record/alerts").param("page", "1").param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.page").value(1))
+                .andExpect(jsonPath("$.data.size").value(10))
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.elderCount").value(1))
+                .andExpect(jsonPath("$.data.records[0].elderName").value("王秀兰"))
+                .andExpect(jsonPath("$.data.records[0].statusDesc").value("需关注"))
+                .andExpect(jsonPath("$.data.records[0].asrText").value("今天头晕"));
+    }
 }

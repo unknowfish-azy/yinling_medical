@@ -35,6 +35,15 @@ public class IotEvent {
     /** 是否已联动处理：0-否，1-是 */
     private Integer handled;
 
+    /** 事件指纹：老人 + 事件类型 + 数值分桶/时间窗，用于跨设备重复上报合并 */
+    private String fingerprint;
+
+    /** 归并到的主事件ID；自身为主事件时为空 */
+    private Long canonicalId;
+
+    /** 去重与可信度仲裁说明 */
+    private String dedupeNote;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
 }
