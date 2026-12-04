@@ -20,15 +20,31 @@ import java.io.IOException;
 @RequiredArgsConstructor
 public class WebMvcConfig implements WebMvcConfigurer {
 
+    /**
+     * 仅这些「获取令牌之前」的接口可以跳过鉴权。
+     * <p>
+     * 这里曾经按命名空间整体排除 {@code /api/auth/**}、{@code /api/community/auth/**}、
+     * {@code /api/admin/auth/**}，结果把同命名空间下的 {@code /me} 也放过了：
+     * 拦截器不执行，UserContext 为空，三个 me 接口恒返回「账号不存在」。
+     * 放行清单必须精确到登录/注册动作，不能按目录前缀一刀切。
+     */
+    static final String[] PUBLIC_API_PATHS = {
+            "/api/auth/login",
+            "/api/auth/register",
+            "/api/auth/elder/login",
+            "/api/community/auth/login",
+            "/api/admin/auth/login",
+            // SSE 使用 EventSource，无法自定义请求头，改由接口内部手动校验 query 中的 token
+            "/api/events/**"
+    };
+
     private final AuthInterceptor authInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/api/**")
-                // SSE 使用 EventSource，无法自定义请求头，改由接口内部手动校验 query 中的 token
-                .excludePathPatterns("/api/auth/**", "/api/events/**",
-                        "/api/community/auth/**", "/api/admin/auth/**");
+                .excludePathPatterns(PUBLIC_API_PATHS);
     }
 
     @Override

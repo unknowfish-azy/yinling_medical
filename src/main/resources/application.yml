@@ -36,7 +36,9 @@ mybatis-plus:
   type-aliases-package: com.example.ylysh.entity
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # 默认关闭 SQL 明细日志：dev 也走这里，避免把手机号、住址、姓名等参数刷进 stdout。
+    # 本地排查需要时显式设置 MYBATIS_LOG_IMPL=org.apache.ibatis.logging.stdout.StdOutImpl。
+    log-impl: ${MYBATIS_LOG_IMPL:org.apache.ibatis.logging.nologging.NoLoggingImpl}
   global-config:
     banner: false
     db-config:
@@ -193,6 +195,9 @@ care:
     # 单次下发给模型的工具上限；工具总量接近一百个，收窄到 12 个可减少提示词与误选。
     # 设为 0 关闭裁剪，回到历史全量行为
     max-tools-per-call: ${CARE_AGENT_MAX_TOOLS_PER_CALL:12}
+    # 答复生成温度：越低越不容易自由发挥；0.2 在可读性与事实性之间取平衡
+    llm:
+      answer-temperature: ${CARE_AGENT_LLM_ANSWER_TEMPERATURE:0.2}
     # 数字人形象与唤醒配置：前端启动时读取，换社区/换形象只改这里
     persona:
       name: ${CARE_AGENT_PERSONA_NAME:小铃}

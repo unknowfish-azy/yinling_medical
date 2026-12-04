@@ -7,6 +7,7 @@ import com.example.ylysh.agent.AgentTool;
 import com.example.ylysh.agent.AgentToolRegistry;
 import com.example.ylysh.agent.AgentToolSelector;
 import com.example.ylysh.agent.FactConsistencySet;
+import com.example.ylysh.agent.HallucinationSet;
 import com.example.ylysh.config.CareThresholds;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,6 +58,8 @@ public class AgentEvaluationService {
         data.put("taskCompletion", AgentTaskSet.evaluate());
         // 离线事实一致性：同一份标注集既跑回归也出指标，避免"文档口径"和"回归口径"分叉
         data.put("factConsistency", FactConsistencySet.evaluate());
+        // 幻觉/答非所问标注集：知识类答复有没有引用命中条目、无命中时有没有硬答
+        data.put("hallucinationGuard", HallucinationSet.evaluate());
         data.put("feedback", feedbackService.stats(window));
         data.put("groundedness", feedbackService.groundedness(window));
         data.put("badCases", feedbackService.badCases(10, badCaseOwner));
@@ -91,7 +94,8 @@ public class AgentEvaluationService {
         data.put("scope", "离线规则通道回归 + 用户反馈统计 + 规则级事实一致性评分 + 线上轨迹形式指标；"
                 + "不是大模型端到端能力评测，不是临床验证。"
                 + "groundedness 为生成时的字符串匹配近似，factConsistency 为标注集上"
-                + "「数字能否挂到正确指标」的规则评分，两者都不判断医学正确性；"
+                + "「数字能否挂到正确指标」的规则评分，hallucinationGuard 为知识类答复"
+                + "「是否引用命中条目、无命中是否拒答」的规则评分，三者都不判断医学正确性；"
                 + "trajectory 的三项（漏查率、越界断言、超长率）也不判断医学正确性");
         return data;
     }

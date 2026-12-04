@@ -243,6 +243,28 @@ class AgentAnswerComposerTest {
     }
 
     @Test
+    @DisplayName("知识答复带来源与复核日期，弱命中先提示不完全匹配")
+    void knowledgeKeepsProvenanceAndTier() {
+        Map<String, Object> hit = new LinkedHashMap<>();
+        hit.put("title", "皮肤压疮早发现");
+        hit.put("content", "受压部位发红要尽早评估，避免继续受压和摩擦。");
+        hit.put("source", "社区护理手册");
+        hit.put("reviewedAt", "2026-11-20");
+        hit.put("stale", true);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("count", 1);
+        data.put("tier", "related");
+        data.put("hits", List.of(hit));
+
+        String reply = AgentAnswerComposer.compose("压疮发红还能翻身吗",
+                List.of(result("knowledge.search", "摘要不应出现", data)), "王秀兰", false);
+        assertTrue(reply.contains("没有完全匹配"), reply);
+        assertTrue(reply.contains("来源：社区护理手册"), reply);
+        assertTrue(reply.contains("复核：2026-11-20"), reply);
+        assertTrue(reply.contains("内容较早"), "过期条目必须提示核对最新指南：" + reply);
+    }
+
+    @Test
     @DisplayName("没有任何数据时给出可操作的换问法建议")
     void emptyResultsSuggest() {
         String reply = AgentAnswerComposer.compose("她怎么样", List.of(), "王秀兰", false);

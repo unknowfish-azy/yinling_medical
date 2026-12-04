@@ -30,11 +30,19 @@ public final class AgentEvidenceChain {
     public static Map<String, Object> build(List<Map<String, Object>> steps,
                                             List<Map<String, Object>> results,
                                             GroundingGuard.Check check) {
+        return build(steps, results, check, AnswerRelevanceGuard.skip());
+    }
+
+    /** 带相关性校验的证据链：数字校验 + 答复是否答到点上 */
+    public static Map<String, Object> build(List<Map<String, Object>> steps,
+                                            List<Map<String, Object>> results,
+                                            GroundingGuard.Check check,
+                                            AnswerRelevanceGuard.Verdict relevance) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("tools", tools(steps));
         data.put("citations", citations(results));
         data.put("sources", AgentEvidence.summarize(results));
-        data.put("verification", verification(check));
+        data.put("verification", verification(check, relevance));
         data.put("note", NOTE);
         return data;
     }
@@ -124,20 +132,25 @@ public final class AgentEvidenceChain {
         return new ArrayList<>(byTitle.values());
     }
 
-    private static Map<String, Object> verification(GroundingGuard.Check check) {
+    private static Map<String, Object> verification(GroundingGuard.Check check,
+                                                    AnswerRelevanceGuard.Verdict relevance) {
         Map<String, Object> data = new LinkedHashMap<>();
-        boolean passed = check == null || check.grounded();
-        data.put("passed", passed);
+        boolean grounded = check == null || check.grounded();
+        boolean onTopic = relevance == null || relevance.onTopic();
+        data.put("passed", grounded && onTopic);
         List<String> checks = new ArrayList<>();
         checks.add("grounding");
         if (check != null && check.attributed() > 0) {
             checks.add("fact-attribution");
         }
+        checks.add("answer-relevance");
         data.put("checks", checks);
         data.put("groundedRate", check == null ? 100.0 : check.groundedRate());
         data.put("checked", check == null ? 0 : check.checked());
         data.put("misattributed", check == null ? 0 : check.misattributed().size());
         data.put("ungrounded", check == null ? 0 : check.ungrounded().size());
+        data.put("onTopic", onTopic);
+        data.put("relevanceReasons", relevance == null ? List.of() : relevance.reasons());
         return data;
     }
 

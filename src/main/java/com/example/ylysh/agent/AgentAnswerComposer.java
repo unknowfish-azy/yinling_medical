@@ -468,6 +468,23 @@ public final class AgentAnswerComposer {
         if (text.length() == 0) {
             return clean(result);
         }
+        // 出处与复核日期是家属判断"这话是谁说的、还新不新"的依据，模板答复也必须带上
+        String source = text(first.get("source"));
+        String reviewed = text(first.get("reviewedAt"));
+        boolean stale = Boolean.TRUE.equals(first.get("stale"));
+        if (!source.isBlank() || !reviewed.isBlank() || stale) {
+            List<String> meta = new ArrayList<>();
+            if (!source.isBlank()) {
+                meta.add("来源：" + source);
+            }
+            if (!reviewed.isBlank()) {
+                meta.add("复核：" + reviewed);
+            }
+            if (stale) {
+                meta.add("内容较早，请核对最新指南");
+            }
+            text.append("（").append(String.join("，", meta)).append("）");
+        }
         // 三级响应：模糊命中时先说明"不完全匹配"，避免用户把相关参考当成确定结论
         String prefix = "related".equals(text(data.get("tier")))
                 ? "没有完全匹配，先给你相关参考：" : "";

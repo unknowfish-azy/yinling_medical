@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -99,6 +100,15 @@ public class CareAgentService {
     /** 数字人形象与唤醒配置：换名字/唤醒词只改配置，不改代码 */
     private final AgentPersona persona;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /**
+     * 答复生成温度：越低越不容易自由发挥。
+     * <p>
+     * 取数、润色、复核分别用不同温度，但都控制在低温区间；需要调整时改配置，
+     * 不在代码里散落魔法数字。默认 0.2 在可读性与事实性之间取平衡。
+     */
+    @Value("${care.agent.llm.answer-temperature:0.2}")
+    private double answerTemperature = 0.2;
 
     /**
      * 只读工具结果的短时缓存。
@@ -312,9 +322,9 @@ public class CareAgentService {
         provider = finalized.provider();
 
         if (cacheKey != null && pendingAction == null && factCheck.grounded()
-                && !containsMutating(executedTools)) {
+                && finalized.relevance().onTopic() && !containsMutating(executedTools)) {
             answerCache.put(cacheKey, reply, provider,
-                    AgentEvidenceChain.build(steps, results, factCheck));
+                    AgentEvidenceChain.build(steps, results, factCheck, finalized.relevance()));
         }
 
         AgentMemoryStore.Session session = memoryStore.remember(sessionKey, targetId,
@@ -332,7 +342,7 @@ public class CareAgentService {
                 System.currentTimeMillis() - start);
 
         return responseBody(reply, provider, elder, targetId, steps, pendingAction, executedTools,
-                role, failedTools, factCheck, session, sessionId, start, wake, results);
+                role, failedTools, factCheck, finalized.relevance(), session, sessionId, start, wake, results);
     }
 
     /**
@@ -551,9 +561,10 @@ public class CareAgentService {
             provider = finalized.provider();
             streamed = finalized.streamed();
 
-            Map<String, Object> evidenceChain = AgentEvidenceChain.build(steps, results, factCheck);
+            Map<String, Object> evidenceChain = AgentEvidenceChain.build(
+                    steps, results, factCheck, finalized.relevance());
             if (cacheKey != null && pendingAction == null && factCheck.grounded()
-                    && !containsMutating(executedTools)) {
+                    && finalized.relevance().onTopic() && !containsMutating(executedTools)) {
                 answerCache.put(cacheKey, reply, provider, evidenceChain);
             }
 
@@ -576,8 +587,8 @@ public class CareAgentService {
                     System.currentTimeMillis() - start);
 
             Map<String, Object> data = responseBody(reply, provider, elder, targetId, steps,
-                    pendingAction, executedTools, role, failedTools, factCheck, session,
-                    sessionId, start, wake, results);
+                    pendingAction, executedTools, role, failedTools, factCheck,
+                    finalized.relevance(), session, sessionId, start, wake, results);
             // 证据链先于终态下发：工具步骤 + 知识引用 + 校验结论，前端可展开核对
             sink.send(AgentStreamProtocol.EVENT_EVIDENCE, evidenceChain);
             // 断线恢复：同一用户同一会话保留 60 秒完整结果
@@ -1188,7 +1199,7 @@ public class CareAgentService {
             try {
                 messages.add(message("system", AgentPrompt.ANSWER_INSTRUCTION));
                 // 短问题用轻模型：时延更低；长问题或复杂问法仍走主模型，保住推理质量
-                LlmClientService.ChatResult second = llmClient.chat(messages, List.of(), 0.3,
+                LlmClientService.ChatResult second = llmClient.chat(messages, List.of(), answerTemperature,
                         question != null && question.length() <= 20);
                 content = second.content();
             } catch (Exception e) {
@@ -1490,7 +1501,7 @@ public class CareAgentService {
 
             StringBuilder buffer = new StringBuilder();
             try {
-                String content = llmClient.streamChat(messages, 0.3,
+                String content = llmClient.streamChat(messages, answerTemperature,
                         question != null && question.length() <= 20, delta -> {
                     buffer.append(delta);
                     sink.send(AgentStreamProtocol.EVENT_DELTA, Map.of("text", delta));
@@ -3105,8 +3116,9 @@ public class CareAgentService {
                 .toList();
     }
 
-    /** 定稿后的结果：答复、最终事实校验、通道标记与"是否由模型原生产生" */
-    private record FinalReply(String reply, GroundingGuard.Check check, String provider, boolean streamed) {
+    /** 定稿后的结果：答复、最终事实校验、通道标记、相关性结论与"是否由模型原生产生" */
+    private record FinalReply(String reply, GroundingGuard.Check check, String provider, boolean streamed,
+                              AnswerRelevanceGuard.Verdict relevance) {
     }
 
     /**
@@ -3151,7 +3163,56 @@ public class CareAgentService {
                 streamed = false;
             }
         }
-        return new FinalReply(appendFailureNote(reply, failedTools), factCheck, provider, streamed);
+        // 确定性相关性闸门：模型复核可能关闭、超时或格式错误，这里不依赖模型再做一次底线校验。
+        // 未通过时优先用「本轮证据」重写：知识类问题只保留命中的知识条目，避免拿数据读数凑答案。
+        AnswerRelevanceGuard.Verdict relevance = AnswerRelevanceGuard.skip();
+        if (pendingAction == null && !results.isEmpty()) {
+            relevance = AnswerRelevanceGuard.check(question, results, reply);
+            if (!relevance.onTopic()) {
+                String fallback = compose(question, knowledgeFallback(results, question), elder, null, List.of());
+                if (fallback != null && !fallback.isBlank() && !fallback.equals(reply)) {
+                    reply = fallback;
+                    factCheck = GroundingGuard.check(reply, results);
+                    provider = provider + " · 答非所问已回退证据模板";
+                    streamed = false;
+                }
+                relevance = AnswerRelevanceGuard.check(question, results, reply);
+                if (!relevance.onTopic()) {
+                    log.warn("答复相关性校验未通过：{}；question={}", relevance.reasons(), abbreviate(question));
+                }
+            }
+        }
+        return new FinalReply(appendFailureNote(reply, failedTools), factCheck, provider, streamed, relevance);
+    }
+
+    /**
+     * 相关性未通过时的证据兜底：知识类问题只保留命中的知识结果。
+     * <p>
+     * 多工具问法（如「夜里按了呼救两次要不要去医院」）同时查了呼救与知识，
+     * 模型却可能只复述呼救条数。此时用知识条目单独合成，才能正面回答「要不要就医」；
+     * 若知识只是顺带命中（问题本身不是知识型），仍保留全部结果，避免答错重点。
+     */
+    private List<Map<String, Object>> knowledgeFallback(List<Map<String, Object>> results, String question) {
+        if (results == null || results.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Object> knowledge = null;
+        for (Map<String, Object> result : results) {
+            if (result == null || !"knowledge.search".equals(String.valueOf(result.get("tool")))) {
+                continue;
+            }
+            Object data = result.get("data");
+            if (data instanceof Map<?, ?> map && map.get("hits") instanceof List<?> hits && !hits.isEmpty()) {
+                knowledge = result;
+                break;
+            }
+        }
+        if (knowledge == null) {
+            return results;
+        }
+        List<String> planned = AgentIntentPlanner.tools(question);
+        return planned != null && planned.contains("knowledge.search")
+                ? List.of(knowledge) : results;
     }
 
     /**
@@ -3164,6 +3225,7 @@ public class CareAgentService {
                                              Map<String, Object> pendingAction,
                                              List<String> executedTools, AgentRole.Role role,
                                              List<String> failedTools, GroundingGuard.Check factCheck,
+                                             AnswerRelevanceGuard.Verdict relevance,
                                              AgentMemoryStore.Session session, String sessionId,
                                              long start, WakeWordDetector.Result wake,
                                              List<Map<String, Object>> results) {
@@ -3191,6 +3253,7 @@ public class CareAgentService {
             data.put("notice", "大模型暂时不可用，本次已切换为本地规则回答");
         }
         data.put("factCheck", factCheckMap(factCheck));
+        data.put("answerCheck", answerCheckMap(relevance));
         data.put("evidence", AgentEvidence.summarize(results));
         data.put("failedTools", distinctFailures);
         data.put("dataIncomplete", !distinctFailures.isEmpty());
@@ -3216,6 +3279,18 @@ public class CareAgentService {
         data.put("text", check.text());
         data.put("scope", "数字 token 是否出现在工具返回中，以及邻近指标名与取值是否一致；"
                 + "属近似校验，不等同事实一致性评测");
+        return data;
+    }
+
+    /** 相关性校验结果：前端证据面板与评测可看到「有没有答到点上」的确定性结论 */
+    private Map<String, Object> answerCheckMap(AnswerRelevanceGuard.Verdict verdict) {
+        AnswerRelevanceGuard.Verdict check = verdict == null
+                ? AnswerRelevanceGuard.skip() : verdict;
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("onTopic", check.onTopic());
+        data.put("reasons", check.reasons());
+        data.put("text", check.text());
+        data.put("scope", check.scope());
         return data;
     }
 
@@ -3282,7 +3357,7 @@ public class CareAgentService {
             }
             messages.add(message("user", "用户问题：" + question + "\n工具返回数据："
                     + objectMapper.writeValueAsString(results)));
-            String content = llmClient.chat(messages, List.of(), 0.3, true).content();
+            String content = llmClient.chat(messages, List.of(), answerTemperature, true).content();
             return content == null || content.isBlank() ? null : content.trim();
         } catch (Exception e) {
             log.warn("大模型润色失败，降级为本地模板，原因={}", e.getMessage());
