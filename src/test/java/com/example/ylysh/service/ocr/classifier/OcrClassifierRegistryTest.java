@@ -81,6 +81,23 @@ class OcrClassifierRegistryTest {
      * 输入：重复分类器列表
      * 预期：构造时抛 IllegalStateException，阻止歧义路由
      */
+    /**
+     * 场景：注册表收到 null 分类器列表
+     * 前置：无 Spring 容器，手工构造
+     * 输入：null
+     * 预期：按空注册表处理，null 类型安全降级为 UNKNOWN
+     */
+    @Test
+    @DisplayName("注册表：null 列表按空注册表处理")
+    void shouldHandleNullClassifierList() {
+        OcrClassifierRegistry registry = new OcrClassifierRegistry(null);
+
+        assertFalse(registry.supports(OcrDocumentClassifier.DRUG_BOX));
+        assertFalse(registry.supports(null));
+        assertEquals(OcrDocumentClassifier.UNKNOWN,
+                registry.classify(null, layout("任意文本")).documentType());
+    }
+
     @Test
     @DisplayName("注册表：重复 documentType 拒绝注册")
     void shouldRejectDuplicateDocumentType() {

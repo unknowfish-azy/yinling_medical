@@ -11,6 +11,7 @@
 | --- | --- | --- |
 | `OcrController` | `OcrControllerTest` | Mock `HuaweiOcrService`、`OcrStructureService`，不触达云 OCR |
 | `OcrStructureService` | `OcrStructureServiceRoutingTest` | 纯内存文字块，无外部依赖 |
+| `OcrClassifierRegistry` 与四类分类器 | `OcrClassifierRegistryTest` | 独立构造分类器，不启动 Spring |
 | `HuaweiOcrService` | `HuaweiOcrServiceTest` | Mock `OcrClient`，不发起网络请求 |
 | 清洗/版式/分类/字段抽取 | `OcrHelperEdgeCaseTest` 等 | 纯函数输入，无外部依赖 |
 | 鉴权拦截 | `AuthPathExclusionTest` | Mock 用户服务与 JWT |
@@ -35,7 +36,10 @@
 | UNKNOWN 降级 | `shouldFallbackToUnknown` | 保留原文，无业务字段，warning 含 `UNKNOWN_DOCUMENT` |
 | documentType=null 防御 | `shouldFallbackWhenDocumentTypeIsNull` | 反射调用私有路由，按 UNKNOWN 处理 |
 | 空白/非法 documentType | `shouldRejectBlankOrIllegalDocumentType` | 空串、空白、FOO 均按 UNKNOWN 降级 |
-| 专用分支异常 | `shouldFallbackWhenBranchThrows` | 分支异常被捕获、记录错误日志并降级为 UNKNOWN |
+| 分类器异常 | `shouldFallbackWhenClassifierThrows` | 分类器异常被捕获、记录错误日志并降级为 UNKNOWN |
+| 注册表未知类型 | `shouldReturnUnknownForUnregisteredType` | 未注册类型返回 UNKNOWN |
+| 注册表重复类型 | `shouldRejectDuplicateDocumentType` | 启动/构造时拒绝重复注册 |
+| 分类器独立组合 | `shouldSupportIndependentComposition` | 单分类器可独立部署，其他类型降级 |
 | 低置信度 | `shouldFlagLowConfidenceBlocks` | 标签 `LOW_CONFIDENCE`，warning `LOW_CONFIDENCE_BLOCK` |
 | 必填字段缺失 | `shouldWarnMissingRequiredField` | 标签 `FIELD_INCOMPLETE`，warning 指明缺失字段 |
 | 空输入/空行 | `shouldReturnEmptyForBlankInputs`、`shouldHandleBlankStructureText`、`shouldSkipBlankLinesInStructureText` | 不抛异常，返回 `EMPTY_OCR` 或跳过空行 |
@@ -46,7 +50,12 @@
 | 类 | 行覆盖 | 分支覆盖 |
 | --- | --- | --- |
 | `OcrController` | 100.0%（27/27） | 100.0%（8/8） |
-| `OcrStructureService` | 100.0%（134/134） | 100.0%（49/49） |
+| `OcrStructureService` | 100.0%（105/105） | 100.0%（44/44） |
+| `OcrClassifierRegistry` | 100.0%（16/16） | 100.0%（10/10） |
+| `DrugBoxTypeClassifier` | 100.0%（5/5） | 100.0% |
+| `IdCardTypeClassifier` | 100.0%（5/5） | 100.0% |
+| `ReceiptTypeClassifier` | 100.0%（5/5） | 100.0% |
+| `GeneralDocumentTypeClassifier` | 100.0%（5/5） | 100.0% |
 | `OcrDocumentClassifier` | 100.0%（50/50） | 100.0%（28/28） |
 | `OcrTextBlock` | 100.0%（16/16） | 100.0%（10/10） |
 | `OcrStructuredDocument` | 100.0%（8/8） | 100.0%（12/12） |
