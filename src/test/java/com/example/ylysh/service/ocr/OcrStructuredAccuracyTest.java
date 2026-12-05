@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class OcrStructuredAccuracyTest {
 
-    private final OcrStructureService service = new OcrStructureService();
+    private final OcrStructureService service = OcrStructureService.standalone();
 
     @Test
     @DisplayName("四类文档字段级准确率不低于 95%")

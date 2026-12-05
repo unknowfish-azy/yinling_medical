@@ -11,7 +11,7 @@ class OcrStructuredDocumentJsonTest {
     @Test
     @DisplayName("结构化结果可直接序列化为统一 JSON")
     void shouldSerializeToUnifiedJson() throws Exception {
-        OcrStructureService service = new OcrStructureService();
+        OcrStructureService service = OcrStructureService.standalone();
         OcrStructuredDocument document = service.structureText("""
                 药品名称：阿司匹林肠溶片
                 国药准字H12345678

@@ -1,9 +1,11 @@
 package com.example.ylysh.service.ocr;
 
+import com.example.ylysh.service.ocr.classifier.OcrClassifierRegistry;
+import com.example.ylysh.service.ocr.classifier.OcrTypeClassifier;
+import com.example.ylysh.service.ocr.classifier.OcrTypeResult;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
@@ -18,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class OcrStructureServiceRoutingTest {
 
-    private final OcrStructureService service = new OcrStructureService();
+    private final OcrStructureService service = OcrStructureService.standalone();
 
     /**
      * 场景：药盒文档
@@ -145,26 +147,32 @@ class OcrStructureServiceRoutingTest {
     }
 
     /**
-     * 场景：专用分支内部抛异常
-     * 前置：分支执行器抛出 RuntimeException
-     * 输入：抛异常的 Supplier
-     * 预期：被 branch 捕获并降级为 UNKNOWN，不影响主流程
+     * 场景：专用分类器内部抛异常
+     * 前置：注册表返回一个执行时抛 RuntimeException 的药盒分类器
+     * 输入：药盒文本
+     * 预期：异常被编排层捕获，降级为 UNKNOWN，通用识别结果仍返回
      */
     @Test
-    @DisplayName("降级：专用分支异常被捕获并降级")
-    void shouldFallbackWhenBranchThrows() throws Exception {
-        OcrLayoutAnalyzer.Result layout = OcrLayoutAnalyzer.analyze(List.of(
-                new OcrTextBlock("甲", 0.9, List.of())));
-        Method branch = OcrStructureService.class.getDeclaredMethod(
-                "branch", String.class, OcrLayoutAnalyzer.Result.class,
-                java.util.function.Supplier.class);
-        branch.setAccessible(true);
-        Object result = branch.invoke(service, OcrDocumentClassifier.DRUG_BOX, layout,
-                (java.util.function.Supplier<Object>) () -> {
-                    throw new IllegalStateException("branch failed");
-                });
+    @DisplayName("降级：分类器异常被捕获并降级")
+    void shouldFallbackWhenClassifierThrows() {
+        OcrClassifierRegistry registry = new OcrClassifierRegistry(List.of(new OcrTypeClassifier() {
+            @Override
+            public String documentType() {
+                return OcrDocumentClassifier.DRUG_BOX;
+            }
 
-        assertEquals(OcrDocumentClassifier.UNKNOWN, typeOf(result));
+            @Override
+            public OcrTypeResult classify(OcrLayoutAnalyzer.Result layout) {
+                throw new IllegalStateException("classifier failed");
+            }
+        }));
+        OcrStructureService throwingService = new OcrStructureService(registry);
+
+        OcrStructuredDocument document = throwingService.structureText("药品名称:阿司匹林肠溶片");
+
+        assertEquals(OcrDocumentClassifier.UNKNOWN, document.documentType());
+        assertTrue(document.warnings().contains("UNKNOWN_DOCUMENT"));
+        assertFalse(document.blocks().isEmpty());
     }
 
     private String invokeRoute(String documentType) throws Exception {
@@ -177,9 +185,8 @@ class OcrStructureServiceRoutingTest {
     }
 
     private String typeOf(Object routeResult) throws Exception {
-        Field type = routeResult.getClass().getDeclaredField("type");
-        type.setAccessible(true);
-        return (String) type.get(routeResult);
+        Method accessor = routeResult.getClass().getMethod("documentType");
+        return (String) accessor.invoke(routeResult);
     }
 
     /**

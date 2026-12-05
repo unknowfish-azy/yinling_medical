@@ -34,6 +34,8 @@
 | DOCUMENT 路由 | `shouldRouteToDocument` | 进入文档分支，标签含 `TEXT` |
 | UNKNOWN 降级 | `shouldFallbackToUnknown` | 保留原文，无业务字段，warning 含 `UNKNOWN_DOCUMENT` |
 | documentType=null 防御 | `shouldFallbackWhenDocumentTypeIsNull` | 反射调用私有路由，按 UNKNOWN 处理 |
+| 空白/非法 documentType | `shouldRejectBlankOrIllegalDocumentType` | 空串、空白、FOO 均按 UNKNOWN 降级 |
+| 专用分支异常 | `shouldFallbackWhenBranchThrows` | 分支异常被捕获、记录错误日志并降级为 UNKNOWN |
 | 低置信度 | `shouldFlagLowConfidenceBlocks` | 标签 `LOW_CONFIDENCE`，warning `LOW_CONFIDENCE_BLOCK` |
 | 必填字段缺失 | `shouldWarnMissingRequiredField` | 标签 `FIELD_INCOMPLETE`，warning 指明缺失字段 |
 | 空输入/空行 | `shouldReturnEmptyForBlankInputs`、`shouldHandleBlankStructureText`、`shouldSkipBlankLinesInStructureText` | 不抛异常，返回 `EMPTY_OCR` 或跳过空行 |
@@ -44,14 +46,14 @@
 | 类 | 行覆盖 | 分支覆盖 |
 | --- | --- | --- |
 | `OcrController` | 100.0%（27/27） | 100.0%（8/8） |
-| `OcrStructureService` | 100.0%（107/107） | 100.0%（43/43） |
-| `OcrDocumentClassifier` | 100.0%（49/49） | 100.0%（28/28） |
+| `OcrStructureService` | 100.0%（134/134） | 100.0%（49/49） |
+| `OcrDocumentClassifier` | 100.0%（50/50） | 100.0%（28/28） |
 | `OcrTextBlock` | 100.0%（16/16） | 100.0%（10/10） |
 | `OcrStructuredDocument` | 100.0%（8/8） | 100.0%（12/12） |
-| `OcrLayoutAnalyzer` | 100.0%（78/78） | 92.9%（39/42） |
-| `OcrFieldExtractor` | 96.0%（217/226） | 71.8%（117/163） |
-| `OcrTextCleaner` | 95.5%（84/88） | 88.5%（46/52） |
-| `HuaweiOcrService` | 86.5%（115/133） | 68.6%（70/102） |
+| `OcrLayoutAnalyzer` | 100.0%（81/81） | 92.9%（39/42） |
+| `OcrFieldExtractor` | 95.7%（201/210） | 71.8%（117/163） |
+| `OcrTextCleaner` | 93.2%（82/88） | 88.5%（46/52） |
+| `HuaweiOcrService` | 85.0%（113/133） | 68.6%（70/102） |
 
 报告位置：`target/site/jacoco/index.html`；原始数据：`target/site/jacoco/jacoco.csv`。
 

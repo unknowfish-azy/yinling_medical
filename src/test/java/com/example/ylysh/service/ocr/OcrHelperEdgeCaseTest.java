@@ -67,7 +67,7 @@ class OcrHelperEdgeCaseTest {
     @Test
     @DisplayName("药盒字段：无标签时按剂型挑选药名并跳过地址行")
     void shouldPickDrugNameWithoutLabel() {
-        OcrStructureService service = new OcrStructureService();
+        OcrStructureService service = OcrStructureService.standalone();
         OcrStructuredDocument document = service.structureText("""
                 阿司匹林肠溶片
                 国药准字H12345678
@@ -82,7 +82,7 @@ class OcrHelperEdgeCaseTest {
     @Test
     @DisplayName("证件字段：无姓名标签时回退到短中文行")
     void shouldFallbackToShortHanName() {
-        OcrStructureService service = new OcrStructureService();
+        OcrStructureService service = OcrStructureService.standalone();
         OcrStructuredDocument document = service.structureText("""
                 张伟
                 公民身份号码 110105195003121234
