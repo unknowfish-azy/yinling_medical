@@ -40,6 +40,7 @@ public class OcrClassifierRegistry {
                 new DrugBoxTypeClassifier(),
                 new IdCardTypeClassifier(),
                 new ReceiptTypeClassifier(),
+                new LabReportTypeClassifier(),
                 new GeneralDocumentTypeClassifier()));
     }
 

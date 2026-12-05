@@ -1,5 +1,5 @@
 {
-  "generatedAt" : "2026-12-05 18:52:03",
+  "generatedAt" : "2026-12-05 19:26:10",
   "scope" : "离线规则通道 + 知识检索；不含大模型生成质量与在线反馈",
   "environment" : {
     "javaVersion" : "17.0.2",
@@ -31,9 +31,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 600,
-    "latencyP50Ms" : 4.3226,
-    "latencyP95Ms" : 5.6466,
-    "latencyMaxMs" : 7.89816,
+    "latencyP50Ms" : 3.4899,
+    "latencyP95Ms" : 3.9584,
+    "latencyMaxMs" : 5.35992,
     "byCategory" : {
       "interaction" : {
         "total" : 2,
@@ -179,9 +179,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 220,
-    "latencyP50Ms" : 4.1945,
-    "latencyP95Ms" : 4.6123,
-    "latencyMaxMs" : 4.70008,
+    "latencyP50Ms" : 3.404,
+    "latencyP95Ms" : 3.6227,
+    "latencyMaxMs" : 3.70418,
     "byCategory" : {
       "interaction" : {
         "total" : 2,
@@ -277,9 +277,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 380,
-    "latencyP50Ms" : 3.9511,
-    "latencyP95Ms" : 4.9607,
-    "latencyMaxMs" : 5.0576,
+    "latencyP50Ms" : 3.4262,
+    "latencyP95Ms" : 3.8321,
+    "latencyMaxMs" : 3.93027,
     "byCategory" : {
       "emergency-paraphrase" : {
         "total" : 3,
@@ -704,7 +704,7 @@
         "passed" : true
       },
       "latencyP95Ms" : {
-        "actual" : 5.6466,
+        "actual" : 3.9584,
         "target" : 250.0,
         "op" : "<=",
         "passed" : true
@@ -733,13 +733,13 @@
   },
   "comparison" : {
     "available" : true,
-    "previousGeneratedAt" : "2026-12-05 18:51:35",
+    "previousGeneratedAt" : "2026-12-05 19:20:29",
     "delta" : {
       "hitAt1" : 0.0,
       "hitAt3" : 0.0,
       "hitAt5" : 0.0,
       "mrr" : 0.0,
-      "latencyP95Ms" : -1.3744,
+      "latencyP95Ms" : -0.4578,
       "toolPassRate" : 0.0,
       "factPassRate" : 0.0
     }

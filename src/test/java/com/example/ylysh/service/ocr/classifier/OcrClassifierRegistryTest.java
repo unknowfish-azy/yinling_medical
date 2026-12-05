@@ -27,16 +27,17 @@ class OcrClassifierRegistryTest {
      * 预期：包含四类文档，且不包含 UNKNOWN
      */
     @Test
-    @DisplayName("注册表：默认包含四类文档")
-    void shouldRegisterFourDefaultClassifiers() {
+    @DisplayName("注册表：默认包含五类文档")
+    void shouldRegisterFiveDefaultClassifiers() {
         OcrClassifierRegistry registry = OcrClassifierRegistry.defaultRegistry();
 
         assertTrue(registry.supports(OcrDocumentClassifier.DRUG_BOX));
         assertTrue(registry.supports(OcrDocumentClassifier.ID_CARD));
         assertTrue(registry.supports(OcrDocumentClassifier.RECEIPT));
+        assertTrue(registry.supports(OcrDocumentClassifier.LAB_REPORT));
         assertTrue(registry.supports(OcrDocumentClassifier.DOCUMENT));
         assertFalse(registry.supports(OcrDocumentClassifier.UNKNOWN));
-        assertEquals(4, registry.supportedTypes().size());
+        assertEquals(5, registry.supportedTypes().size());
     }
 
     /**

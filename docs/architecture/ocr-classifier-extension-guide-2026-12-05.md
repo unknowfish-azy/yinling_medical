@@ -48,7 +48,7 @@ OcrClassifierRegistry（唯一分发点）
 | P-04 | 字段规范 | 字段 `key`、中文 `label`、是否必填、归一化规则 | 字段表评审通过 | 业务负责人 |
 | P-05 | 测试样本 | 每类 ≥20 条正样本、≥10 条负样本、≥5 条歧义样本 | 样本标注双人复核 | QA |
 | P-06 | 路由注册 | 不改 `OcrStructureService`；Spring 自动注入 | 启动日志/注册表测试可见新类型 | 分类器负责人 |
-| P-07 | 兼容性基线 | 现有 844 条测试全绿、响应 Schema 快照 | 第 4 节命令 | QA |
+| P-07 | 兼容性基线 | 现有 852 条测试全绿、响应 Schema 快照 | 第 4 节命令 | QA |
 | P-08 | 性能预算 | 单类型分类 P95 ≤20ms（500 行以内） | 本地基准记录 | 分类器负责人 |
 | P-09 | 可观测性 | 日志包含 `documentType`、字段数、耗时 | 联调日志抽查 | 后端负责人 |
 | P-10 | 回滚方案 | 删除 `@Component` 或回退提交即可停止路由 | 预发演练 | 发布负责人 |
@@ -116,6 +116,12 @@ public class LabReportTypeClassifier implements OcrTypeClassifier {
     }
 }
 ```
+
+参考实现（本手册示例已落地）：
+
+- `src/main/java/com/example/ylysh/service/ocr/classifier/LabReportTypeClassifier.java`
+- `src/main/java/com/example/ylysh/service/ocr/classifier/LabReportFieldExtractor.java`
+- `src/test/java/com/example/ylysh/service/ocr/classifier/LabReportTypeClassifierTest.java`
 
 规则：
 
