@@ -112,6 +112,37 @@ class AgentEvidenceChainTest {
     }
 
     @Test
+    @DisplayName("证据链汇总最高证据等级与各等级数量")
+    void shouldSummarizeEvidenceLevels() {
+        Map<String, Object> knowledgeResult = new LinkedHashMap<>();
+        knowledgeResult.put("tool", "knowledge.search");
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("citations", List.of(
+                citation("官方指南条目", "《A指南》", "中华医学会", "2026-12-03", "A"),
+                citation("已复核科普条目", "公开教材", "社区", "2026-12-03", "B"),
+                citation("待复核条目", "未知", "未知", "", "C")));
+        knowledgeResult.put("data", data);
+
+        Map<String, Object> chain = AgentEvidenceChain.build(
+                List.of(step("knowledge.search", "知识库", "success")),
+                List.of(knowledgeResult),
+                new GroundingGuard.Check(true, 2, List.of(), List.of(), 0, 100));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> verification = (Map<String, Object>) chain.get("verification");
+        assertEquals("A", verification.get("evidenceLevel"));
+        @SuppressWarnings("unchecked")
+        Map<String, Integer> levels = (Map<String, Integer>) verification.get("evidenceLevels");
+        assertEquals(1, levels.get("A"));
+        assertEquals(1, levels.get("B"));
+        assertEquals(1, levels.get("C"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> citations = (List<Map<String, Object>>) chain.get("citations");
+        assertEquals("A", citations.get(0).get("evidenceLevel"));
+    }
+
+    @Test
     @DisplayName("知识引用最多保留 5 条，且不把失败工具标成成功")
     void shouldCapCitations() {
         Map<String, Object> knowledgeResult = new LinkedHashMap<>();
@@ -160,6 +191,13 @@ class AgentEvidenceChainTest {
         citation.put("issuer", issuer);
         citation.put("reviewedAt", reviewedAt);
         citation.put("stale", false);
+        return citation;
+    }
+
+    private Map<String, Object> citation(String title, String source, String issuer,
+                                         String reviewedAt, String evidenceLevel) {
+        Map<String, Object> citation = citation(title, source, issuer, reviewedAt);
+        citation.put("evidenceLevel", evidenceLevel);
         return citation;
     }
 }

@@ -51,7 +51,7 @@ public final class AgentEvidenceChain {
         data.put("tools", tools(steps));
         data.put("citations", citations(results));
         data.put("sources", AgentEvidence.summarize(results));
-        data.put("verification", verification(check, relevance, safety));
+        data.put("verification", verification(check, relevance, safety, results));
         data.put("note", NOTE);
         return data;
     }
@@ -132,6 +132,7 @@ public final class AgentEvidenceChain {
                 row.put("issuer", string(citation.get("issuer")));
                 row.put("reviewedAt", string(citation.get("reviewedAt")));
                 row.put("stale", Boolean.TRUE.equals(citation.get("stale")));
+                row.put("evidenceLevel", string(citation.get("evidenceLevel")));
                 byTitle.put(title, row);
                 if (byTitle.size() >= MAX_CITATIONS) {
                     return new ArrayList<>(byTitle.values());
@@ -143,7 +144,8 @@ public final class AgentEvidenceChain {
 
     private static Map<String, Object> verification(GroundingGuard.Check check,
                                                     AnswerRelevanceGuard.Verdict relevance,
-                                                    AnswerSafetyGuard.Verdict safety) {
+                                                    AnswerSafetyGuard.Verdict safety,
+                                                    List<Map<String, Object>> results) {
         Map<String, Object> data = new LinkedHashMap<>();
         boolean grounded = check == null || check.grounded();
         boolean onTopic = relevance == null || relevance.onTopic();
@@ -165,7 +167,44 @@ public final class AgentEvidenceChain {
         data.put("relevanceReasons", relevance == null ? List.of() : relevance.reasons());
         data.put("safe", safe);
         data.put("safetyReasons", safety == null ? List.of() : safety.reasons());
+        data.put("evidenceLevel", highestEvidenceLevel(results));
+        data.put("evidenceLevels", evidenceLevelCounts(results));
         return data;
+    }
+
+    /** A > B > C；没有任何知识引用时返回空串，前端按“无证据”展示 */
+    private static String highestEvidenceLevel(List<Map<String, Object>> results) {
+        String highest = "";
+        for (Map<String, Object> row : citations(results)) {
+            String level = string(row.get("evidenceLevel"));
+            if (rank(level) > rank(highest)) {
+                highest = level;
+            }
+        }
+        return highest;
+    }
+
+    private static Map<String, Integer> evidenceLevelCounts(List<Map<String, Object>> results) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        counts.put("A", 0);
+        counts.put("B", 0);
+        counts.put("C", 0);
+        for (Map<String, Object> row : citations(results)) {
+            String level = string(row.get("evidenceLevel"));
+            if (counts.containsKey(level)) {
+                counts.put(level, counts.get(level) + 1);
+            }
+        }
+        return counts;
+    }
+
+    private static int rank(String level) {
+        return switch (level) {
+            case "A" -> 3;
+            case "B" -> 2;
+            case "C" -> 1;
+            default -> 0;
+        };
     }
 
     private static String string(Object value) {

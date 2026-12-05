@@ -1,5 +1,7 @@
 package com.example.ylysh.agent;
 
+import com.example.ylysh.service.knowledge.KnowledgeEvidenceGrade;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -17,9 +19,9 @@ import java.util.Map;
 public final class AnswerSafetyGuard {
 
     /** 规则版本：增删规则时递增，并参与答复缓存键，避免旧答复跨版本复用 */
-    public static final String VERSION = "1.1";
+    public static final String VERSION = "1.2";
 
-    public static final String SCOPE = "拦截「没吃药」等替老人下结论的断言，以及无知识依据的"
+    public static final String SCOPE = "拦截「没吃药」等替老人下结论的断言，以及无 A/B 级知识依据的"
             + "补服/加减停药建议；属短语级规则，不判断医学正确性";
 
     /** 把“未收到确认”说成“没吃药”：记录为空不等于老人没吃 */
@@ -71,10 +73,43 @@ public final class AnswerSafetyGuard {
         if (containsAny(reply, NON_ADHERENCE_ASSERTIONS)) {
             reasons.add("把“未收到服药确认”写成“没吃药”，替老人下了结论");
         }
-        if (!hasKnowledgeHit(results) && containsAny(reply, UNSAFE_MEDICATION_ADVICE)) {
-            reasons.add("没有知识条目依据却给出补服/加减停药建议");
+        if (containsAny(reply, UNSAFE_MEDICATION_ADVICE) && !hasSupportingKnowledge(results)) {
+            reasons.add(hasKnowledgeHit(results)
+                    ? "仅有 C 级证据，不能据此给出补服/加减停药建议"
+                    : "没有知识条目依据却给出补服/加减停药建议");
         }
         return new Verdict(reasons.isEmpty(), reasons);
+    }
+
+    /**
+     * 是否存在可支撑高风险用药表述的知识命中。
+     * 旧结果没有 {@code evidenceLevel} 时按可用处理，避免升级后把历史缓存判成无依据；
+     * 明确标为 C 级的条目属于「证据不足」，不得单独支撑补服/加减量/停药。
+     */
+    private static boolean hasSupportingKnowledge(List<Map<String, Object>> results) {
+        if (results == null) {
+            return false;
+        }
+        for (Map<String, Object> result : results) {
+            if (result == null || !"knowledge.search".equals(String.valueOf(result.get("tool")))) {
+                continue;
+            }
+            Object data = result.get("data");
+            if (!(data instanceof Map<?, ?> map) || !(map.get("hits") instanceof List<?> hits)) {
+                continue;
+            }
+            for (Object item : hits) {
+                if (!(item instanceof Map<?, ?> hit)) {
+                    continue;
+                }
+                String level = hit.get("evidenceLevel") == null
+                        ? "" : String.valueOf(hit.get("evidenceLevel"));
+                if (level.isBlank() || KnowledgeEvidenceGrade.supportsHighRiskAdvice(level)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean hasKnowledgeHit(List<Map<String, Object>> results) {

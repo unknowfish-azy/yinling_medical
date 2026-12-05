@@ -2,6 +2,7 @@ package com.example.ylysh.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.example.ylysh.entity.MedicationPlan;
+import com.example.ylysh.entity.MedicationPlanVersion;
 
 import java.util.List;
 
@@ -27,9 +28,30 @@ public interface MedicationPlanService extends IService<MedicationPlan> {
     List<MedicationPlan> listByElderIds(List<Long> elderIds);
 
     /**
+     * 查询某个计划的历史版本，按版本号倒序。
+     */
+    List<MedicationPlanVersion> versions(Long planId);
+
+    /**
+     * 查询指定版本；不存在返回 null。
+     */
+    MedicationPlanVersion version(Long planId, int version);
+
+    /**
+     * 对比两个历史版本，返回可读的字段变化。
+     *
+     * @throws IllegalArgumentException 任一版本不存在
+     */
+    VersionComparison compareVersions(Long planId, int fromVersion, int toVersion);
+
+    /**
      * @param created 是否新建；false 表示命中已有计划
      * @param plan    新建的计划或命中的已有计划
      */
     record CreateResult(boolean created, MedicationPlan plan) {
+    }
+
+    record VersionComparison(Long planId, MedicationPlanVersion from, MedicationPlanVersion to,
+                             List<MedicationPlanVersionDiff.Change> changes) {
     }
 }

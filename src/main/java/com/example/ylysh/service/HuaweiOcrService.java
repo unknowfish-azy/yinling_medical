@@ -8,10 +8,12 @@ import com.huaweicloud.sdk.ocr.v1.model.GeneralTextWordsBlockList;
 import com.huaweicloud.sdk.ocr.v1.model.RecognizeGeneralTextRequest;
 import com.huaweicloud.sdk.ocr.v1.model.RecognizeGeneralTextResponse;
 import com.huaweicloud.sdk.ocr.v1.region.OcrRegion;
+import com.example.ylysh.service.ocr.OcrTextBlock;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -108,6 +110,31 @@ public class HuaweiOcrService {
                 .filter(line -> line != null && !line.isBlank())
                 .distinct()
                 .toList();
+    }
+
+    /**
+     * 返回带坐标与置信度的文字块，供结构化模块做版式还原与字段定位。
+     * 未返回坐标的块保留空 polygon，由上层按原始顺序退化处理。
+     */
+    public List<OcrTextBlock> recognizeBlocks(byte[] imageBytes) {
+        List<GeneralTextWordsBlockList> blocks = recognize(imageBytes).getWordsBlockList();
+        if (blocks == null || blocks.isEmpty()) {
+            return List.of();
+        }
+        List<OcrTextBlock> result = new ArrayList<>();
+        for (GeneralTextWordsBlockList block : blocks) {
+            List<OcrTextBlock.Point> polygon = new ArrayList<>();
+            if (block.getLocation() != null) {
+                for (List<Integer> point : block.getLocation()) {
+                    if (point != null && point.size() >= 2) {
+                        polygon.add(new OcrTextBlock.Point(point.get(0), point.get(1)));
+                    }
+                }
+            }
+            double confidence = block.getConfidence() == null ? 0.9 : block.getConfidence();
+            result.add(new OcrTextBlock(block.getWords(), confidence, polygon));
+        }
+        return result;
     }
 
     private GeneralTextResult recognize(byte[] imageBytes) {

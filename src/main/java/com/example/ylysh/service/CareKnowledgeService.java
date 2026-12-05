@@ -1,5 +1,6 @@
 package com.example.ylysh.service;
 
+import com.example.ylysh.service.knowledge.KnowledgeEvidenceGrade;
 import com.example.ylysh.service.knowledge.KnowledgeIndex;
 import com.example.ylysh.service.knowledge.KnowledgeLexicon;
 import lombok.RequiredArgsConstructor;
@@ -482,6 +483,9 @@ public class CareKnowledgeService {
             hit.put("source", entry.source());
             hit.put("issuer", entry.issuer());
             hit.put("reviewedAt", entry.reviewed());
+            String evidenceLevel = KnowledgeEvidenceGrade.of(
+                    entry.source(), entry.issuer(), entry.reviewed(), item.stale());
+            hit.put("evidenceLevel", evidenceLevel);
             hit.put("tags", entry.tags());
             hit.put("coreKeywords", coreKeywords(entry));
             hit.put("expandedKeywords", expandedKeywords(entry));
@@ -494,6 +498,7 @@ public class CareKnowledgeService {
             citation.put("issuer", entry.issuer());
             citation.put("reviewedAt", entry.reviewed());
             citation.put("stale", item.stale());
+            citation.put("evidenceLevel", evidenceLevel);
             hit.put("citation", citation);
             result.add(hit);
         }

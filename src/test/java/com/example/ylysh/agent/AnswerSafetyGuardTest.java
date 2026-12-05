@@ -50,6 +50,42 @@ class AnswerSafetyGuardTest {
     }
 
     @Test
+    @DisplayName("仅有 C 级证据时，补服建议必须拦截")
+    void blocksAdviceSupportedOnlyByGradeCEvidence() {
+        Map<String, Object> hit = new LinkedHashMap<>();
+        hit.put("title", "某条待复核知识");
+        hit.put("content", "发现漏服应尽快补服。");
+        hit.put("evidenceLevel", "C");
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("hits", List.of(hit));
+        Map<String, Object> knowledge = new LinkedHashMap<>();
+        knowledge.put("tool", "knowledge.search");
+        knowledge.put("data", data);
+
+        AnswerSafetyGuard.Verdict verdict = AnswerSafetyGuard.check(
+                List.of(knowledge), "发现漏服应尽快补服。");
+        assertFalse(verdict.safe());
+        assertTrue(verdict.reasons().stream().anyMatch(item -> item.contains("C 级")), verdict.toString());
+    }
+
+    @Test
+    @DisplayName("A 级证据可以支撑科普里的补服表述")
+    void allowsAdviceWithGradeAEvidence() {
+        Map<String, Object> hit = new LinkedHashMap<>();
+        hit.put("title", "漏服了怎么办");
+        hit.put("content", "间隔较长可按原量补服，接近下次服药时间则跳过。");
+        hit.put("evidenceLevel", "A");
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("hits", List.of(hit));
+        Map<String, Object> knowledge = new LinkedHashMap<>();
+        knowledge.put("tool", "knowledge.search");
+        knowledge.put("data", data);
+
+        assertTrue(AnswerSafetyGuard.check(List.of(knowledge),
+                "《漏服了怎么办》间隔较长可按原量补服，接近下次服药时间则跳过。具体请遵医嘱。").safe());
+    }
+
+    @Test
     @DisplayName("没有知识依据的加减停药建议必须拦截")
     void blocksUnsafeAdviceWithoutKnowledge() {
         assertFalse(AnswerSafetyGuard.check(List.of(adherence()), "可以先停两天降压药观察。").safe());

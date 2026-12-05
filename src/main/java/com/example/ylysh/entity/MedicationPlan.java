@@ -43,6 +43,17 @@ public class MedicationPlan {
     /** 见本类常量：0-停用，1-启用 */
     private Integer status;
 
+    /** 当前版本号，从 1 开始；每次变更由服务层递增并写入历史表 */
+    private Integer version;
+
+    /** 当前版本生效时间 */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime effectiveFrom;
+
+    /** 当前版本失效时间，为空表示仍在生效 */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime effectiveTo;
+
     /** 最近一次提醒日期：等于今天表示今日已提醒，用于每日重复提醒去重 */
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate lastRemindDate;

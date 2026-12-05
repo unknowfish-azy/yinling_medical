@@ -3,6 +3,7 @@ package com.example.ylysh.controller;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.MedicationPlan;
+import com.example.ylysh.entity.MedicationPlanVersion;
 import com.example.ylysh.service.DrugInteractionService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.MedicationPlanService;
@@ -10,6 +11,7 @@ import com.example.ylysh.service.MedicationStockService;
 import com.example.ylysh.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -143,5 +145,54 @@ public class MedicationPlanController {
             return Result.fail("未找到该药品的库存信息");
         }
         return Result.ok(data);
+    }
+
+    /**
+     * 历史版本列表：按版本号倒序，包含每次变更的快照与操作人。
+     */
+    @GetMapping("/{id}/versions")
+    public Result<List<MedicationPlanVersion>> versions(@PathVariable Long id) {
+        if (!bound(id)) {
+            return Result.fail("只能查看已绑定老人的用药计划版本");
+        }
+        return Result.ok(medicationPlanService.versions(id));
+    }
+
+    /**
+     * 指定版本快照。
+     */
+    @GetMapping("/{id}/versions/{version}")
+    public Result<MedicationPlanVersion> version(@PathVariable Long id, @PathVariable int version) {
+        if (!bound(id)) {
+            return Result.fail("只能查看已绑定老人的用药计划版本");
+        }
+        MedicationPlanVersion row = medicationPlanService.version(id, version);
+        if (row == null) {
+            return Result.fail("版本不存在");
+        }
+        return Result.ok(row);
+    }
+
+    /**
+     * 任意两个版本对比：返回药品、剂量、时间、状态等字段的前后值。
+     */
+    @GetMapping("/{id}/versions/compare")
+    public Result<MedicationPlanService.VersionComparison> compare(@PathVariable Long id,
+                                                                   @RequestParam int from,
+                                                                   @RequestParam int to) {
+        if (!bound(id)) {
+            return Result.fail("只能查看已绑定老人的用药计划版本");
+        }
+        try {
+            return Result.ok(medicationPlanService.compareVersions(id, from, to));
+        } catch (IllegalArgumentException e) {
+            return Result.fail(e.getMessage());
+        }
+    }
+
+    private boolean bound(Long planId) {
+        MedicationPlan plan = planId == null ? null : medicationPlanService.getById(planId);
+        return plan != null
+                && familyElderService.elderIdsOf(UserContext.getUserId()).contains(plan.getElderId());
     }
 }

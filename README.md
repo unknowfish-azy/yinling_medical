@@ -19,6 +19,9 @@
 | 多模态证据链 | 语音 ASR、药盒照片 OCR、位置轨迹、IoT 上报统一归档，证据可追溯 |
 | 可解释风险引擎 | 依从性、异常、位置、健康、照护支持等维度 + 个体基线，输出风险分与主要影响因素 |
 | 工具编排智能体 | 可插拔工具注册表 + Function Calling 编排，未配置大模型时自动降级为本地规则引擎 |
+| 知识证据分级 | 检索命中按 A/B/C 标注来源权威性与复核状态，C 级不得单独支撑补服/加减量/停药建议 |
+| 用药方案版本化 | 计划变更生成版本快照，支持历史版本列表、指定版本查询与任意两版对比（V32） |
+| OCR 结构化识别 | 文字块坐标/置信度还原版式，文档分类、字段抽取与清洗，原 `/api/ocr` 兼容保留 |
 | 主动巡检 | 定时扫描高风险老人，系统先开口给出风险摘要与快捷处置入口 |
 | 协同处置 | 家属转单 → 社区工单 → SLA 时限（15/60/240 分钟）→ 结果回填 |
 | 效果评估与进化 | 干预前后对比、双重差分（DID）与倾向得分匹配（PSM）双口径、模型版本与漂移监控 |
@@ -138,6 +141,7 @@ flowchart LR
 ### 3.6 智能体与风险引擎
 
 - **工具编排**：`agent/` 下提供可插拔工具注册表，Function Calling 风格调用，`/api/agent/tools`、`/api/agent/mcp/tools` 暴露能力清单；
+- **证据分级**：知识命中返回 `evidenceLevel`（A/B/C），`AgentEvidenceChain` 汇总最高级别与各级数量，安全闸门据此判断能否支撑高风险用药表述（`AnswerSafetyGuard` v1.2）；
 - **多模态输入**：`/api/agent/chat` 文本、`/api/agent/image` 图片、`/api/agent/tts` 语音合成、`/api/agent/stream` SSE 流式输出；
 - **主动巡检**：`/api/agent/proactive` 定时扫描高风险对象并生成"系统先开口"的摘要与快捷处置入口；
 - **安全闸门**：高风险动作（如停药建议、剂量变更）需人工确认，`/api/agent/pending` 待确认队列；
@@ -170,11 +174,11 @@ flowchart LR
 | 前缀 | 领域 |
 | --- | --- |
 | `/api/auth`、`/api/elder-*`、`/api/family-*`、`/api/community-*` | 三端鉴权与档案 |
-| `/api/risk`、`/api/dose-task`、`/api/medication-plan` | 风险与用药计划 |
+| `/api/risk`、`/api/dose-task`、`/api/medication-plan` | 风险与用药计划（含 `/{id}/versions`、`/versions/compare` 版本接口） |
 | `/api/emergency`、`/api/event`、`/api/eda-*` | 紧急事件与事件驱动 |
-| `/api/knowledge`、`/api/knowledge-graph` | 知识库与图谱 |
+| `/api/knowledge`、`/api/knowledge-graph` | 知识库与图谱（命中含证据级别） |
 | `/api/model`、`/api/report`、`/api/statistics` | 模型、报表与统计 |
-| `/api/audit`、`/api/iot`、`/api/location`、`/api/voice-*`、`/api/ocr` | 审计、IoT、定位、语音、OCR |
+| `/api/audit`、`/api/iot`、`/api/location`、`/api/voice-*`、`/api/ocr`、`/api/ocr/structured` | 审计、IoT、定位、语音、OCR 与 OCR 结构化 |
 | `/api/admin*`、`/api/cloud-capability` | 管理与云服务 |
 
 ---
@@ -184,9 +188,11 @@ flowchart LR
 ```text
 Medical/
 ├── src/main/java/com/example/ylysh/     后端源码
-│   ├── agent/                            智能体、工具注册、提示词、安全闸门
+│   ├── agent/                            智能体、工具注册、提示词、安全闸门、证据链
 │   ├── controller/                       REST 接口
 │   ├── service/                          业务服务、知识库、模型与评估
+│   │   ├── knowledge/                    知识索引、词库、证据分级
+│   │   └── ocr/                          OCR 结构化：分类、字段抽取、版式分析、文本清洗
 │   ├── config/                           JWT、CORS、鉴权拦截器、示例数据
 │   └── ...
 ├── src/main/resources/
@@ -204,6 +210,9 @@ Medical/
 ├── model/                                风险模型文件
 ├── deploy/huawei-cloud/                  华为云 K8s 部署清单
 ├── docs/                                 架构、接口、评测、部署与交付文档
+│   ├── api/                              OCR 结构化接口说明
+│   ├── db/rollback/                      迁移回滚脚本（Flyway 社区版无 undo）
+│   └── optimization/                     优化实施方案
 ├── Dockerfile / docker-compose.yml       容器化构建与编排
 └── nginx.conf                            前端静态资源与 /backend 反向代理
 ```
@@ -412,6 +421,9 @@ Nginx 将 `/backend/**` 反向代理到后端（`nginx.conf`），并关闭 SSE 
 | [`docs/production-deployment-report-2026-12-05.md`](docs/production-deployment-report-2026-12-05.md) | 生产部署与验收记录 |
 | [`docs/video-script-3min.md`](docs/video-script-3min.md) | 3 分钟演示视频脚本 |
 | [`docs/agent-evaluation/report-2026-12-05.md`](docs/agent-evaluation/report-2026-12-05.md) | 智能体评测报告 |
+| [`docs/api/ocr-structured-api-2026-12-05.md`](docs/api/ocr-structured-api-2026-12-05.md) | OCR 结构化接口说明 |
+| [`docs/optimization/full-optimization-implementation-plan-2026-12-05.md`](docs/optimization/full-optimization-implementation-plan-2026-12-05.md) | 全量优化实施方案 |
+| [`docs/db/rollback/U32__medication_plan_versioning_rollback.sql`](docs/db/rollback/U32__medication_plan_versioning_rollback.sql) | V32 迁移回滚脚本 |
 
 更多文档见 `docs/` 目录。
 

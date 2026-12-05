@@ -55,6 +55,12 @@ class CareKnowledgeServiceTest {
         assertTrue(String.valueOf(top.get("source")).contains("高血压"));
         assertEquals("监测", top.get("category"));
         assertFalse(((List<?>) top.get("tags")).isEmpty());
+        assertTrue(List.of("A", "B").contains(String.valueOf(top.get("evidenceLevel"))),
+                "已复核的指南条目应为 A/B 级，实际：" + top.get("evidenceLevel"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> citation = (Map<String, Object>) top.get("citation");
+        assertEquals(top.get("evidenceLevel"), citation.get("evidenceLevel"),
+                "命中结果与引用里的证据等级必须一致");
     }
 
     @Test

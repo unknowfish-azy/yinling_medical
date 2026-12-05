@@ -72,6 +72,19 @@ class AuthPathExclusionTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    /**
+     * 场景：OCR 结构化接口未携带 token
+     * 前置：拦截器按 /api/** 生效
+     * 输入：POST /api/ocr/structured，无 Authorization
+     * 预期：401，不能匿名调用付费 OCR
+     */
+    @Test
+    @DisplayName("OCR 结构化接口不带 token 返回 401")
+    void ocrStructuredRequiresAuthentication() throws Exception {
+        mockMvc.perform(post("/api/ocr/structured"))
+                .andExpect(status().isUnauthorized());
+    }
+
     @Test
     @DisplayName("放行清单只包含登录/注册动作，不包含 me")
     void publicPathsAreActionScoped() {
@@ -116,6 +129,11 @@ class AuthPathExclusionTest {
         @GetMapping("/api/admin/auth/me")
         String adminMe() {
             return "me";
+        }
+
+        @PostMapping("/api/ocr/structured")
+        String ocrStructured() {
+            return "ocr";
         }
     }
 }
