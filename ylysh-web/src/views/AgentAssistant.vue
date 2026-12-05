@@ -1,10 +1,13 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, Camera, Headset, Microphone, Paperclip, Promotion, Search } from '@element-plus/icons-vue'
 import {
   chatWithAgent,
+  voiceCommand,
+  getVoiceCatalog,
+  getVoiceStatus,
   getAgentPersona,
   getAgentRoles,
   getAgentTools,
@@ -281,25 +284,121 @@ const roleKey = ref('safety')
 const activeRole = computed(() => roles.value.find((item) => item.key === roleKey.value) || null)
 const toolCountLabel = computed(() => (tools.value.length ? `${tools.value.length} 个` : '多个'))
 
-// 语音交互：Chrome/Edge 使用浏览器语音识别，回复用 speechSynthesis 朗读
+// 语音交互：Chrome/Edge 使用浏览器语音识别，回复用 speechSynthesis 朗读。
+// 连续对话模式下，一句话说完自动发送、答复读完自动重新开麦。
 const {
   supported: speechSupported,
   listening,
+  interimText,
+  awake,
   autoRead,
   speaking,
   speak,
   startVoiceInput,
+  stopVoiceInput,
   toggleAutoRead
 } = useSpeech({
-  onResult: (text) => {
+  onResult: (text, isFinal) => {
     input.value = text
+    if (!isFinal) return
+    lastVoiceText.value = text
+    if (!voiceMode.value) return
+    // 连续对话：说完即发，不需要再点一次发送
+    stopVoiceInput()
+    handleSend(text, { fromVoice: true })
   },
   // 只喊了一声「小铃」：当作唤起，把光标放回输入框，不提交空问题
   onWake: () => {
+    if (voiceMode.value) {
+      ElMessage.info('我在，请接着说')
+      return
+    }
     inputRef.value?.focus?.()
     ElMessage.info('我在，您接着说就行')
   }
 })
+
+/** 连续语音对话：常驻聆听、自动发送、自动续听 */
+const voiceMode = ref(false)
+const voiceIntent = ref(null)
+const lastVoiceText = ref('')
+const voiceCatalog = ref(null)
+const voiceStatus = ref(null)
+const voiceHelpVisible = ref(false)
+let voiceResumeTimer = null
+
+const voiceLiveText = computed(() => {
+  if (!voiceMode.value) return ''
+  if (sending.value) return '正在执行，请稍等'
+  if (speaking.value) return '正在朗读答复'
+  if (listening.value) {
+    return awake.value ? '正在聆听，请直接说' : '说「小铃」唤醒我'
+  }
+  return '准备聆听…'
+})
+
+function clearVoiceResume() {
+  if (voiceResumeTimer) {
+    clearTimeout(voiceResumeTimer)
+    voiceResumeTimer = null
+  }
+}
+
+/** 答复读完后再开麦：留 400ms 避免把尾音收进下一句 */
+function scheduleVoiceResume(delay = 400) {
+  clearVoiceResume()
+  if (!voiceMode.value) return
+  voiceResumeTimer = setTimeout(() => {
+    voiceResumeTimer = null
+    if (!voiceMode.value || sending.value) return
+    if (speaking.value) {
+      scheduleVoiceResume(600)
+      return
+    }
+    startVoiceInput({ handsFree: true })
+  }, delay)
+}
+
+watch(speaking, (value) => {
+  if (!value && voiceMode.value && !sending.value) {
+    scheduleVoiceResume(300)
+  }
+})
+
+function toggleVoiceMode() {
+  if (voiceMode.value) {
+    voiceMode.value = false
+    clearVoiceResume()
+    stopVoiceInput()
+    ElMessage.info('已退出连续语音对话')
+    return
+  }
+  if (!speechSupported) {
+    ElMessage.warning('当前浏览器不支持语音识别，建议使用 Chrome 或 Edge')
+    return
+  }
+  voiceMode.value = true
+  lastVoiceText.value = ''
+  ElMessage.success('连续对话已开启，先说「小铃」唤醒我')
+  startVoiceInput({ handsFree: true })
+}
+
+async function openVoiceHelp() {
+  voiceHelpVisible.value = true
+  if (voiceCatalog.value) return
+  try {
+    voiceCatalog.value = await getVoiceCatalog()
+  } catch {
+    // 目录只是帮助信息，取不到不影响语音问答
+  }
+}
+
+function useVoiceExample(text) {
+  if (!text) return
+  voiceHelpVisible.value = false
+  input.value = text
+  handleSend(text, { fromVoice: voiceMode.value })
+}
 
 /** 形象动作优先级：在听 > 在想 > 在说。同一时刻只有一个动作说得清 */
 const avatarState = computed(() => {
@@ -474,15 +573,24 @@ function pushAgentMessage(data) {
     failedTools: data.failedTools || [],
     clarify: data.clarify || null,
     graph: data.graph || null,
-    refused: data.refused === true
+    refused: data.refused === true,
+    // 语音链路附加字段：朗读短句、命中的能力与页面导航
+    spoken: data.spoken || null,
+    navigation: data.navigation || null,
+    voiceIntent: data.voice?.intent || null
   })
   trace.value = data.steps || []
   provider.value = data.provider || '本地规则引擎'
+  voiceIntent.value = data.voice?.intent || null
+  if (data.voiceCatalog) {
+    voiceCatalog.value = data.voiceCatalog
+  }
   if (data.suggestions?.length) {
     suggestions.value = data.suggestions
   }
-  if (autoRead.value) {
-    speak(data.reply)
+  // 连续对话时无论是否打开自动朗读都要出声，否则用户不知道执行结果
+  if (autoRead.value || voiceMode.value) {
+    speak(data.spoken || data.reply)
   }
 }
 
@@ -547,35 +655,91 @@ async function handleSend(text, options = {}) {
   const content = (text ?? input.value).trim()
   if (!content || sending.value) return
 
+  const fromVoice = options.fromVoice === true
+  // 语音模式下的文字点击也走语音通道：同一套「整理→理解→执行→朗读」链路
+  const viaVoice = fromVoice || voiceMode.value
+  if (fromVoice) {
+    // 发送期间先收麦，避免把自己的播报收进下一句
+    stopVoiceInput()
+  }
+
   // 重新生成时沿用原来的提问气泡，不再插一条一模一样的
   if (!options.reuseUserBubble) {
     messages.value.push({ id: ++seq, role: 'user', text: content, steps: [] })
   }
+  voiceIntent.value = null
   input.value = ''
   sending.value = true
   scrollToBottom()
 
   try {
-    const data = await chatWithAgent({
-      message: content,
-      elderId: activeElderId.value,
-      sessionId: sessionId.value || null,
-      role: roleKey.value,
-      page: route?.path || '',
-      pageTitle: route?.meta?.title || '',
-      pageContext: buildPageContext()
-    })
+    const context = buildPageContext()
+    const data = viaVoice
+      ? await voiceCommand({
+        text: content,
+        elderId: activeElderId.value,
+        confirm: false,
+        sessionId: sessionId.value || null,
+        role: roleKey.value,
+        page: route?.path || '',
+        pageTitle: route?.meta?.title || '',
+        pageContext: context
+      })
+      : await chatWithAgent({
+        message: content,
+        elderId: activeElderId.value,
+        sessionId: sessionId.value || null,
+        role: roleKey.value,
+        page: route?.path || '',
+        pageTitle: route?.meta?.title || '',
+        pageContext: context
+      })
     if (data.sessionId) {
       sessionId.value = data.sessionId
       sessionStorage.setItem(sessionKeyOf(activeElderId.value), data.sessionId)
     }
     memoryRounds.value = data.memoryRounds ?? memoryRounds.value
-    pushAgentMessage(data)
+    applyVoiceResult(data)
   } catch (error) {
     ElMessage.error(error?.friendlyMessage || error?.message || '智能体暂时不可用')
   } finally {
     sending.value = false
     scrollToBottom()
+    if (voiceMode.value) scheduleVoiceResume(500)
+  }
+}
+
+/**
+ * 语音结果的统一落地：重复、退出、导航、普通答复。
+ * 导航放在朗读之后立即执行：用户说完「打开预警页面」不该还停在对话页。
+ */
+function applyVoiceResult(data) {
+  if (!data) return
+  if (data.repeat) {
+    const last = [...messages.value].reverse().find((item) => item.role === 'agent' && item.text)
+    messages.value.push({
+      id: ++seq,
+      role: 'agent',
+      text: last ? '好的，我再说一遍。' : '刚才还没有可重复的答复。',
+      steps: []
+    })
+    if (last) speak(last.spoken || last.text)
+    scrollToBottom()
+    return
+  }
+  if (data.exitVoice) {
+    voiceMode.value = false
+    clearVoiceResume()
+    stopVoiceInput()
+  }
+  if (data.reply) {
+    pushAgentMessage(data)
+  }
+  const path = data.navigation?.path
+  if (path === '__back__') {
+    router.back()
+  } else if (path && path !== route?.path) {
+    router.push(path)
   }
 }
 
@@ -849,7 +1013,17 @@ onMounted(async () => {
   await refreshLlmStatus()
   await refreshAlerts()
   await loadProactive()
+  try {
+    voiceStatus.value = await getVoiceStatus()
+  } catch {
+    // 语音状态只影响提示文案，取不到时按浏览器识别处理
+  }
   scrollToBottom()
+})
+
+onBeforeUnmount(() => {
+  clearVoiceResume()
+  stopVoiceInput()
 })
 </script>
 
@@ -1187,16 +1361,38 @@ onMounted(async () => {
             </button>
           </div>
 
+          <!-- 连续对话状态：把「是否在听、听到了什么」直接摊开，减少用户猜 -->
+          <div v-if="voiceLiveText" class="voice-live" :class="{ on: voiceMode }">
+            <span class="voice-live-dot"></span>
+            <span class="voice-live-text">{{ voiceLiveText }}</span>
+            <span v-if="interimText" class="voice-live-heard">“{{ interimText }}”</span>
+            <span v-else-if="lastVoiceText" class="voice-live-heard">“{{ lastVoiceText }}”</span>
+            <span v-if="voiceIntent?.title" class="voice-live-intent">已听懂：{{ voiceIntent.title }}</span>
+          </div>
+
           <div class="voice-bar">
             <button
               type="button"
               class="voice-btn"
-              :class="{ active: listening }"
-              :disabled="!speechSupported"
-              @click="startVoiceInput"
+              :class="{ active: listening && !voiceMode }"
+              :disabled="!speechSupported || voiceMode"
+              @click="startVoiceInput()"
             >
               <el-icon><Microphone /></el-icon>
-              {{ listening ? '正在聆听，再点结束' : '语音输入' }}
+              {{ listening && !voiceMode ? '正在聆听，再点结束' : '语音输入' }}
+            </button>
+            <button
+              type="button"
+              class="voice-btn"
+              :class="{ active: voiceMode }"
+              :disabled="!speechSupported"
+              @click="toggleVoiceMode"
+            >
+              <el-icon><Promotion /></el-icon>
+              {{ voiceMode ? '连续对话：开' : '连续对话：关' }}
+            </button>
+            <button type="button" class="voice-btn" @click="openVoiceHelp">
+              语音能说什么
             </button>
             <button type="button" class="voice-btn" :class="{ active: autoRead }" @click="toggleAutoRead">
               <el-icon><Headset /></el-icon>
@@ -1247,7 +1443,8 @@ onMounted(async () => {
               @change="handleImage"
             />
             <span v-if="!speechSupported" class="voice-tip">当前浏览器不支持语音识别，可正常文字提问</span>
-            <span v-else class="voice-tip">支持普通话语音提问，回复可一键朗读</span>
+            <span v-else-if="voiceMode" class="voice-tip">连续对话中：说「小铃」唤醒，说完自动发送，答复读完自动续听</span>
+            <span v-else class="voice-tip">支持普通话语音提问，回复可一键朗读；点「连续对话」可免手操作</span>
           </div>
 
           <div class="composer">
@@ -1464,6 +1661,33 @@ onMounted(async () => {
       <template #footer>
         <el-button @click="llmDialog = false">关闭</el-button>
         <el-button type="primary" :loading="llmTesting" @click="handleLlmTest">开始检测</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 语音能力目录：把所有页面与业务域的说法摊开，解决「不知道能说什么」 -->
+    <el-dialog v-model="voiceHelpVisible" title="语音能做什么" width="680px" class="voice-help-dialog">
+      <p v-if="voiceStatus" class="voice-help-note">
+        {{ voiceStatus.note }} 能力覆盖 {{ voiceStatus.commandCount }} 项、页面 {{ voiceStatus.moduleCount }} 个。
+      </p>
+      <div class="voice-help-body">
+        <section v-for="(items, group) in voiceCatalog?.capabilityGroups || {}" :key="group" class="voice-help-group">
+          <h4>{{ group }}</h4>
+          <div class="voice-help-items">
+            <button
+              v-for="item in items"
+              :key="item.id"
+              type="button"
+              class="voice-help-item"
+              @click="useVoiceExample(item.examples && item.examples[0])"
+            >
+              {{ item.examples && item.examples[0] }}
+            </button>
+          </div>
+        </section>
+      </div>
+      <template #footer>
+        <span class="voice-help-foot">点一句即可直接发送；连续对话中也可以直接说。</span>
+        <el-button @click="voiceHelpVisible = false">关闭</el-button>
       </template>
     </el-dialog>
   </div>
@@ -2025,6 +2249,111 @@ onMounted(async () => {
 .voice-tip {
   font-size: 11.5px;
   color: var(--app-text-muted);
+}
+
+/* 连续对话状态条：听没听、听到了什么、听懂了什么，一眼可见 */
+.voice-live {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--app-border-strong);
+  background: var(--app-surface-2, #faf7ef);
+  font-size: 12px;
+  color: var(--app-text-sub);
+}
+
+.voice-live.on {
+  border-color: var(--app-primary);
+  background: var(--app-primary-soft);
+}
+
+.voice-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--app-primary);
+  animation: voice-live-pulse 1.4s ease-in-out infinite;
+}
+
+.voice-live-heard {
+  color: var(--app-text);
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-live-intent {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid var(--app-border-strong);
+  font-size: 11px;
+  color: var(--app-primary-dark);
+}
+
+@keyframes voice-live-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.05); }
+}
+
+.voice-help-note {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--app-text-muted);
+}
+
+.voice-help-body {
+  max-height: 52vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.voice-help-group h4 {
+  margin: 14px 0 8px;
+  font-size: 13px;
+  color: var(--app-text);
+}
+
+.voice-help-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.voice-help-item {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--app-border-strong);
+  background: #ffffff;
+  font-size: 12px;
+  color: var(--app-text-sub);
+  cursor: pointer;
+  transition: all var(--app-transition);
+}
+
+.voice-help-item:hover {
+  border-color: var(--app-primary);
+  color: var(--app-primary-dark);
+  background: var(--app-primary-soft);
+}
+
+.voice-help-foot {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--app-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-live-dot {
+    animation: none;
+  }
 }
 
 /* 病历上传入口用按钮触发，原生 file 控件只做选择器不占布局 */

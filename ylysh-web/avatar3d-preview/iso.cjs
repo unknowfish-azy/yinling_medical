@@ -1,0 +1,11 @@
+const { chromium } = require('playwright-core')
+;(async () => {
+  const b = await chromium.launch({ channel: 'msedge', headless: true })
+  const p = await b.newPage({ viewport: { width: 620, height: 620 }, deviceScaleFactor: 2 })
+  p.on('pageerror', (e) => console.log('ERR', String(e)))
+  await p.goto('http://localhost:5199/avatar3d-preview/isolate.html')
+  await p.waitForTimeout(1200)
+  await p.screenshot({ path: 'D:/Medical/ylysh-web/avatar3d-preview/isolate.png' })
+  console.log('ok')
+  await b.close()
+})()

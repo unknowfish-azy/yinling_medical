@@ -1,5 +1,6 @@
 package com.example.ylysh.service;
 
+import com.example.ylysh.service.knowledge.KnowledgeIndex;
 import com.example.ylysh.service.knowledge.KnowledgeLexicon;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -65,6 +66,23 @@ public class CareKnowledgeService {
     private static final int TOPIC_PREFIX_BONUS = 16;
     private static final int TOPIC_PREFIX_MIN = 3;
     private static final int TOPIC_PREFIX_MAX = 4;
+    /**
+     * 条目核心关键词（人工核对的标签）命中：这是「问的就是这个主题」最直接的证据，
+     * 权重高于普通二元组，但低于实体词表，避免标签多的条目天然占优。
+     */
+    private static final int CORE_KEYWORD_WEIGHT = 10;
+    /** 条目扩展关键词（术语映射归并出的同义/相关词）命中：用于跨说法召回 */
+    private static final int EXPANDED_KEYWORD_WEIGHT = 6;
+    private static final int CORE_KEYWORD_CAP = 20;
+    private static final int EXPANDED_KEYWORD_CAP = 18;
+    /**
+     * 相关问题整句命中：用户原话与索引里维护的问法逐字一致时，说明问的就是这条，
+     * 权重必须足以压过"同药物但不同主题"的条目（例如问华法林出血却命中华法林饮食）。
+     */
+    private static final int QUESTION_MATCH_BONUS = 72;
+    /** 相关问题部分重合的最高加分；门槛太低会让「怎么办」这类通用词互相串味 */
+    private static final int QUESTION_OVERLAP_MAX = 12;
+    private static final double QUESTION_OVERLAP_MIN = 0.6;
 
     /**
      * 口语说法 → 知识库书面词。
@@ -128,13 +146,30 @@ public class CareKnowledgeService {
     private final KnowledgeGapService gapService;
 
     private static final String DEFAULT_LEXICON_LOCATION = "classpath:knowledge/knowledge-lexicon.json";
+    private static final String DEFAULT_INDEX_LOCATION = "classpath:knowledge/knowledge-index.json";
 
     /** 可维护词表位置，运营可按环境替换；文件缺失时自动回退内置词表 */
     @org.springframework.beans.factory.annotation.Value("${care.knowledge.lexicon:" + DEFAULT_LEXICON_LOCATION + "}")
     private String lexiconLocation = DEFAULT_LEXICON_LOCATION;
 
+    /** 条目索引位置：相关问题与扩展关键词；缺失时退回标题 + 标签 */
+    @org.springframework.beans.factory.annotation.Value("${care.knowledge.index:" + DEFAULT_INDEX_LOCATION + "}")
+    private String indexLocation = DEFAULT_INDEX_LOCATION;
+
     private volatile KnowledgeLexicon lexicon;
+    private volatile KnowledgeIndex knowledgeIndex;
     private volatile Map<String, List<String>> synonymTable;
+    /** 条目扩展关键词缓存：标签 → 术语映射归并结果，避免每次检索重复计算 */
+    private final Map<String, List<String>> expandedKeywordCache =
+            Collections.synchronizedMap(new LinkedHashMap<>(64, 0.75f, true));
+    /** 相关问题预处理缓存：标题 → 归一化问法与二元组，避免每次检索重复切词 */
+    private final Map<String, List<QuestionProfile>> questionProfileCache =
+            Collections.synchronizedMap(new LinkedHashMap<>(256, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, List<QuestionProfile>> eldest) {
+                    return size() > 512;
+                }
+            });
 
     private double semanticMin() {
         return thresholds == null || thresholds.getKnowledgeSemanticMin() <= 0
@@ -154,6 +189,120 @@ public class CareKnowledgeService {
             }
         }
         return current;
+    }
+
+    private KnowledgeIndex index() {
+        KnowledgeIndex current = knowledgeIndex;
+        if (current == null) {
+            synchronized (this) {
+                current = knowledgeIndex;
+                if (current == null) {
+                    current = KnowledgeIndex.load(indexLocation);
+                    knowledgeIndex = current;
+                }
+            }
+        }
+        return current;
+    }
+
+    /** 条目核心关键词：元数据显式声明优先，否则用人工核对的标签 */
+    private List<String> coreKeywords(Entry entry) {
+        return entry.coreKeywords().isEmpty() ? entry.tags() : entry.coreKeywords();
+    }
+
+    /** 条目扩展关键词：元数据显式声明优先，否则按标签经术语映射归并 */
+    private List<String> expandedKeywords(Entry entry) {
+        if (!entry.expandedKeywords().isEmpty()) {
+            return entry.expandedKeywords();
+        }
+        List<String> tags = entry.tags();
+        if (tags.isEmpty() || lexicon().concepts().isEmpty()) {
+            return List.of();
+        }
+        String cacheKey = String.join("|", tags);
+        List<String> cached = expandedKeywordCache.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        List<String> expanded = lexicon().expandedKeywords(tags);
+        expandedKeywordCache.put(cacheKey, expanded);
+        return expanded;
+    }
+
+    /** 条目相关问题：索引显式维护优先，缺失时返回空 */
+    private List<String> relatedQuestionsOf(Entry entry) {
+        if (!entry.relatedQuestions().isEmpty()) {
+            return entry.relatedQuestions();
+        }
+        KnowledgeIndex.Entry indexed = index().find(entry.title());
+        return indexed == null ? List.of() : indexed.questions();
+    }
+
+    /** 查询扩展：内置同义词 + 外部词表同义词 + 术语标准化映射 */
+    private List<String> queryExpansions(String normalized) {
+        LinkedHashSet<String> extra = new LinkedHashSet<>(expansionsFor(normalized));
+        for (String term : lexicon().queryExpansions(normalized)) {
+            if (!normalized.contains(term)) {
+                extra.add(term);
+            }
+        }
+        return new ArrayList<>(extra);
+    }
+
+    private record QuestionProfile(String text, List<String> grams) {
+    }
+
+    /** 相关问题切词结果按条目标题缓存；索引是静态配置，归一化与二元组只需算一次 */
+    private List<QuestionProfile> questionProfiles(Entry entry) {
+        List<QuestionProfile> cached = questionProfileCache.get(entry.title());
+        if (cached != null) {
+            return cached;
+        }
+        List<QuestionProfile> profiles = new ArrayList<>();
+        for (String question : relatedQuestionsOf(entry)) {
+            String clean = normalize(question);
+            if (clean.length() >= 3) {
+                profiles.add(new QuestionProfile(clean, bigrams(clean)));
+            }
+        }
+        List<QuestionProfile> value = List.copyOf(profiles);
+        questionProfileCache.put(entry.title(), value);
+        return value;
+    }
+
+    /**
+     * 相关问题相似度：整句包含给满额加分；否则按二元组重合度给部分分。
+     * 阈值设得较高，避免所有带「怎么办」的问法互相加分。
+     */
+    private int questionBonus(String normalized, List<QuestionProfile> questions) {
+        if (normalized.length() < 3 || questions.isEmpty()) {
+            return 0;
+        }
+        List<String> queryGrams = bigrams(normalized);
+        if (queryGrams.isEmpty()) {
+            return 0;
+        }
+        int best = 0;
+        for (QuestionProfile question : questions) {
+            if (question.text().contains(normalized) || normalized.contains(question.text())) {
+                return QUESTION_MATCH_BONUS;
+            }
+            List<String> questionGrams = question.grams();
+            if (questionGrams.isEmpty()) {
+                continue;
+            }
+            int overlap = 0;
+            for (String gram : queryGrams) {
+                if (questionGrams.contains(gram)) {
+                    overlap++;
+                }
+            }
+            double ratio = overlap / (double) Math.min(queryGrams.size(), questionGrams.size());
+            if (ratio >= QUESTION_OVERLAP_MIN) {
+                best = Math.max(best, (int) Math.round(ratio * QUESTION_OVERLAP_MAX));
+            }
+        }
+        return best;
     }
 
     /**
@@ -230,7 +379,7 @@ public class CareKnowledgeService {
         // 查询改写：原话 + 口语同义词，一起参与关键词召回；语义向量仍用原话，避免改写引入偏差
         List<String> terms = new ArrayList<>();
         terms.add(normalized);
-        terms.addAll(expansionsFor(normalized));
+        terms.addAll(queryExpansions(normalized));
         LinkedHashSet<String> gramSet = new LinkedHashSet<>();
         for (String term : terms) {
             gramSet.addAll(bigrams(term));
@@ -273,6 +422,26 @@ public class CareKnowledgeService {
             // 属性加权：同一实体内按"固定/冲管/堵管/更换"等细节词细分排序
             int attributeBonus = lexicon().attributeBonus(normalized, entry.title());
             keyword += attributeBonus;
+            // 条目级核心词与扩展词：标签是人工核对的主题词，术语映射负责跨说法归并
+            List<String> coreKeywords = coreKeywords(entry);
+            List<String> expandedKeywords = expandedKeywords(entry);
+            int coreHits = 0;
+            for (String word : coreKeywords) {
+                if (word.length() >= 2 && normalized.contains(word)) {
+                    coreHits++;
+                }
+            }
+            int expandedHits = 0;
+            for (String word : expandedKeywords) {
+                if (word.length() >= 2 && normalized.contains(word)) {
+                    expandedHits++;
+                }
+            }
+            keyword += Math.min(coreHits * CORE_KEYWORD_WEIGHT, CORE_KEYWORD_CAP);
+            keyword += Math.min(expandedHits * EXPANDED_KEYWORD_WEIGHT, EXPANDED_KEYWORD_CAP);
+            // 相关问题匹配：用户问法与条目维护的常见问法越接近，越说明问的是这条
+            int questionScore = questionBonus(normalized, questionProfiles(entry));
+            keyword += questionScore;
             // 主题冲突：问的是急性期前兆/表现，却命中康复条目时降权。
             // 新增卒中康复知识后，「中风有什么前兆」曾把康复条目排到急性识别之前。
             keyword += topicConflictPenalty(entry.title(), normalized);
@@ -283,7 +452,8 @@ public class CareKnowledgeService {
             // 证据门槛：分数够高还不够，必须能在标题、实体、器械属性、语义或两个以上标签上找到落点。
             // 否则「夜里呼救」会仅凭一个"呼救"标签命中「意识状态怎么快速判断」这类泛化条目。
             boolean supported = titleHit || entityBonus > 0 || attributeBonus > 0
-                    || semantic >= semanticMin() || tagHits >= 2;
+                    || semantic >= semanticMin() || tagHits >= 2
+                    || coreHits > 0 || questionScore > 0;
             // 低于可用分或无证据落点的条目直接丢弃：宁可回答"知识库没有相关内容"，也不拿不相干条目凑数
             if ((keyword >= MIN_SCORE || semantic >= semanticMin()) && score >= USABLE_SCORE && supported) {
                 int priority = lexicon().isTubeIntent(normalized, entry.title()) ? 1 : 0;
@@ -313,6 +483,9 @@ public class CareKnowledgeService {
             hit.put("issuer", entry.issuer());
             hit.put("reviewedAt", entry.reviewed());
             hit.put("tags", entry.tags());
+            hit.put("coreKeywords", coreKeywords(entry));
+            hit.put("expandedKeywords", expandedKeywords(entry));
+            hit.put("relatedQuestions", relatedQuestionsOf(entry));
             hit.put("stale", item.stale());
             hit.put("exact", item.keyword() >= EXACT_KEYWORD_SCORE);
             Map<String, Object> citation = new LinkedHashMap<>();
@@ -382,6 +555,27 @@ public class CareKnowledgeService {
             }
         }
         List<String> result = new ArrayList<>();
+        // 优先使用命中条目索引里维护的相关问题：它们是同一主题下的真实用户问法，
+        // 比"同分类标题"更贴近"猜你想问"
+        if (hits != null) {
+            for (Map<String, Object> hit : hits) {
+                String title = text(hit.get("title"));
+                Entry matched = entries.stream()
+                        .filter(entry -> entry.title().equals(title))
+                        .findFirst().orElse(null);
+                if (matched == null) {
+                    continue;
+                }
+                for (String question : relatedQuestionsOf(matched)) {
+                    if (question.length() >= 2 && seen.add(question)) {
+                        result.add(question);
+                        if (result.size() >= max) {
+                            return result;
+                        }
+                    }
+                }
+            }
+        }
         for (Entry entry : entries) {
             if (seen.contains(entry.title())) {
                 continue;
@@ -429,6 +623,9 @@ public class CareKnowledgeService {
     private static final List<String> ACUTE_HINTS =
             List.of("前兆", "表现", "症状", "信号", "征兆", "突发", "急救", "识别");
     private static final List<String> REHAB_HINTS = List.of("康复", "训练");
+    /** 出血类急症问法：问到这些词时，"饮食/吃什么"的条目不应压过处置条目 */
+    private static final List<String> BLEEDING_HINTS =
+            List.of("出血", "黑便", "柏油便", "呕血", "血便", "瘀斑");
 
     /**
      * 主题冲突降权：用户问「中风有什么前兆/表现」时，重点是急性识别；
@@ -441,6 +638,10 @@ public class CareKnowledgeService {
         }
         if (REHAB_HINTS.stream().anyMatch(normalized::contains)) {
             return 0;
+        }
+        // 出血急症 vs 饮食条目：「华法林出血怎么处理」要先给处置，不能先给绿叶菜怎么吃
+        if (title.contains("饮食") && BLEEDING_HINTS.stream().anyMatch(normalized::contains)) {
+            return -TOPIC_CONFLICT_PENALTY;
         }
         boolean acute = ACUTE_HINTS.stream().anyMatch(normalized::contains);
         boolean rehabTitle = REHAB_HINTS.stream().anyMatch(title::contains);
@@ -569,10 +770,17 @@ public class CareKnowledgeService {
         Map<String, Object> lexiconInfo = new LinkedHashMap<>();
         lexiconInfo.put("version", current.version());
         lexiconInfo.put("synonyms", current.synonyms().size());
+        lexiconInfo.put("concepts", current.concepts().size());
         lexiconInfo.put("entities", current.entities().size());
         lexiconInfo.put("attributeRules", current.attributeWeights().size());
         lexiconInfo.put("warnings", current.warnings());
         data.put("lexicon", lexiconInfo);
+        Map<String, Object> indexInfo = new LinkedHashMap<>();
+        indexInfo.put("version", index().version());
+        indexInfo.put("entries", index().size());
+        indexInfo.put("questions", index().questionCount());
+        indexInfo.put("warnings", index().warnings());
+        data.put("index", indexInfo);
         return data;
     }
 
@@ -676,7 +884,8 @@ public class CareKnowledgeService {
                 String bodyText = content.toString().trim();
                 if (!bodyText.isEmpty()) {
                     loaded.add(new Entry(title, bodyText, meta.category, meta.source, meta.issuer,
-                            meta.reviewed, meta.tagList()));
+                            meta.reviewed, meta.tagList(), meta.coreList(),
+                            meta.expandedList(), meta.relatedList()));
                 }
             }
             log.info("护理知识库加载完成，共 {} 条", loaded.size());
@@ -722,6 +931,9 @@ public class CareKnowledgeService {
         private String issuer;
         private String reviewed;
         private final List<String> tags = new ArrayList<>();
+        private final List<String> coreKeywords = new ArrayList<>();
+        private final List<String> expandedKeywords = new ArrayList<>();
+        private final List<String> relatedQuestions = new ArrayList<>();
 
         void parse(String line) {
             for (String part : line.split("[｜|]")) {
@@ -737,13 +949,10 @@ public class CareKnowledgeService {
                     case "来源" -> source = value;
                     case "发布机构", "机构" -> issuer = value;
                     case "复核", "复核日期", "更新" -> reviewed = value;
-                    case "标签" -> {
-                        for (String tag : value.split("[,，、]")) {
-                            if (!tag.isBlank()) {
-                                tags.add(tag.trim());
-                            }
-                        }
-                    }
+                    case "标签" -> addTerms(tags, value);
+                    case "核心词", "核心关键词" -> addTerms(coreKeywords, value);
+                    case "扩展词", "扩展关键词" -> addTerms(expandedKeywords, value);
+                    case "相关问题", "关联问题" -> addTerms(relatedQuestions, value);
                     default -> {
                         // 未知键忽略，保证后续新增字段不会让解析失败
                     }
@@ -766,10 +975,36 @@ public class CareKnowledgeService {
         List<String> tagList() {
             return List.copyOf(tags);
         }
+
+        List<String> coreList() {
+            return List.copyOf(coreKeywords);
+        }
+
+        List<String> expandedList() {
+            return List.copyOf(expandedKeywords);
+        }
+
+        List<String> relatedList() {
+            return List.copyOf(relatedQuestions);
+        }
+
+        private static void addTerms(List<String> target, String value) {
+            if (value == null) {
+                return;
+            }
+            for (String item : value.split("[,，、;；]")) {
+                String clean = item.trim();
+                if (!clean.isEmpty() && !target.contains(clean)) {
+                    target.add(clean);
+                }
+            }
+        }
     }
 
     private record Entry(String title, String content, String category, String source,
-                         String issuer, String reviewed, List<String> tags) {
+                         String issuer, String reviewed, List<String> tags,
+                         List<String> coreKeywords, List<String> expandedKeywords,
+                         List<String> relatedQuestions) {
     }
 
     private record ScoredEntry(Entry entry, int keyword, double score, double semantic,

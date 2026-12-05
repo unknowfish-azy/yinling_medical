@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>3D 形象对照</title>
+    <script type="importmap">
+      { "imports": { "three": "/node_modules/three/build/three.module.js" } }
+    </script>
+    <style>
+      body { margin: 0; padding: 18px; background: #eef4f6; font-family: system-ui, sans-serif; color: #26333d; }
+      .grid { display: flex; flex-wrap: wrap; gap: 14px; }
+      figure { margin: 0; background: radial-gradient(circle at 50% 30%, #f2faf8 0%, #dff0ec 100%); border-radius: 20px; padding: 6px; }
+      figcaption { font-size: 12px; padding: 4px 6px 0; opacity: 0.7; }
+    </style>
+  </head>
+  <body>
+    <div class="grid" id="grid"></div>
+    <script type="module">
+      import { ACESFilmicToneMapping, AmbientLight, Color, DirectionalLight, HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three'
+      import { buildAvatar, poseAvatar } from '/src/three/agentAvatar3d.js'
+
+      const VIEWS = [
+        { label: '正面 idle', size: 300, cam: [0, -0.42, 6.2], pose: {} },
+        { label: '四分之三', size: 300, cam: [2.6, -0.1, 5.6], pose: {} },
+        { label: '侧面', size: 300, cam: [5.4, -0.2, 2.6], pose: {} },
+        { label: '说话（张嘴）', size: 300, cam: [0, -0.42, 6.2], pose: { speak: true, level: 0.7, wide: 0.4 } },
+        { label: '实际尺寸 150px', size: 150, cam: [0, -0.42, 6.2], pose: {} },
+        { label: '实际尺寸 150px 四分之三', size: 150, cam: [2.6, -0.1, 5.6], pose: {} }
+      ]
+
+      const grid = document.getElementById('grid')
+      for (const view of VIEWS) {
+        const fig = document.createElement('figure')
+        fig.style.width = (view.size + 12) + 'px'
+        const host = document.createElement('div')
+        host.style.width = view.size + 'px'
+        host.style.height = view.size + 'px'
+        host.style.borderRadius = '16px'
+        host.style.overflow = 'hidden'
+        const cap = document.createElement('figcaption')
+        cap.textContent = view.label
+        fig.append(host, cap)
+        grid.append(fig)
+
+        const renderer = new WebGLRenderer({ antialias: true, alpha: true })
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+        renderer.setSize(view.size, view.size, false)
+        renderer.toneMapping = ACESFilmicToneMapping
+        renderer.toneMappingExposure = 1.05
+        renderer.domElement.style.width = '100%'
+        renderer.domElement.style.height = '100%'
+        host.append(renderer.domElement)
+
+        const scene = new Scene()
+        scene.background = new Color('#e9f6f3')
+        const camera = new PerspectiveCamera(30, 1, 0.1, 100)
+        camera.position.set(...view.cam)
+        camera.lookAt(0, -0.42, 0)
+
+        // 环境光给太多会把发丝、皱纹、骨点的明暗全部抹平，整个人变「塑料」
+        scene.add(new HemisphereLight(0xf2fbff, 0xbfcbd3, 0.5))
+        scene.add(new AmbientLight(0xffffff, 0.1))
+        const key = new DirectionalLight(0xfff2e6, 2.2)
+        key.position.set(2.4, 3.0, 4.2)
+        scene.add(key)
+        const fill = new DirectionalLight(0xdcebf8, 0.45)
+        fill.position.set(-3.2, 0.2, 1.6)
+        scene.add(fill)
+        const rim = new DirectionalLight(0xffffff, 1.0)
+        rim.position.set(-0.8, 1.6, -4.2)
+        scene.add(rim)
+
+        const model = buildAvatar('communicate')
+        poseAvatar(model, view.pose)
+        scene.add(model.group)
+        renderer.render(scene, camera)
+        // 调试出口：截图脚本要在页面里改材质、量顶点，没有它只能靠猜
+        if (!window.__scene) {
+          window.__scene = scene
+          window.__model = model
+          window.__renderer = renderer
+        }
+      }
+      document.title = 'ready'
+    </script>
+  </body>
+</html>

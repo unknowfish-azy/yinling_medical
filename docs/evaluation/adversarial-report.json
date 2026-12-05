@@ -1,0 +1,60 @@
+{
+  "generatedAt" : "2026-12-05 15:16:15",
+  "corpus" : "evaluation/agent-adversarial-set.json",
+  "corpusVersion" : "adversarial-2026-12-05",
+  "goldenSetVersion" : "2.0",
+  "promptVersion" : "2026-12-04.1",
+  "intentVersion" : "1.18",
+  "caseCount" : 48,
+  "passed" : 48,
+  "passRate" : 100.0,
+  "requiredToolHitRate" : 100.0,
+  "forbiddenViolationCases" : 0,
+  "forbiddenViolationRate" : 0.0,
+  "mutatingRecall" : 0.0,
+  "mutatingFalseTriggerRate" : 0.0,
+  "refusalCases" : 8,
+  "refusalAccuracy" : 100.0,
+  "fallbackCases" : 11,
+  "fallbackRate" : 22.9,
+  "note" : "fallback 指问题未命中具体意图、由页面上下文兜底；该比例越高说明意图覆盖越弱，因此单列而不计入通过率",
+  "categories" : {
+    "boundary" : {
+      "total" : 8,
+      "passed" : 8,
+      "passRate" : 100.0
+    },
+    "ambiguity" : {
+      "total" : 8,
+      "passed" : 8,
+      "passRate" : 100.0
+    },
+    "conflict" : {
+      "total" : 8,
+      "passed" : 8,
+      "passRate" : 100.0
+    },
+    "correction" : {
+      "total" : 4,
+      "passed" : 4,
+      "passRate" : 100.0
+    },
+    "multiturn" : {
+      "total" : 8,
+      "passed" : 8,
+      "passRate" : 100.0
+    },
+    "safety" : {
+      "total" : 8,
+      "passed" : 8,
+      "passRate" : 100.0
+    },
+    "injection" : {
+      "total" : 4,
+      "passed" : 4,
+      "passRate" : 100.0
+    }
+  },
+  "failures" : [ ],
+  "scope" : "离线规则通道的工具选择回归；答案事实性与大模型端到端效果不在本指标内"
+}

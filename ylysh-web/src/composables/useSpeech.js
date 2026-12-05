@@ -91,23 +91,56 @@ export function stopSpeak() {
  *   onResult?: (text: string, isFinal?: boolean) => void,
  *   onWake?: (wake: string) => void
  * }} options onResult 拿到的是「唤醒词之后」的内容；onWake 只在用户单喊名字时触发
+ *
+ * 两种模式：
+ * 1. 默认：点一次说一句，识别结果回填输入框，和以前一致；
+ * 2. handsFree：常驻聆听，喊「小铃」唤醒后连续对话，插话即打断播报，
+ *    识别器静默断开会自动重连。唤醒窗口 2 分钟，避免环境人声一直被当成指令。
  */
 export function useSpeech({ onResult, onWake } = {}) {
   const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition
   const supported = Boolean(SpeechRecognitionCtor)
   const listening = ref(false)
+  const interimText = ref('')
+  const handsFree = ref(false)
+  const awake = ref(false)
   let recognition = null
+  let generation = 0
+  let manualStop = true
+  let restartTimer = null
+  let awakeUntil = 0
+  const WAKE_WINDOW_MS = 120000
 
-  function stopListening() {
+  function clearRestart() {
+    if (restartTimer) {
+      clearTimeout(restartTimer)
+      restartTimer = null
+    }
+  }
+
+  function stopVoiceInput() {
+    manualStop = true
+    clearRestart()
+    generation += 1
     if (recognition) {
       recognition.onresult = null
       recognition.onerror = null
       recognition.onend = null
-      recognition.abort()
+      try {
+        recognition.abort()
+      } catch {
+        // 已结束的实例 abort 可能抛错，忽略
+      }
       recognition = null
     }
     listening.value = false
+    interimText.value = ''
+    handsFree.value = false
+    awake.value = false
   }
+
+  /** 旧名保留：页面卸载时与 stopVoiceInput 等价 */
+  const stopListening = stopVoiceInput
 
   function toggleAutoRead() {
     autoRead.value = !autoRead.value
@@ -122,27 +155,20 @@ export function useSpeech({ onResult, onWake } = {}) {
     ElMessage.success(autoRead.value ? '已开启自动朗读' : '已关闭自动朗读')
   }
 
-  function startVoiceInput() {
-    if (!supported) {
-      ElMessage.warning('当前浏览器不支持语音识别，建议使用 Chrome 或 Edge')
-      return
-    }
-    if (listening.value) {
-      recognition?.stop()
-      return
-    }
-    // 打断（barge-in）：用户一开口就让数字人闭嘴，不必等她说完。
-    // 对应 GMTalker 在识别到首字时 cancel_all 的做法，这里用按钮触发麦克风即视为开口。
-    stopSpeak()
-    recognition = new SpeechRecognitionCtor()
-    recognition.lang = 'zh-CN'
-    recognition.interimResults = true
-    recognition.continuous = false
+  /** 建一个识别实例；静默断开后在 onend 里按需重建 */
+  function openRecognition() {
+    const myGen = ++generation
+    const rec = new SpeechRecognitionCtor()
+    recognition = rec
+    rec.lang = 'zh-CN'
+    rec.interimResults = true
+    rec.continuous = handsFree.value
     // 识别器会把一句话分几次吐：先说半句，再补后半句。
     // 只在「本次增量」上截唤醒词会把前半句盖掉，所以按定稿/未定稿分别累积。
     let finalized = ''
     let lastFinalIndex = -1
-    recognition.onresult = (event) => {
+    rec.onresult = (event) => {
+      if (myGen !== generation) return
       let interim = ''
       let isFinal = false
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
@@ -160,35 +186,124 @@ export function useSpeech({ onResult, onWake } = {}) {
         }
       }
       const full = finalized + interim
+      interimText.value = full
       // 只保留唤醒词之后的内容：开口前的「嗯、那个」和旁人说话不进问题；
       // 只剩唤醒词时当作唤起，不提交空句子
       const { hit, wake, rest, wakeOnly } = extractAfterWake(full)
-      if (hit) {
-        if (wakeOnly) {
-          if (isFinal) onWake?.(wake)
+      if (handsFree.value) {
+        if (!awake.value) {
+          // 未唤醒前的环境人声一律忽略
+          if (!hit) return
+          awake.value = true
+          awakeUntil = Date.now() + WAKE_WINDOW_MS
+        } else if (Date.now() > awakeUntil && !hit) {
+          // 唤醒窗口过期，重新回到「等名字」状态
+          awake.value = false
           return
         }
-        // 第二个参数告诉调用方这句话是否已经说完：数字人陪练据此自动发送，避免把半句话发出去
-        onResult?.(rest, isFinal)
+        if (hit && wakeOnly) {
+          if (isFinal) {
+            onWake?.(wake)
+            finalized = ''
+            lastFinalIndex = event.results.length - 1
+            interimText.value = ''
+          }
+          return
+        }
+      } else if (hit && wakeOnly) {
+        // 单次模式里只喊名字：当作唤起，不提交空问题
+        if (isFinal) onWake?.(wake)
         return
       }
-      onResult?.(full, isFinal)
+      const text = hit ? rest : full
+      if (!text.trim()) return
+      // 第二个参数告诉调用方这句话是否已经说完：语音对话据此自动发送，避免把半句话发出去
+      onResult?.(text, isFinal)
+      if (isFinal) {
+        interimText.value = ''
+        finalized = ''
+        lastFinalIndex = event.results.length - 1
+      }
     }
-    recognition.onerror = (event) => {
+    rec.onerror = (event) => {
+      const error = event?.error || ''
+      if (error === 'not-allowed' || error === 'service-not-allowed') {
+        ElMessage.warning('麦克风权限被拒绝，请在地址栏允许麦克风后重试')
+        stopVoiceInput()
+        return
+      }
+      // 静默/主动中断交给 onend 重连，不弹提示
+      if (error === 'no-speech' || error === 'aborted') return
       listening.value = false
-      ElMessage.warning(`语音识别未成功：${event.error || '请检查麦克风权限'}`)
+      ElMessage.warning(`语音识别未成功：${error || '请检查麦克风权限'}`)
     }
-    recognition.onend = () => {
+    rec.onend = () => {
       listening.value = false
+      if (manualStop || myGen !== generation) return
+      if (!handsFree.value) return
+      if (restartTimer) clearTimeout(restartTimer)
+      restartTimer = setTimeout(() => {
+        restartTimer = null
+        if (!manualStop && handsFree.value) openRecognition()
+      }, 300)
     }
     listening.value = true
-    recognition.start()
+    try {
+      rec.start()
+    } catch {
+      listening.value = false
+    }
+  }
+
+  /**
+   * 开始聆听。
+   * @param {{ handsFree?: boolean }} options handsFree=true 为连续对话模式
+   */
+  function startVoiceInput(options = {}) {
+    if (!supported) {
+      ElMessage.warning('当前浏览器不支持语音识别，建议使用 Chrome 或 Edge')
+      return
+    }
+    const free = Boolean(options?.handsFree)
+    if (listening.value) {
+      if (!free) {
+        recognition?.stop()
+        return
+      }
+      if (handsFree.value) {
+        // 已在连续对话中，不重建实例
+        return
+      }
+      // 从单次模式切到连续对话：先彻底关掉旧实例，避免两个识别器抢麦克风
+      stopVoiceInput()
+    }
+    // 打断（barge-in）：用户一开口就让数字人闭嘴，不必等她说完。
+    stopSpeak()
+    clearRestart()
+    manualStop = false
+    handsFree.value = free
+    // 两分钟内的连续追问不需要重新喊名字
+    awake.value = free ? Date.now() < awakeUntil : true
+    openRecognition()
   }
 
   onBeforeUnmount(() => {
-    stopListening()
+    stopVoiceInput()
     stopSpeak()
   })
 
-  return { supported, listening, autoRead, speaking, speak, stopSpeak, startVoiceInput, toggleAutoRead }
+  return {
+    supported,
+    listening,
+    interimText,
+    handsFree,
+    awake,
+    autoRead,
+    speaking,
+    speak,
+    stopSpeak,
+    startVoiceInput,
+    stopVoiceInput,
+    toggleAutoRead
+  }
 }

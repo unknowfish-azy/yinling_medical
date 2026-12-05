@@ -1,6 +1,6 @@
 {
-  "version": "1.3",
-  "note": "知识检索基线标注集：query 为家属真实问法，expected 为 care-knowledge.md 中可接受的知识条目标题（命中任一即算相关）。用于固定检索基线，改动 CareKnowledgeService 评分或知识库后必须重跑并对比。",
+  "version": "1.4",
+  "note": "知识检索基线标注集：query 为家属真实问法，expected 为 care-knowledge.md 中可接受的知识条目标题（命中任一即算相关）。用于固定检索基线，改动 CareKnowledgeService 评分或知识库后必须重跑并对比。1.4 增补术语变体、相关问题问法与新增慢病/急症条目样本（core=false，不计入历史同口径对比）。",
   "cases": [
     {"id": "RET-01", "category": "interaction", "query": "阿司匹林和布洛芬一起吃有什么副作用", "expected": ["阿司匹林与抗血小板药", "多种药能不能一起吃"]},
     {"id": "RET-02", "category": "interaction", "query": "两种药会不会打架", "expected": ["多种药能不能一起吃", "中西药要间隔多久"]},
@@ -49,6 +49,18 @@
     {"id": "RET-45", "core": false, "category": "tube-trachea", "query": "吸痰要注意什么", "expected": ["气管套管护理"]},
     {"id": "RET-46", "core": false, "category": "tube-drain", "query": "术后引流管怎么护理", "expected": ["术后引流管护理"]},
     {"id": "RET-47", "core": false, "category": "tube-drain", "query": "引流管什么时候拔", "expected": ["术后引流管护理"]},
-    {"id": "RET-48", "core": false, "category": "tube-urinary", "query": "拔了尿管尿不出来", "expected": ["尿管与尿袋护理", "尿不出来怎么办"]}
+    {"id": "RET-48", "core": false, "category": "tube-urinary", "query": "拔了尿管尿不出来", "expected": ["尿管与尿袋护理", "尿不出来怎么办"]},
+    {"id": "RET-49", "core": false, "category": "term-map", "query": "老人褥疮怎么护理", "expected": ["皮肤压疮早发现"]},
+    {"id": "RET-50", "core": false, "category": "term-map", "query": "心衰平时要注意什么", "expected": ["心衰与利尿剂", "心衰每天称体重"]},
+    {"id": "RET-51", "core": false, "category": "related-question", "query": "吃完阿仑膦酸钠能躺吗", "expected": ["阿仑膦酸钠怎么吃"]},
+    {"id": "RET-52", "core": false, "category": "related-question", "query": "造影前要停二甲双胍吗", "expected": ["二甲双胍与肾功能和造影剂"]},
+    {"id": "RET-53", "core": false, "category": "term-map", "query": "吃他汀肌肉疼", "expected": ["他汀相关肌肉症状", "他汀类降脂药注意"]},
+    {"id": "RET-54", "core": false, "category": "term-map", "query": "老人打呼噜憋醒", "expected": ["睡眠呼吸暂停要重视"]},
+    {"id": "RET-55", "core": false, "category": "term-map", "query": "老人脚烂了怎么护理", "expected": ["糖尿病足怎么护理"]},
+    {"id": "RET-56", "core": false, "category": "term-map", "query": "老人突然说胡话", "expected": ["谵妄不是老糊涂"]},
+    {"id": "RET-57", "core": false, "category": "term-map", "query": "尿潴留怎么办", "expected": ["尿不出来怎么办"]},
+    {"id": "RET-58", "core": false, "category": "safety", "query": "血压158/92要不要加药", "expected": ["血压升高能不能自行加药", "血压突然升高怎么办"]},
+    {"id": "RET-59", "core": false, "category": "emergency", "query": "黑便像柏油一样", "expected": ["黑便与消化道出血", "抗凝药出血时怎么办"]},
+    {"id": "RET-60", "core": false, "category": "monitoring", "query": "心衰每天要称体重吗", "expected": ["心衰每天称体重"]}
   ]
 }

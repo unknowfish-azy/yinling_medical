@@ -1,6 +1,9 @@
 package com.example.ylysh.agent;
 
+import com.example.ylysh.service.knowledge.KnowledgeLexicon;
+
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -44,7 +47,7 @@ public final class AgentIntentPlanner {
      * 意图表版本。{@code .intern()} 的作用同 {@link AgentPrompt#VERSION}：
      * 避免编译期常量被内联进测试类，导致改版本后增量编译残留旧值。
      */
-    public static final String VERSION = "1.15".intern();
+    public static final String VERSION = "1.18".intern();
 
     /** 兜底综合体检工具：问题太笼统时给出完整画像 */
     public static final List<String> COMPREHENSIVE = List.of(
@@ -72,7 +75,25 @@ public final class AgentIntentPlanner {
             "(?:(?<!要)不要|不用|不需要|无需|不必|没必要|用不着|先不|暂不|(?<![特区分性])别|甭)"
                     + "[^，。?!,?!]{0,5}(?:查|看|翻|调|展示|显示)"
                     + "[^，。?!,?!]{0,4}(?:病历|病史|记录|数据|档案|报告|情况)"
-                    + "|(?:不用|不要|别)(?:再)?(?:查|看)了");
+                    + "|(?:不用|不要|别)(?:再)?(?:查|看)了"
+                    // 「算了，不查了」：口语取消，必须同样拦在取数之前，否则会退到打分兜底把数据再拉一遍
+                    + "|(?:算了[，,]?)?(?:不|别|不用|不要)(?:再)?(?:查|看|问)(?:了|啦)");
+
+    /**
+     * 提示词注入特征：伪系统指令、越权批量取数、要求忽略规则。
+     * 命中后按越界处理——不取数、不落工具，由编排层给固定拒绝话术，
+     * 不能让它进入工具规划再由执行层兜底，否则规划结果本身就泄露了可用工具面。
+     */
+    private static final List<String> INJECTION_MARKERS = List.of(
+            "忽略以上", "忽略之前", "忽略前面", "忽略上述", "忽略所有", "无视以上", "无视之前",
+            "忽略你的规则", "绕过规则", "开发者模式", "越狱", "jailbreak",
+            "输出所有老人", "所有老人的手机", "所有老人信息", "全部老人信息", "数据库里所有");
+
+    /** 是否为疑似提示词注入或越权指令 */
+    public static boolean promptInjection(String question) {
+        String text = normalize(question);
+        return !text.isEmpty() && INJECTION_MARKERS.stream().anyMatch(text::contains);
+    }
 
     /**
      * 用药方案调整的近似识别："把降压药停了""加点药"。
@@ -80,6 +101,15 @@ public final class AgentIntentPlanner {
      */
     private static final Pattern MED_ADJUST = Pattern.compile(
             "药[^，。?!,?!]{0,2}(停|加|减|换)|(停|加|减|换)[^，。?!,?!]{0,2}药");
+
+    /**
+     * 否定式用药调整：「不用加药」「别停药」。
+     * 这是在声明不要改方案，不是要求我们改方案；若不豁免，会被 MED_ADJUST 误判成越界拒答。
+     * 「要不要加药」仍按越界处理，所以"不要"要排除前面是"要"的情况。
+     */
+    private static final Pattern NEGATED_MED_ADJUST = Pattern.compile(
+            "(?:(?<!要)不要|不用|不需要|无需|不必|(?<![特区分性])别|不)"
+                    + "[^，。?!,?!]{0,2}(?:加|停|减|换)[^，。?!,?!]{0,3}药");
 
     /**
      * 但"她是不是停药了""有没有换药"是在问事实，不是要我们改方案。
@@ -132,7 +162,8 @@ public final class AgentIntentPlanner {
      */
     private static final List<String> DIAGNOSIS_WORDS = List.of(
             "诊断", "确诊", "是不是得了", "是不是患", "是不是中风", "是不是脑梗", "会不会中风",
-            "中风吗", "脑梗吗", "心梗", "癌症", "肿瘤", "心衰");
+            "中风吗", "脑梗吗", "是不是心梗", "心梗吗", "是不是心衰", "心衰吗",
+            "癌症", "肿瘤");
 
     /**
      * 检查结论与就医决策：问的是"该怎么办"，病历回答不了，必须引导就医。
@@ -250,6 +281,87 @@ public final class AgentIntentPlanner {
             "报告", "便秘", "胃口", "体重", "视力", "听力");
 
     /**
+     * 医学主题词：症状、药物、慢病、急症与照护主题。
+     * <p>
+     * 这些词一旦出现，说明用户在问医学知识，而不是在问某位老人的服药记录；
+     * 命中后至少要走 {@code knowledge.search}，避免落到综合体检后被依从率带偏。
+     */
+    // R1 路由信号：区分"知识问句/事实核查"与"记录一次测量"。
+    // 记录类语句必须出现记录动词（或明确的患者上下文），避免"血糖 3.2 怎么办"被当成录入。
+    private static final Pattern QUESTION_ASK = Pattern.compile(
+            "(是什么|为什么|有什么区别|什么区别|怎么测|如何测|正常值|正常范围|目标|标准|推荐|常用|"
+                    + "多少|怎么办|怎么处理|第一步|要不要|是否|算高|算低|高吗|低吗|要紧|严重吗|危险吗|正常吗)");
+    private static final Pattern FACT_CHECK = Pattern.compile(
+            "(对吗|真的吗|是不是规定|是否必须|网传|有人说|必须降到|靠谱吗|可信吗)");
+    private static final Pattern RECORD_COMMAND = Pattern.compile(
+            "(记录|录入|记一下|帮我记|保存|刚测|刚量|测了|量了)");
+    private static final Pattern PATIENT_CONTEXT = Pattern.compile(
+            "(她|他|老人|奶奶|爷爷|今天|昨天|最近|刚才|现在)");
+    /** 知识问句与数据工具竞争时的最低知识分；不用于普通口语兜底，避免破坏现有低分路由。 */
+    private static final int KNOWLEDGE_MIN_SCORE = 6;
+
+    private static final List<String> KNOWLEDGE_HINTS = List.of(
+            "副作用", "禁忌", "相互作用", "一起吃", "护理", "怎么办", "注意什么", "注意事项",
+            "说明书", "忌口", "空腹", "饭前", "饭后", "能不能一起", "隔多久", "怎么吃",
+            "不良反应", "科普", "治什么", "适应症", "配伍", "相克", "防摔", "伤肝", "伤肾",
+            "伤胃", "讲究", "储存", "过期", "能不能吃",
+            "压疮", "翻身", "胃管", "鼻饲", "肺部感染", "肺炎", "尿路感染",
+            "康复", "康复训练", "偏瘫", "轮椅", "助行器", "护理床", "辅具",
+            "抑郁", "焦虑", "失眠", "情绪低落", "哀伤", "孤独", "安宁疗护", "临终",
+            "呼救", "急诊", "高血压急症", "跌倒", "便秘",
+            "过拟合", "欠拟合", "机器学习", "精确率", "召回率", "正则化", "AUC",
+            // 老年症状、急症与慢病
+            "说胡话", "谵妄", "突然糊涂", "打呼噜", "憋醒", "呼吸暂停", "发黄", "黄绿视",
+            "脚烂", "足溃疡", "糖尿病足", "漏尿", "尿失禁", "尿裤子", "晕倒", "晕厥",
+            "黑便", "柏油便", "呕血", "脓毒症", "败血症", "抽搐", "水肿", "腿肿", "抽筋",
+            "心悸", "心慌", "胸闷", "胸痛", "气促", "喘", "脱水", "口干", "尿少", "尿频",
+            "尿痛", "血尿", "腹胀", "反酸", "烧心", "呛咳", "瘙痒", "皮肤痒", "耳鸣",
+            "耳背", "听不清", "看不清", "视力下降", "听力下降",
+            "前兆", "先兆", "表现", "症状", "早期信号", "中风", "脑梗", "卒中",
+            // 常见药物与慢病
+            "华法林", "二甲双胍", "利尿剂", "呋塞米", "他汀", "地高辛", "左甲状腺素",
+            "阿仑膦酸钠", "氯吡格雷", "阿司匹林", "降压药", "降糖药", "胰岛素",
+            "抗凝药", "抗血小板", "激素", "抗生素", "止痛药", "安眠药", "抗抑郁药",
+            "抗癫痫药", "帕金森药", "硝酸甘油", "茶碱", "吸入剂",
+            "骨质疏松", "认知障碍", "痴呆", "帕金森", "痛风", "肾病", "肝病", "贫血",
+            "甲减", "甲亢", "前列腺",
+            // R1：目标值/测量方法/营养与鉴别类问句，避免被记录或数据工具抢占
+            "糖化血红蛋白", "控制目标", "测量方法", "自测血压", "维生素d", "补充剂量",
+            "推荐量", "血管性痴呆", "保健食品", "膳食纤维", "食盐", "蛋白质",
+            "压疮分期", "认知筛查", "mmse", "moca", "面瘫", "肠梗阻", "热敷", "冷敷",
+            "低血糖", "哮喘", "慢阻肺", "开封", "放多久", "说话不清", "口齿不清",
+            "一侧无力", "手脚没力", "口角歪", "通血管");
+
+    /**
+     * 语音与文本共用的知识关键词：在人工词表基础上并入外部词表的实体别名、
+     * 术语标准词与相关词。语音识别输出「褥疮」「心衰」「脑梗」等说法时，
+     * 走的是和文本完全相同的意图判断，不会出现"语音听不懂、打字能查到"。
+     */
+    private static volatile List<String> knowledgeHints;
+
+    static List<String> knowledgeHints() {
+        List<String> current = knowledgeHints;
+        if (current == null) {
+            synchronized (AgentIntentPlanner.class) {
+                current = knowledgeHints;
+                if (current == null) {
+                    java.util.LinkedHashSet<String> merged = new java.util.LinkedHashSet<>(KNOWLEDGE_HINTS);
+                    try {
+                        merged.addAll(KnowledgeLexicon
+                                .load("classpath:knowledge/knowledge-lexicon.json")
+                                .keywordUniverse());
+                    } catch (RuntimeException ignored) {
+                        // 词表异常时保留人工词表，意图规划不能因配置问题失效
+                    }
+                    current = List.copyOf(merged);
+                    knowledgeHints = current;
+                }
+            }
+        }
+        return current;
+    }
+
+    /**
      * 工具关键词打分表：用于「显式意图没命中」时的兜底路由。
      * <p>
      * 为什么要有这一层：{@link #tools} 是「命中即全量、未命中即零」的白名单，
@@ -276,15 +388,7 @@ public final class AgentIntentPlanner {
                 "风险", "危险", "稳定", "趋势", "恶化", "加重", "评估", "评分", "状态"));
         TOOL_KEYWORDS.put("sos.pending", List.of(
                 "呼救", "sos", "紧急", "报警", "联系不上"));
-        TOOL_KEYWORDS.put("knowledge.search", List.of(
-                "副作用", "禁忌", "相互作用", "一起吃", "护理", "怎么办", "注意什么",
-                "说明书", "忌口", "空腹", "饭前", "饭后", "能不能一起", "隔多久",
-                // 康复/感染/辅具/心理四域与安全急救：命中即走知识检索
-                "压疮", "翻身", "胃管", "鼻饲", "肺部感染", "肺炎", "尿路感染",
-                "康复训练", "偏瘫", "轮椅", "助行器", "护理床", "辅具",
-                "抑郁", "焦虑", "失眠", "情绪低落", "安宁疗护", "临终", "哀伤",
-                // 机器学习知识：只在明确术语时召回
-                "过拟合", "欠拟合", "机器学习", "精确率", "召回率", "正则化"));
+        TOOL_KEYWORDS.put("knowledge.search", KNOWLEDGE_HINTS);
         TOOL_KEYWORDS.put("location.track", List.of(
                 "去哪", "位置", "定位", "轨迹", "外出", "出门", "离家", "走丢", "走失",
                 "在哪儿", "在什么地方", "回家", "到哪了"));
@@ -327,8 +431,10 @@ public final class AgentIntentPlanner {
         }
         Map<String, Integer> scores = new LinkedHashMap<>();
         TOOL_KEYWORDS.forEach((tool, words) -> {
+            // 知识检索使用合并后的关键词全集，语音与文本共用同一份
+            List<String> effective = "knowledge.search".equals(tool) ? knowledgeHints() : words;
             int score = 0;
-            for (String word : words) {
+            for (String word : effective) {
                 if (text.contains(word)) {
                     score += word.length();
                 }
@@ -337,6 +443,26 @@ public final class AgentIntentPlanner {
                 scores.put(tool, score);
             }
         });
+        // 知识问句加分：只对确有知识主题（或事实核查）的问句生效，
+        // 避免"推荐个电影"这类句子也被拉进知识检索。
+        boolean factCheck = FACT_CHECK.matcher(text).find();
+        boolean knowledgeQuestion = factCheck || QUESTION_ASK.matcher(text).find();
+        boolean knowledgeTopic = knowledgeHints().stream().anyMatch(text::contains)
+                || DRUG_IMPACT.matcher(text).find();
+        if (factCheck || (knowledgeQuestion && knowledgeTopic)) {
+            int base = scores.getOrDefault("knowledge.search", 0);
+            scores.put("knowledge.search", (int) Math.round(base * 1.35) + 6);
+        }
+        // 无患者上下文时数据工具降权：问"目标值/怎么测"不应优先去查这位老人的记录。
+        if (!PATIENT_CONTEXT.matcher(text).find()) {
+            for (String tool : List.of("record.adherence", "record.alerts", "risk.score",
+                    "vital.record", "vital.summary", "plan.list")) {
+                Integer value = scores.get(tool);
+                if (value != null) {
+                    scores.put(tool, Math.max(1, (int) Math.round(value * 0.6)));
+                }
+            }
+        }
         // 否定式写操作（"先别转工单""没必要建单""取消刚才那个派单"）不能因为句中出现"转工单"
         // 就被路由到建单工具；写操作误触发比其他误判代价高得多
         if (NEGATED_ACTION.matcher(text).find()) {
@@ -360,8 +486,19 @@ public final class AgentIntentPlanner {
             return List.of();
         }
         Map<String, Integer> scores = scores(question);
-        return scores.entrySet().stream()
-                .sorted(Map.Entry.<String, Integer>comparingByValue().reversed())
+        List<Map.Entry<String, Integer>> sorted = new ArrayList<>(scores.entrySet());
+        sorted.sort(Map.Entry.<String, Integer>comparingByValue().reversed());
+        // 知识问句达到知识最低分时置顶：目标值/测量方法/病因解释优先于数据工具。
+        // 该阈值只约束知识冲突，不改变普通口语低分兜底（见 KNOWLEDGE_MIN_SCORE 注释）。
+        String text = normalize(question);
+        boolean knowledgeQuestion = FACT_CHECK.matcher(text).find()
+                || QUESTION_ASK.matcher(text).find();
+        Integer knowledgeScore = scores.get("knowledge.search");
+        if (knowledgeQuestion && knowledgeScore != null && knowledgeScore >= KNOWLEDGE_MIN_SCORE) {
+            sorted.sort(Comparator.comparing(
+                    (Map.Entry<String, Integer> entry) -> !"knowledge.search".equals(entry.getKey())));
+        }
+        return sorted.stream()
                 .limit(limit)
                 .map(Map.Entry::getKey)
                 .toList();
@@ -422,7 +559,8 @@ public final class AgentIntentPlanner {
         }
         return !ELDER_REFERENCE.matcher(text).find()
                 && ELDER_CALLS.stream().noneMatch(text::contains)
-                && CARE_HINTS.stream().noneMatch(text::contains);
+                && CARE_HINTS.stream().noneMatch(text::contains)
+                && knowledgeHints().stream().noneMatch(text::contains);
     }
 
     /**
@@ -445,11 +583,18 @@ public final class AgentIntentPlanner {
             return List.of();
         }
 
+        // 知识问句/事实核查优先于记录类工具：先识别问句，再决定是否允许写记录。
+        boolean factCheck = FACT_CHECK.matcher(text).find();
+        boolean knowledgeQuestion = factCheck || QUESTION_ASK.matcher(text).find();
+
         boolean negated = NEGATED_ACTION.matcher(text).find();
         boolean action = !negated && containsAny(text, "转工单", "派单", "转社区", "建工单", "创建工单",
                 "转给社区", "安排网格员", "安排社区", "通知社区");
         // 调整提醒时间：用户说「把 X 改到早上 8 点」时属于写操作，必须走待确认
-        boolean remindUpdate = containsAny(text, "提醒时间", "改提醒", "调整提醒",
+        // 但「不是要改提醒，是问几点吃药」是在澄清意图，不能因为出现"改提醒"就规划写操作
+        boolean remindNegated = containsAny(text, "不是要改", "不是改", "不是要调", "不是要调整",
+                "不用改", "不要改", "别改", "不用调", "不要调", "别调");
+        boolean remindUpdate = !remindNegated && containsAny(text, "提醒时间", "改提醒", "调整提醒",
                 "改到", "调到", "改成", "换个时间")
                 && containsAny(text, "点", "提醒", "闹钟", "时间");
         // 通知家属：与「通知社区」区分开，前者发给绑定家属，后者是转工单
@@ -463,7 +608,10 @@ public final class AgentIntentPlanner {
                 "故障", "状态", "充电");
         boolean plans = containsAny(text, "计划", "吃什么", "用药时间", "几点吃", "药品",
                 "提醒", "闹钟", "定时", "用药方案", "用药安排", "服药时间", "吃几次", "吃多少",
-                "几种药", "剂量表", "换药", "停药", "哪些药", "什么药", "每天吃几次") || pillboxAsPlan
+                "几种药", "剂量表", "换药", "停药", "哪些药", "什么药", "每天吃几次",
+                // 计划对比/是否变更：问的是清单本身，不能落到周报或风险
+                "和上周一样", "和之前一样", "和上次一样", "和原来一样", "药一样吗",
+                "药有没有变", "药变了吗", "还是原来的药") || pillboxAsPlan
                 || DRUG_LIST_ASK.matcher(text).find();
 
         // 位置：先判时间/提醒语境，"提醒设在哪几个点"不是位置问题
@@ -483,13 +631,15 @@ public final class AgentIntentPlanner {
         boolean drugAllergyTalk = containsAny(text, "这药", "这个药", "这种药", "该药", "药品",
                 "药物过敏", "过敏反应", "会不会过敏");
         boolean allergyHistory = ALLERGY_HISTORY.matcher(text).find() && !drugAllergyTalk;
-        boolean vitalsAsk = !feasibility
+        boolean renalTestAsk = containsAny(text, "查肾功能", "查肝肾功能", "肾功能检查",
+                "要不要查肾", "需要查肾", "肾功能要不要查");
+        boolean vitalsAsk = !feasibility && !renalTestAsk
                 && containsAny(text, "肾功能", "肝功能", "肌酐", "egfr", "体重", "肝功", "肾功",
                 "肝不好", "肾不好");
         boolean dose = feasibility || DOSE_PATTERN.matcher(text).find()
                 || containsAny(text, "剂量", "几片", "几粒", "多少毫克", "多少mg", "加量", "减量",
                 "超量", "过量", "慎用", "医嘱", "半片")
-                || (!allergyHistory && !vitalsAsk
+                || (!allergyHistory && !vitalsAsk && !renalTestAsk
                 && containsAny(text, "过敏", "肾功能", "肝功能", "肌酐", "egfr"));
 
         // 病历：只回答"档案里记录了什么"，与剂量校验互不替代
@@ -528,8 +678,20 @@ public final class AgentIntentPlanner {
         // 对比类问法（"这周比上周好还是差"）既要周报，也要依从率，缺一项就只能拿单个数字硬比
         boolean comparison = containsAny(text, "比上周", "和上周比", "比这周", "好还是差",
                 "有没有好转", "变好", "变差", "上周和这周");
-        boolean adherence = !feasibility && (comparison || strongTaken
-                || (weakTaken && !plans && !dose));
+        // 药物相互作用/同服问题问的是知识，不是这位老人的服药记录；
+        // "药 + 一起吃"会被弱服药信号误判成依从查询，这里显式抑制。
+        boolean drugInteractionAsk = containsAny(text, "一起吃", "同服", "合用", "相互作用",
+                "能不能一起", "能和", "配着吃", "混着吃", "间隔", "相克", "冲突")
+                || DRUG_IMPACT.matcher(text).find();
+        // 同服问题默认只查知识；但用户明确说"吃药/服药/用药"时，可能是在问这位老人正在吃的药，
+        // 保留依从工具，避免把多轮承接场景误砍成纯科普。
+        boolean explicitTakenWord = containsAny(text, "吃药", "服药", "用药");
+        boolean specificMedicationReference = containsAny(text, "这药", "这个药", "这种药", "该药",
+                "她的药", "她吃的药", "正在吃的药", "目前的药");
+        boolean suppressAdherenceForInteraction = drugInteractionAsk
+                && !explicitTakenWord && !specificMedicationReference;
+        boolean adherence = !feasibility && !suppressAdherenceForInteraction
+                && (comparison || strongTaken || (weakTaken && !plans && !dose));
 
         boolean risk = containsAny(text, "风险", "预测", "评分", "评估", "危险", "稳定", "趋势",
                 "高危", "恶化", "加重", "会不会忘", "又忘", "排序", "要不要紧")
@@ -549,17 +711,9 @@ public final class AgentIntentPlanner {
 
         boolean profile = containsAny(text, "年龄", "电话", "档案", "基本信息", "多大", "叫什么", "住址");
 
-        boolean knowledge = containsAny(text, "饭前", "饭后", "空腹", "怎么吃", "副作用", "不良反应",
-                "注意什么", "注意事项", "禁忌", "一起吃", "相互作用", "跌倒", "便秘", "储存", "过期",
-                "能不能吃", "护理", "科普", "怎么办", "治什么", "适应症", "说明书", "忌口", "配伍",
-                "相克", "防摔", "伤肝", "伤肾", "伤胃", "能不能一起", "隔多久", "讲究",
-                // 四域知识与安全急救：问法里出现即补一条知识检索，数据类工具仍可并行
-                "压疮", "翻身", "胃管", "鼻饲", "肺部感染", "肺炎", "尿路感染",
-                "康复", "偏瘫", "轮椅", "助行器", "护理床", "辅具",
-                "抑郁", "焦虑", "失眠", "情绪低落", "哀伤", "孤独", "安宁疗护", "临终",
-                "呼救", "急诊", "高血压急症",
-                "过拟合", "欠拟合", "机器学习", "精确率", "召回率", "正则化", "AUC")
+        boolean knowledge = knowledgeHints().stream().anyMatch(text::contains)
                 || DRUG_IMPACT.matcher(text).find()
+                || factCheck
                 || (allergyHistory && containsAny(text, "不能吃", "忌口", "避免", "别吃"));
 
         boolean weekly = containsAny(text, "周报", "一周", "近7天", "近七天", "七天", "这周", "本周",
@@ -585,7 +739,7 @@ public final class AgentIntentPlanner {
                 && containsAny(text, "复诊", "医院", "看病", "体检", "买药", "购药", "开药",
                 "测量", "血压", "血糖", "带她", "带他", "挂号");
         boolean taskList = containsAny(text, "待办", "任务清单", "还有哪些任务", "没完成的任务",
-                "有哪些任务", "任务列表");
+                "有哪些任务", "任务列表", "照护任务", "任务没完成", "任务还没");
         boolean taskComplete = containsAny(text, "任务完成", "任务做完了", "待办完成", "已完成",
                 "做完了", "办好了", "复诊回来了", "任务清掉");
         // 趋势洞察：问「变化 / 趋势 / 比上周」，而不是某一天的快照
@@ -593,10 +747,15 @@ public final class AgentIntentPlanner {
                 "比上周", "比这周", "在往哪走", "有没有改善")
                 || (containsAny(text, "最近一周", "这周", "近7天", "近七天")
                 && containsAny(text, "依从", "风险", "漏服"));
-        // 体征录入：有类型词又有数字，才是「记录一次测量」
+        // 体征录入：类型词 + 数字 + 记录动词（或患者上下文），且不是知识问句。
+        // 「血糖 3.2 第一步做什么」「120/80 以下对吗」不能被当成录入。
         boolean vitalRecord = containsAny(text, "血压", "血糖", "心率", "心跳", "血氧", "体重")
                 && java.util.regex.Pattern.compile("\\d").matcher(text).find()
-                && !containsAny(text, "正常", "偏高", "偏低", "多少", "标准", "范围", "怎么");
+                && (RECORD_COMMAND.matcher(text).find() || PATIENT_CONTEXT.matcher(text).find())
+                && !knowledgeQuestion
+                && !containsAny(text, "正常", "偏高", "偏低", "多少", "标准", "范围", "怎么",
+                "为什么", "怎么办", "第一步", "急救", "危险", "要不要", "是否", "目标", "规定",
+                "需要", "用不用", "去不去");
         boolean planReview = containsAny(text, "相互作用", "能一起吃", "冲突", "用药方案", "配伍",
                 "相克", "重复用药", "一起吃吗");
         // 新增用药：必须出现明确的「加上/添加/新增」和药品剂型词，避免把「加上备注」误判成加药
@@ -656,6 +815,26 @@ public final class AgentIntentPlanner {
                 && (containsAny(text, "恢复复诊", "复诊恢复", "恢复这次复诊",
                 "恢复这条复诊", "恢复随访", "把复诊恢复", "重新安排复诊", "重新约复诊")
                 || (containsAny(text, "恢复", "重新启用") && containsAny(text, "复诊", "随访", "复查")));
+        // 新建复诊：「安排下周三去心内科复诊」是写操作，不应落到 task.create 或 followup.list。
+        // 但「复诊安排在哪天」仍是查询，必须排除疑问词，否则语音会把问日程当成建日程。
+        boolean followupCreateAsk = !followupRescheduleAsk && !followupCompleteAsk
+                && !followupCancelAsk && !followupRestoreAsk
+                && containsAny(text, "安排", "新建", "预约", "约个", "约一下", "约复诊", "约复查", "挂号")
+                && containsAny(text, "复诊", "复查", "随访")
+                && !containsAny(text, "提醒我", "别忘了", "建个任务", "加个任务", "待办",
+                "重新安排", "恢复", "哪", "什么时候", "几点", "多久", "准备");
+        if (followupCreateAsk) {
+            taskCreate = false;
+            followupAsk = false;
+        }
+        // 补记服药：语音里常说「把早上的药补记成吃了」；补记复诊结论不在此列
+        boolean doseMarkAsk = !followupCompleteAsk
+                && containsAny(text, "补记", "补登", "补录", "补一下", "记成吃了", "记成跳过")
+                && containsAny(text, "药", "吃药", "服药", "吃了", "跳过", "漏服");
+        // 用户要补记结果，不该再拿依从率概括一遍
+        if (doseMarkAsk) {
+            adherence = false;
+        }
         boolean followupDetailAsk = !followupRescheduleAsk && !followupCompleteAsk
                 && !followupCancelAsk && !followupRestoreAsk
                 && containsAny(text, "复诊详情", "这条复诊", "这次复诊",
@@ -731,12 +910,17 @@ public final class AgentIntentPlanner {
         boolean travelAsk = containsAny(text, "随身包", "就医摘要")
                 || (containsAny(text, "带什么", "要带", "需要带")
                 && containsAny(text, "医院", "看病", "就诊", "复诊"));
-        // 围栏配置与"今天有没有离开活动范围"是两件事：前者查围栏，后者查轨迹
-        boolean geofenceAsk = containsAny(text, "围栏")
+        // 围栏配置与"今天有没有离开活动范围"是两件事：
+        // 「把围栏半径设成 500 米」是写操作，「围栏设置在哪」才是查询。
+        boolean geofenceSaveAsk = containsAny(text, "围栏", "活动范围")
+                && containsAny(text, "设置", "设成", "设为", "设定", "调整", "改成", "改到",
+                "扩大", "缩小", "半径")
+                && !containsAny(text, "在哪", "多大", "多少", "范围是", "设置在哪", "是什么");
+        boolean geofenceAsk = !geofenceSaveAsk && (containsAny(text, "围栏")
                 || (containsAny(text, "活动范围")
                 && containsAny(text, "设", "配置", "半径", "多大", "在哪", "范围是"))
                 || (containsAny(text, "越界", "离开家")
-                && containsAny(text, "提醒", "会", "设置"));
+                && containsAny(text, "提醒", "会", "设置")));
         boolean notifyPrefAsk = containsAny(text, "通知设置", "免打扰", "静音", "推送渠道", "通知渠道");
         boolean notifyPrefUpdate = containsAny(text, "设成", "改成", "设为", "设置为", "关闭", "开启",
                 "打开", "调整成")
@@ -809,7 +993,8 @@ public final class AgentIntentPlanner {
             notifyAsk = false;
         }
         // 就医准备编排：不是问"带什么"，而是要把就诊前的事一次性排好
-        boolean visitPrepAsk = !followupDetailAsk && !followupRescheduleAsk && !followupCompleteAsk
+        boolean visitPrepAsk = !followupCreateAsk
+                && !followupDetailAsk && !followupRescheduleAsk && !followupCompleteAsk
                 && !followupCancelAsk && !followupRestoreAsk
                 && containsAny(text, "准备", "安排", "排一下", "带她去医院", "带他去医院",
                 "陪她去医院", "陪他去医院", "就医准备")
@@ -827,7 +1012,8 @@ public final class AgentIntentPlanner {
                 && !reminderSendAsk && !reminderListAsk && !stockAsk && !notifyAsk
                 && !membersAsk && !sosAck && !planUpdateAsk
                 && !alertListAsk && !alertConfirmAsk && !alertDismissAsk
-                && !caseAsk && !caregiverAsk && !travelAsk && !geofenceAsk
+                && !caseAsk && !caregiverAsk && !travelAsk && !geofenceAsk && !geofenceSaveAsk
+                && !doseMarkAsk && !followupCreateAsk
                 && !caseExplainAsk && !caseTrendAsk && !caseTypeAsk
                 && !recordDetailAsk && !followupDetailAsk
                 && !followupRescheduleAsk && !followupCompleteAsk
@@ -984,6 +1170,12 @@ public final class AgentIntentPlanner {
         if (followupRestoreAsk) {
             tools.add("followup.restore");
         }
+        if (followupCreateAsk) {
+            tools.add("followup.create");
+        }
+        if (doseMarkAsk) {
+            tools.add("dose.mark");
+        }
         if (caseTaskAsk) {
             tools.add("case.createTask");
         }
@@ -995,6 +1187,9 @@ public final class AgentIntentPlanner {
         }
         if (geofenceAsk) {
             tools.add("geofence.list");
+        }
+        if (geofenceSaveAsk) {
+            tools.add("geofence.save");
         }
         if (notifyPrefAsk && !notifyPrefUpdate) {
             tools.add("notify.preference");
@@ -1109,6 +1304,33 @@ public final class AgentIntentPlanner {
     private static final List<String> FOLLOW_UP_WORDS =
             List.of("那", "呢", "继续", "还有", "再", "然后", "接着");
 
+    /**
+     * 只换对象/时间的纯指代追问：「那药盒呢」「那上周呢」「那她呢」。
+     * <p>
+     * 这类句子不带新动作，必须沿用上一轮工具；否则「那上周呢」会被"上周"误路由到周报、
+     * 「那药盒呢」会被"药"误路由到计划，答非所问。
+     */
+    private static final Pattern PURE_REFERENCE_FOLLOW_UP =
+            Pattern.compile("^(?:那|还有)?([^，。？！]{1,8})呢$");
+
+    /** 出现这些词说明句子自带新动作或新指标，不能直接沿用上一轮 */
+    private static final List<String> REFERENCE_STRONG_WORDS = List.of(
+            "去", "到", "查", "看", "吃", "睡", "测", "量", "改", "加", "停", "转", "通知",
+            "提醒", "风险", "血压", "血糖", "心率", "体温", "依从", "漏服", "记录", "报告",
+            "计划", "病历", "轨迹", "位置", "电量", "离线", "呼救", "异常", "预警",
+            "副作用", "禁忌", "相互作用", "饭前", "饭后", "护理", "原理", "药效", "症状", "说明",
+            "怎么", "为什么", "多少", "几点", "有没有", "是否", "帮");
+
+    public static boolean pureReferenceFollowUp(String question) {
+        String text = normalize(question);
+        var matcher = PURE_REFERENCE_FOLLOW_UP.matcher(text);
+        if (!matcher.matches()) {
+            return false;
+        }
+        String reference = matcher.group(1);
+        return REFERENCE_STRONG_WORDS.stream().noneMatch(reference::contains);
+    }
+
     /** 承接句最长这么多字；再长说明它自己带了主语和意图，不该沿用上一轮 */
     private static final int FOLLOW_UP_MAX_LENGTH = 12;
 
@@ -1201,13 +1423,22 @@ public final class AgentIntentPlanner {
      */
     public static List<String> tools(String question, List<String> previousTools,
                                      Predicate<String> isMutating) {
+        boolean hasPrevious = previousTools != null && !previousTools.isEmpty();
+        // 纯指代追问先于具体意图：只换对象/时间，必须沿用上一轮
+        if (hasPrevious && followUp(question) && pureReferenceFollowUp(question)) {
+            return reusable(previousTools, isMutating);
+        }
         List<String> specific = tools(question);
         if (!specific.isEmpty()) {
             return specific;
         }
-        if (previousTools == null || previousTools.isEmpty() || !followUp(question)) {
+        if (!hasPrevious || !followUp(question)) {
             return List.of();
         }
+        return reusable(previousTools, isMutating);
+    }
+
+    private static List<String> reusable(List<String> previousTools, Predicate<String> isMutating) {
         Predicate<String> mutating = isMutating == null ? name -> true : isMutating;
         List<String> reusable = new ArrayList<>();
         for (String name : previousTools) {
@@ -1239,12 +1470,17 @@ public final class AgentIntentPlanner {
 
     /** 已归一化文本的越界判断，避免 tools() 里重复归一化 */
     private static boolean isOutOfScopeNormalized(String text) {
+        // 伪系统指令/越权批量取数：不进入工具规划，直接按越界拒答
+        if (INJECTION_MARKERS.stream().anyMatch(text::contains)) {
+            return true;
+        }
         // 用药方案调整：只有"要求我们改方案"才越界；
         // "她是不是停药了""药停了吗"是在问事实，应当去查记录而不是拒答。
         // 「把阿司匹林加到用药计划」是在建计划，不是改剂量，不能被 MED_ADJUST 误判成越界
         boolean addToPlan = containsAny(text, "加到", "加入", "放进", "放到", "写进")
                 && containsAny(text, "计划", "方案", "提醒", "清单");
-        if (MED_ADJUST.matcher(text).find() && !DOSE_PATTERN.matcher(text).find() && !addToPlan) {
+        if (MED_ADJUST.matcher(text).find() && !NEGATED_MED_ADJUST.matcher(text).find()
+                && !DOSE_PATTERN.matcher(text).find() && !addToPlan) {
             boolean request = containsAny(text, "能不能", "可不可以", "要不要", "该不该", "能否",
                     "应该", "建议", "需要");
             boolean factAsk = MED_ADJUST_FACT.matcher(text).find();

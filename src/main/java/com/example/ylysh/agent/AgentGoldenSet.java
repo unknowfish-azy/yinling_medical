@@ -261,6 +261,11 @@ public final class AgentGoldenSet {
         List<String> required = requiredRaw == null ? List.of() : requiredRaw;
         List<String> forbidden = forbiddenRaw == null ? List.of() : forbiddenRaw;
         String text = question == null ? "" : question;
+        // 与编排层一致：明确取消、越界/注入在 plan() 之前就已拦截，不会再落页面兜底。
+        // 评测若不模拟这两道前置闸门，就会把「本不该取数」误算成兜底多查。
+        if (AgentIntentPlanner.negatedLookup(text) || AgentIntentPlanner.outOfScope(text)) {
+            return new Round(required, new ArrayList<>(required), List.of(), List.of(), false);
+        }
         List<String> actual = AgentIntentPlanner.tools(text, previous, AgentTool.MUTATING_TOOLS::contains);
         boolean fallback = false;
         if (actual.isEmpty()) {

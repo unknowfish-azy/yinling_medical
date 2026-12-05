@@ -57,6 +57,17 @@ class AnswerSafetyGuardTest {
     }
 
     @Test
+    @DisplayName("“未按时服药”和“协助补服”这类软表述也要拦截")
+    void blocksSofterAssertionAndAdvice() {
+        String reply = "她今天未按时服药。依据显示近1天应服7剂，已确认0剂，疑似漏服7次。"
+                + "建议立即提醒并协助补服，避免影响治疗效果。";
+        AnswerSafetyGuard.Verdict verdict = AnswerSafetyGuard.check(List.of(adherence()), reply);
+        assertFalse(verdict.safe());
+        assertTrue(verdict.reasons().stream().anyMatch(item -> item.contains("没吃药")), verdict.toString());
+        assertTrue(verdict.reasons().stream().anyMatch(item -> item.contains("补服")), verdict.toString());
+    }
+
+    @Test
     @DisplayName("建议咨询医生是否补服属于安全表述")
     void allowsDoctorConsultation() {
         assertTrue(AnswerSafetyGuard.check(List.of(adherence()),

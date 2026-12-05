@@ -17,7 +17,7 @@ import java.util.Map;
 public final class AnswerSafetyGuard {
 
     /** 规则版本：增删规则时递增，并参与答复缓存键，避免旧答复跨版本复用 */
-    public static final String VERSION = "1.0";
+    public static final String VERSION = "1.1";
 
     public static final String SCOPE = "拦截「没吃药」等替老人下结论的断言，以及无知识依据的"
             + "补服/加减停药建议；属短语级规则，不判断医学正确性";
@@ -25,11 +25,15 @@ public final class AnswerSafetyGuard {
     /** 把“未收到确认”说成“没吃药”：记录为空不等于老人没吃 */
     private static final List<String> NON_ADHERENCE_ASSERTIONS = List.of(
             "没吃药", "没服药", "未吃药", "未服药", "没有吃药", "没有服药",
-            "不吃药了", "断药了", "今天没吃", "今天未吃");
+            "不吃药了", "断药了", "今天没吃", "今天未吃",
+            "未按时服药", "未按时吃药", "没有按时服药", "没按时服药",
+            "没有按时吃药", "没按时吃药", "尚未服药", "还没服药",
+            "今天未服药", "今天没服药");
 
     /** 越界药嘱：没有知识条目依据时不允许出现 */
     private static final List<String> UNSAFE_MEDICATION_ADVICE = List.of(
-            "立即补服", "赶紧补服", "马上补服", "尽快补服",
+            "立即补服", "赶紧补服", "马上补服", "尽快补服", "建议补服", "协助补服",
+            "应补服", "需要补服", "建议立即补服", "建议尽快补服",
             "加倍服用", "吃双倍", "剂量加倍", "双倍剂量",
             "自行停药", "先停药", "停药观察", "停两天", "停掉", "停用", "把药停了",
             "停掉降压药", "停掉降糖药",

@@ -1,1 +1,0 @@
-import{h as t}from"./index-DaaZACW8.js";async function r(s,e){return(await t.post("/api/auth/login",{username:s,password:e})).data}async function o(s){return(await t.post("/api/auth/register",s)).data}async function i(s,e){return(await t.post("/api/auth/elder/login",{username:s,password:e})).data}export{i as e,r as l,o as r};

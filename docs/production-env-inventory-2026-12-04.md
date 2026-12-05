@@ -15,8 +15,8 @@
 | --- | --- | --- | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `dev` | `prod` | 启用 `application-prod.yml`，关闭 Swagger、收紧 Actuator、生产日志级别 | 低 |
 | `DB_URL` | 未显式配置，使用 `SPRING_DATASOURCE_URL` | `jdbc:mysql://mysql:3306/ylysh_db?...&allowPublicKeyRetrieval=true&useSSL=false` | 生产数据库连接串 | 内部 |
-| `DB_USERNAME` | 未显式配置 | `root` | 数据库账号 | 内部（高风险，见第七节） |
-| `DB_PASSWORD` | 通过 `SPRING_DATASOURCE_PASSWORD` 注入 | 由 `DB_ROOT_PASSWORD` 注入 | 数据库密码 | 密钥 |
+| `DB_USERNAME` | 未显式配置 | `ylysh_app` | 数据库账号 | 内部 |
+| `DB_PASSWORD` | 通过 `SPRING_DATASOURCE_PASSWORD` 注入 | 独立应用密码，由 `DB_PASSWORD` 注入 | 数据库密码 | 密钥 |
 | `LOG_FILE` | 默认 `./logs/...` | `/data/logs/yinling-medguard.log` | 日志落盘到 app-data 卷 | 内部 |
 | `APP_CORS_ALLOWED_ORIGINS` | 默认 localhost | `http://47.110.73.0` | 生产跨域白名单 | 低 |
 | `IOT_SIGNATURE_REQUIRED` | 使用默认 `true` | 显式 `true` | 设备签名校验 | 安全开关 |
@@ -40,8 +40,8 @@
 | --- | --- | --- | --- |
 | `SPRING_PROFILES_ACTIVE` | `prod` | 生产 profile | 低 |
 | `DB_URL` | `jdbc:mysql://mysql:3306/ylysh_db?...` | 数据库连接 | 内部 |
-| `DB_USERNAME` | `root` | 数据库账号 | 内部（建议改专用账号） |
-| `DB_PASSWORD` | 已配置（由 `DB_ROOT_PASSWORD` 注入） | 数据库密码 | 密钥 |
+| `DB_USERNAME` | `ylysh_app` | 应用专用数据库账号 | 内部 |
+| `DB_PASSWORD` | 已配置（独立应用密码） | 应用数据库密码 | 密钥 |
 | `DB_ROOT_PASSWORD` | 已配置，32 位 | MySQL root 密码 | 密钥 |
 | `JWT_SECRET` | 已配置，64 位 | JWT HS256 签名密钥 | 密钥 |
 | `JWT_EXPIRE_HOURS` | 未设置，默认 12 | 登录令牌有效期 | 低 |
@@ -141,7 +141,7 @@
 1. **密钥未加密存储**：当前 `.env` 是 root-only 明文文件。服务器没有 KMS/Vault，文件权限只能做到“最小可见”，不能做到“加密存储”。
    - 建议方案：接入阿里云 KMS / HashiCorp Vault，或使用 Docker secrets + 外部密钥管理；应用侧可用 Jasypt 或 Spring Cloud Config 解密。
    - 在未接入 KMS 前，不应宣称已满足“密钥加密存储”要求。
-2. **数据库账号仍为 root**：建议创建 `ylysh_app` 专用账号，仅授予 `ylysh_db.*` 权限，替换 `DB_USERNAME/DB_PASSWORD`。
+2. **数据库账号已完成专用化**：应用使用 `ylysh_app`，仅授予 `ylysh_db.*` 权限；root 保留为运维破窗账号，不再被业务容器使用。
 3. **华为云语音/短信凭证缺失**：需业务方提供 AK/SK、Project ID、短信签名与模板后才能启用。
 4. **MySQL buffer pool 96M 未生效**：compose 已改为 96M，但 MySQL 容器尚未重建；下次低峰重建时生效。
 
@@ -172,7 +172,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1/backend/actuator/healt
 | 编号 | 事项 | 责任人/依赖 | 优先级 |
 | --- | --- | --- | --- |
 | ENV-01 | 提供华为云 AK/SK/Project ID 与短信签名模板 | 业务/云账号管理员 | P1 |
-| ENV-02 | 创建专用数据库账号，移除 root 连接 | 后端/DBA | P1 |
+| ENV-02 | 创建专用数据库账号，移除 root 连接 | 后端/DBA | 已完成（2026-12-05） |
 | ENV-03 | 接入 KMS/Vault 实现密钥加密存储 | 运维/安全 | P1 |
 | ENV-04 | 低峰重建 MySQL，使 96M buffer pool 生效 | 运维 | P2 |
 | ENV-05 | 若使用域名访问，更新 `APP_CORS_ALLOWED_ORIGINS` | 运维 | P2 |

@@ -55,9 +55,34 @@ public final class KnowledgeLexicon {
         }
     }
 
+    /**
+     * 术语标准化映射：把一个概念的标准词、常见别名和相关词收在一起。
+     * <p>
+     * 用途有两个：查询命中任一别名时，把同概念的其他说法一起带出来做召回；
+     * 条目侧按标签反查概念，生成该条目自己的扩展关键词集合。这样「褥疮 / 压疮 /
+     * 压力性损伤」不会再被当成三个不同主题。
+     */
+    public record ConceptRule(String term, List<String> aliases, List<String> related,
+                              String category) {
+
+        boolean matches(String text) {
+            return containsEither(text, term) || aliases.stream().anyMatch(alias -> containsEither(text, alias));
+        }
+
+        boolean matchesTag(String tag) {
+            return tag.contains(term) || term.contains(tag)
+                    || aliases.stream().anyMatch(alias -> tag.contains(alias) || alias.contains(tag));
+        }
+
+        private static boolean containsEither(String text, String word) {
+            return text != null && word != null && word.length() >= 2 && text.contains(word);
+        }
+    }
+
     private final String version;
     private final Map<String, List<String>> synonyms;
     private final List<EntityRule> entities;
+    private final List<ConceptRule> concepts;
     private final Map<String, Integer> attributeWeights;
     /** 单字属性词复核白名单：单字泛化风险高，只允许经评审确认的词 */
     private final Set<String> singleCharAllow;
@@ -65,12 +90,14 @@ public final class KnowledgeLexicon {
     private final List<String> warnings;
 
     private KnowledgeLexicon(String version, Map<String, List<String>> synonyms,
-                             List<EntityRule> entities, Map<String, Integer> attributeWeights,
+                             List<EntityRule> entities, List<ConceptRule> concepts,
+                             Map<String, Integer> attributeWeights,
                              Set<String> singleCharAllow, int singleCharMaxWeight,
                              List<String> warnings) {
         this.version = version;
         this.synonyms = Collections.unmodifiableMap(synonyms);
         this.entities = Collections.unmodifiableList(entities);
+        this.concepts = Collections.unmodifiableList(concepts);
         this.attributeWeights = Collections.unmodifiableMap(attributeWeights);
         this.singleCharAllow = Collections.unmodifiableSet(singleCharAllow);
         this.singleCharMaxWeight = singleCharMaxWeight;
@@ -79,7 +106,7 @@ public final class KnowledgeLexicon {
 
     /** 内置兜底：没有任何外部词条，行为与升级前完全一致 */
     public static KnowledgeLexicon defaults() {
-        return new KnowledgeLexicon("builtin", Map.of(), List.of(), Map.of(),
+        return new KnowledgeLexicon("builtin", Map.of(), List.of(), List.of(), Map.of(),
                 Set.of(), 6, List.of());
     }
 
@@ -95,8 +122,9 @@ public final class KnowledgeLexicon {
             for (String warning : lexicon.warnings()) {
                 log.warn("知识词表告警：{}", warning);
             }
-            log.info("知识词表加载完成：version={} 同义词={} 实体={}",
-                    lexicon.version(), lexicon.synonyms().size(), lexicon.entities().size());
+            log.info("知识词表加载完成：version={} 同义词={} 术语={} 实体={}",
+                    lexicon.version(), lexicon.synonyms().size(),
+                    lexicon.concepts().size(), lexicon.entities().size());
             return lexicon;
         } catch (Exception e) {
             log.warn("知识词表解析失败，回退内置词表：{}", e.getMessage());
@@ -186,6 +214,38 @@ public final class KnowledgeLexicon {
                         Collections.unmodifiableList(related)));
             }
         }
+        // 术语标准化映射：term 必填，aliases/related 去重后保留
+        List<ConceptRule> concepts = new ArrayList<>();
+        Set<String> conceptTerms = new LinkedHashSet<>();
+        JsonNode conceptNode = root.path("concepts");
+        if (conceptNode.isArray()) {
+            for (JsonNode item : conceptNode) {
+                String term = item.path("term").asText("").trim();
+                if (term.isEmpty() || !conceptTerms.add(term)) {
+                    if (!term.isEmpty()) {
+                        warnings.add("术语「" + term + "」重复，保留首条");
+                    }
+                    continue;
+                }
+                List<String> aliases = new ArrayList<>();
+                for (JsonNode alias : item.path("aliases")) {
+                    String value = alias.asText("").trim();
+                    if (!value.isEmpty() && !value.equals(term) && !aliases.contains(value)) {
+                        aliases.add(value);
+                    }
+                }
+                List<String> related = new ArrayList<>();
+                for (JsonNode relation : item.path("related")) {
+                    String value = relation.asText("").trim();
+                    if (!value.isEmpty() && !value.equals(term) && !related.contains(value)) {
+                        related.add(value);
+                    }
+                }
+                concepts.add(new ConceptRule(term, Collections.unmodifiableList(aliases),
+                        Collections.unmodifiableList(related),
+                        item.path("category").asText("").trim()));
+            }
+        }
         // 关联关系必须指向词表内已定义的实体，否则链接时会出现悬空引用
         for (EntityRule rule : entities) {
             for (String relation : rule.related()) {
@@ -235,7 +295,7 @@ public final class KnowledgeLexicon {
                 attributeWeights.put(keyword, weight);
             }
         }
-        return new KnowledgeLexicon(version, synonyms, entities, attributeWeights,
+        return new KnowledgeLexicon(version, synonyms, entities, concepts, attributeWeights,
                 singleCharAllow, singleCharMaxWeight, warnings);
     }
 
@@ -328,6 +388,83 @@ public final class KnowledgeLexicon {
         return new FileSystemResource(location);
     }
 
+    /**
+     * 查询扩展：用户说法命中某个概念时，把同概念的其他别名和相关词一起带出来。
+     * 例如「褥疮怎么护理」→ 压疮 / 压力性损伤 / 翻身 / 减压垫。
+     * <p>
+     * 只返回原话里没有的词，避免同一词被重复计分。
+     */
+    public List<String> queryExpansions(String normalizedQuery) {
+        if (normalizedQuery == null || normalizedQuery.isBlank() || concepts.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<String> extra = new LinkedHashSet<>();
+        for (ConceptRule rule : concepts) {
+            if (!rule.matches(normalizedQuery)) {
+                continue;
+            }
+            addIfAbsent(extra, normalizedQuery, rule.term());
+            rule.aliases().forEach(alias -> addIfAbsent(extra, normalizedQuery, alias));
+            rule.related().forEach(term -> addIfAbsent(extra, normalizedQuery, term));
+        }
+        return new ArrayList<>(extra);
+    }
+
+    /**
+     * 条目级扩展关键词：按条目标签反查概念，把同概念别名与相关词并入。
+     * 标签本身就是人工核对过的核心词，这里只做"同义词归并"，不引入新主题。
+     */
+    public List<String> expandedKeywords(List<String> tags) {
+        if (tags == null || tags.isEmpty() || concepts.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<String> extra = new LinkedHashSet<>();
+        for (String tag : tags) {
+            String clean = tag == null ? "" : tag.trim();
+            if (clean.length() < 2) {
+                continue;
+            }
+            for (ConceptRule rule : concepts) {
+                if (!rule.matchesTag(clean)) {
+                    continue;
+                }
+                addIfAbsent(extra, clean, rule.term());
+                rule.aliases().forEach(alias -> addIfAbsent(extra, clean, alias));
+                rule.related().forEach(term -> addIfAbsent(extra, clean, term));
+            }
+        }
+        return new ArrayList<>(extra);
+    }
+
+    /**
+     * 关键词全集：实体名/别名 + 概念标准词/别名/相关词 + 同义词表。
+     * 语音意图识别与文本检索共用这一份，避免两边词表各自维护后漂移。
+     */
+    public List<String> keywordUniverse() {
+        LinkedHashSet<String> words = new LinkedHashSet<>();
+        for (EntityRule rule : entities) {
+            words.addAll(rule.aliases());
+        }
+        for (ConceptRule rule : concepts) {
+            words.add(rule.term());
+            words.addAll(rule.aliases());
+            words.addAll(rule.related());
+        }
+        synonyms.forEach((key, values) -> {
+            words.add(key);
+            words.addAll(values);
+        });
+        words.removeIf(word -> word == null || word.length() < 2);
+        return new ArrayList<>(words);
+    }
+
+    private static void addIfAbsent(Set<String> target, String existing, String candidate) {
+        if (candidate != null && candidate.length() >= 2
+                && !existing.contains(candidate) && !target.contains(candidate)) {
+            target.add(candidate);
+        }
+    }
+
     public String version() {
         return version;
     }
@@ -338,6 +475,10 @@ public final class KnowledgeLexicon {
 
     public List<EntityRule> entities() {
         return entities;
+    }
+
+    public List<ConceptRule> concepts() {
+        return concepts;
     }
 
     public Map<String, Integer> attributeWeights() {

@@ -34,7 +34,7 @@ class CareKnowledgeServiceTest {
         Map<String, Object> stats = service.stats();
 
         int entries = (Integer) stats.get("entries");
-        assertTrue(entries >= 100, "知识条目应不少于 100 条，实际为 " + entries);
+        assertTrue(entries >= 200, "知识条目应不少于 200 条，实际为 " + entries);
         @SuppressWarnings("unchecked")
         Map<String, Integer> byCategory = (Map<String, Integer>) stats.get("byCategory");
         assertFalse(byCategory.containsKey("未分类"), "所有条目都应有分类，实际分布：" + byCategory);
@@ -91,7 +91,7 @@ class CareKnowledgeServiceTest {
 
         @SuppressWarnings("unchecked")
         Map<String, Object> lexicon = (Map<String, Object>) service.stats().get("lexicon");
-        assertEquals("1.4", lexicon.get("version"));
+        assertEquals("1.7", lexicon.get("version"));
         assertTrue((Integer) lexicon.get("entities") >= 48, "实体词表应覆盖管路、辅具与四域知识：" + lexicon);
         assertTrue((Integer) lexicon.get("attributeRules") >= 15, "属性权重规则应完整：" + lexicon);
     }
@@ -105,6 +105,27 @@ class CareKnowledgeServiceTest {
         assertTrue(String.valueOf(hits.get(0).get("title")).contains("抗凝")
                         || String.valueOf(hits.get(0).get("title")).contains("华法林"),
                 "标题应命中抗凝相关条目，实际为 " + hits.get(0).get("title"));
+    }
+
+    @Test
+    @DisplayName("新增老年用药与急症条目应可被口语命中")
+    void expandedKnowledgeShouldMatchColloquialQueries() {
+        Map<String, String> expectations = new java.util.LinkedHashMap<>();
+        expectations.put("华法林和绿叶菜怎么吃", "华法林与维生素K饮食");
+        expectations.put("吃二甲双胍要不要查肾功能", "二甲双胍与肾功能和造影剂");
+        expectations.put("吃利尿剂腿抽筋", "利尿剂与低钾低钠");
+        expectations.put("吃他汀肌肉疼", "他汀相关肌肉症状");
+        expectations.put("地高辛看东西发黄", "地高辛中毒要早识别");
+        expectations.put("老人突然说胡话", "谵妄不是老糊涂");
+        expectations.put("老人脚烂了", "糖尿病足怎么护理");
+        expectations.put("打呼噜憋醒", "睡眠呼吸暂停要重视");
+        expectations.put("老人咳嗽漏尿", "尿失禁不是正常衰老");
+
+        expectations.forEach((query, expectedTitle) -> {
+            List<Map<String, Object>> hits = service.search(query, 3);
+            assertFalse(hits.isEmpty(), query + " 应有检索结果");
+            assertEquals(expectedTitle, hits.get(0).get("title"), query + " 首位应为 " + expectedTitle);
+        });
     }
 
     @Test
@@ -216,16 +237,72 @@ class CareKnowledgeServiceTest {
     }
 
     @Test
-    @DisplayName("模糊提问应给出同域关联问题，且不重复已命中的条目")
-    void relatedQuestionsShouldStayInDomainAndExcludeHits() {
-        List<Map<String, Object>> hits = service.search("漏服了怎么办", 3);
+    @DisplayName("每条知识都应挂上核心词、扩展词与相关问题，索引覆盖全部条目")
+    void everyEntryShouldExposeKeywordAndQuestionMetadata() {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> index = (Map<String, Object>) service.stats().get("index");
+        assertEquals("1.0", index.get("version"));
+        assertEquals(service.stats().get("entries"), index.get("entries"),
+                "索引条目数应与知识库条目一一对应");
+        assertTrue((Integer) index.get("questions") >= 400, "相关问题总量应覆盖每条目多个问法：" + index);
 
+        List<Map<String, Object>> hits = service.search("老人压疮怎么护理", 3);
+        assertFalse(hits.isEmpty());
+        Map<String, Object> top = hits.get(0);
+        assertFalse(((List<?>) top.get("coreKeywords")).isEmpty(), "检索结果应带核心关键词");
+        assertFalse(((List<?>) top.get("expandedKeywords")).isEmpty(), "检索结果应带术语归并出的扩展关键词");
+        assertFalse(((List<?>) top.get("relatedQuestions")).isEmpty(), "检索结果应带相关问题");
+    }
+
+    @Test
+    @DisplayName("术语标准化：不同说法应召回同一条知识")
+    void ambiguousTermsShouldMapToSameEntry() {
+        Map<String, String> expectations = new java.util.LinkedHashMap<>();
+        expectations.put("褥疮怎么护理", "皮肤压疮早发现");
+        expectations.put("压力性损伤怎么翻身", "皮肤压疮早发现");
+        expectations.put("心衰平时要注意什么", "心衰与利尿剂");
+        expectations.put("心力衰竭要怎么护理", "心衰与利尿剂");
+        expectations.put("尿潴留怎么处理", "尿不出来怎么办");
+        expectations.put("老人尿不出来怎么办", "尿不出来怎么办");
+        expectations.put("脑梗后手没劲怎么练", "卒中后肢体康复训练怎么做");
+
+        expectations.forEach((query, expectedTitle) -> {
+            List<Map<String, Object>> hits = service.search(query, 3);
+            assertFalse(hits.isEmpty(), query + " 应有检索结果");
+            assertTrue(hits.stream().anyMatch(hit -> expectedTitle.equals(hit.get("title"))),
+                    query + " 应召回《" + expectedTitle + "》，实际为 " + hits);
+        });
+    }
+
+    @Test
+    @DisplayName("相关问题：用户按索引里的问法提问时，应直接命中对应条目")
+    void indexedQuestionShouldHitOwningEntry() {
+        Map<String, String> expectations = new java.util.LinkedHashMap<>();
+        expectations.put("吃完阿仑膦酸钠能躺吗", "阿仑膦酸钠怎么吃");
+        expectations.put("老人咳嗽漏尿怎么办", "尿失禁不是正常衰老");
+        expectations.put("打呼噜憋醒怎么办", "睡眠呼吸暂停要重视");
+        expectations.put("造影前要停二甲双胍吗", "二甲双胍与肾功能和造影剂");
+        expectations.put("老人突然说胡话怎么办", "谵妄不是老糊涂");
+
+        expectations.forEach((query, expectedTitle) -> {
+            List<Map<String, Object>> hits = service.search(query, 3);
+            assertFalse(hits.isEmpty(), query + " 应有检索结果");
+            assertEquals(expectedTitle, hits.get(0).get("title"), query + " 首位应为 " + expectedTitle);
+        });
+    }
+
+    @Test
+    @DisplayName("关联问题推荐应优先使用条目维护问法，而不是同分类标题堆砌")
+    void relatedQuestionsShouldUseIndexedQuestions() {
+        List<Map<String, Object>> hits = service.search("漏服了怎么办", 3);
         List<String> related = service.relatedQuestions("漏服了怎么办", hits, 3);
 
-        assertFalse(related.isEmpty(), "同分类下应有关联问题可推荐");
+        assertFalse(related.isEmpty());
+        assertTrue(related.stream().anyMatch(item -> item.contains("补") || item.contains("忘记吃药")),
+                "应推荐漏服主题下的真实问法：" + related);
         for (Map<String, Object> hit : hits) {
             assertFalse(related.contains(String.valueOf(hit.get("title"))),
-                    "关联问题不应重复已命中条目：" + related);
+                    "关联问题不应重复已命中标题：" + related);
         }
     }
 }

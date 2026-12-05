@@ -45,6 +45,45 @@ export async function chatWithAgent({
 }
 
 /**
+ * 语音指令：浏览器识别出文本后交给服务端统一理解与执行。
+ * 返回结构与 /chat 对齐，额外带 kind / spoken / voice（命中意图）与 navigation（语音导航）。
+ */
+export async function voiceCommand({
+  text,
+  elderId = null,
+  confirm = false,
+  sessionId = null,
+  page = '',
+  pageTitle = '',
+  role = '',
+  pageContext = null
+}) {
+  const response = await request.post('/api/agent/voice/command', {
+    text,
+    elderId,
+    confirm,
+    sessionId,
+    page,
+    pageTitle,
+    role,
+    pageContext: pageContext || {}
+  })
+  return unwrap(response)
+}
+
+/** 语音目录：页面导航 + 各业务域示例句 + 全部已注册工具的通用说法 */
+export async function getVoiceCatalog() {
+  const response = await request.get('/api/agent/voice/catalog')
+  return unwrap(response)
+}
+
+/** 语音能力状态：云端 ASR/TTS 是否配置、唤醒词与当前降级模式 */
+export async function getVoiceStatus() {
+  const response = await request.get('/api/agent/voice/status')
+  return unwrap(response)
+}
+
+/**
  * 对话内图片识别：kind=box 药盒 / report 检查报告。
  * 只做识别与指标整理，不落病例；云端 OCR 不可用时后端返回 degraded=true 的提示。
  */

@@ -70,7 +70,13 @@ public class VoiceRecordController {
             return Result.fail("没有收到音频，请按住说话后重试");
         }
         if (!huaweiCloudService.isConfigured()) {
-            return Result.fail("云端语音识别未配置，请换用 Chrome / Edge");
+            // 降级而不是报错：前端据此提示改用浏览器识别，设备端也能看出是「未配置」而不是「识别坏了」
+            Map<String, Object> data = new HashMap<>();
+            data.put("text", "");
+            data.put("degraded", true);
+            data.put("cloudConfigured", false);
+            data.put("message", "云端语音识别未配置，请使用 Chrome / Edge 的浏览器语音输入");
+            return Result.ok(data);
         }
         Path savedFile = null;
         try {
@@ -78,6 +84,8 @@ public class VoiceRecordController {
             String text = huaweiCloudService.speechToText(savedFile.toFile());
             Map<String, Object> data = new HashMap<>();
             data.put("text", text == null ? "" : text.trim());
+            data.put("degraded", false);
+            data.put("cloudConfigured", true);
             return Result.ok(data);
         } catch (Exception e) {
             log.warn("通用语音识别失败：{}", e.getMessage());

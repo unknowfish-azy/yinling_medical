@@ -44,6 +44,22 @@ config/application-dev.yml
 # 源码导出包（由本地打包生成，不入库）
 yinling-medguard-src-*.zip
 
+# 交付归档、便携版与大型本地产物（体积过大，不入库）
+release/
+.shots/
+发布材料/
+银铃药守-*.zip
+ylysh-web/dist-*/
+
+# 本地智能体工作区与 Python 缓存
+.workbuddy/
+.trae/
+__pycache__/
+*.pyc
+
+# 嵌套仓库目录
+yinling-medguard/
+
 # 操作系统文件
 .DS_Store
 Thumbs.db

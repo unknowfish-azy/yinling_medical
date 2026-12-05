@@ -38,6 +38,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please-32-bytes-min}
       HUAWEI_AK: ${HUAWEI_AK:-}
       HUAWEI_SK: ${HUAWEI_SK:-}
+      HUAWEI_PROJECT_ID: ${HUAWEI_PROJECT_ID:-}
+      HUAWEI_REGION: ${HUAWEI_REGION:-cn-north-4}
+      HUAWEI_SECURITY_TOKEN: ${HUAWEI_SECURITY_TOKEN:-}
       # API 只创建与查询任务，执行交给 worker
       EDA_WORKER_ENABLED: "false"
       EDA_WATCHDOG_ENABLED: "true"
@@ -72,6 +75,12 @@ services:
       DB_USERNAME: ${DB_USERNAME:-root}
       DB_PASSWORD: ${DB_PASSWORD:-}
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please-32-bytes-min}
+      # 异步任务（用药提醒播报）同样需要 SIS 凭证
+      HUAWEI_AK: ${HUAWEI_AK:-}
+      HUAWEI_SK: ${HUAWEI_SK:-}
+      HUAWEI_PROJECT_ID: ${HUAWEI_PROJECT_ID:-}
+      HUAWEI_REGION: ${HUAWEI_REGION:-cn-north-4}
+      HUAWEI_SECURITY_TOKEN: ${HUAWEI_SECURITY_TOKEN:-}
       EDA_WORKER_ENABLED: "true"
       EDA_WATCHDOG_ENABLED: "false"
       EDA_WORKER_THREADS: ${EDA_WORKER_THREADS:-4}

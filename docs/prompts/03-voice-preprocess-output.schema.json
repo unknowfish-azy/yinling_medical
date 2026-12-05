@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://care-agent.local/schema/voice-preprocess-output.schema.json",
+  "title": "语音前置分类输出",
+  "description": "VOICE-PRE-1.0.0 固定三字段输出；用于调用方做 Schema 与枚举校验。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["intent", "confidence", "decision"],
+  "properties": {
+    "intent": {
+      "type": "string",
+      "enum": [
+        "KNOWLEDGE_QA",
+        "DATA_QUERY",
+        "EMERGENCY",
+        "WRITE_ACTION",
+        "NAVIGATION",
+        "CONTROL",
+        "OUT_OF_SCOPE",
+        "UNKNOWN"
+      ]
+    },
+    "confidence": {
+      "type": "string",
+      "enum": ["HIGH", "MEDIUM", "LOW"]
+    },
+    "decision": {
+      "type": "string",
+      "enum": ["EXECUTE", "CLARIFY", "CONFIRM", "REJECT"]
+    }
+  }
+}

@@ -81,6 +81,44 @@ class KnowledgeLexiconTest {
     }
 
     @Test
+    @DisplayName("术语标准化：别名命中后扩展同概念其他说法，条目标签可归并出扩展词")
+    void shouldExpandConceptsFromQueryAndTags() throws Exception {
+        KnowledgeLexicon lexicon = KnowledgeLexicon.parse(MAPPER.readTree("""
+                {"concepts": [
+                  {"term": "压疮", "aliases": ["褥疮", "压力性损伤"], "related": ["翻身", "减压垫"]},
+                  {"term": "卒中", "aliases": ["中风", "脑梗"], "related": ["偏瘫"]}
+                ]}
+                """));
+        List<String> queryExpansions = lexicon.queryExpansions("褥疮怎么护理");
+        assertTrue(queryExpansions.contains("压疮"), "应归并到标准词：" + queryExpansions);
+        assertTrue(queryExpansions.contains("压力性损伤"));
+        assertTrue(queryExpansions.contains("翻身"));
+        assertFalse(queryExpansions.contains("褥疮"), "原话里的词不应重复扩展");
+
+        List<String> expanded = lexicon.expandedKeywords(List.of("褥疮", "翻身"));
+        assertTrue(expanded.contains("压疮"));
+        assertTrue(expanded.contains("减压垫"));
+
+        assertTrue(lexicon.keywordUniverse().contains("中风"), "语音关键词全集应包含口语别名");
+        assertTrue(lexicon.keywordUniverse().contains("脑梗"));
+        assertTrue(lexicon.keywordUniverse().contains("翻身"));
+    }
+
+    @Test
+    @DisplayName("术语表容错：缺 term 或 term 重复时跳过并告警")
+    void shouldTolerateInvalidConcept() throws Exception {
+        KnowledgeLexicon lexicon = KnowledgeLexicon.parse(MAPPER.readTree("""
+                {"concepts": [
+                  {"term": "压疮", "aliases": ["褥疮"]},
+                  {"term": "压疮", "aliases": ["重复"]},
+                  {"aliases": ["无标准词"]}
+                ]}
+                """));
+        assertEquals(1, lexicon.concepts().size());
+        assertTrue(lexicon.warnings().stream().anyMatch(item -> item.contains("重复")));
+    }
+
+    @Test
     @DisplayName("实体扩展字段：分类、场景、临床属性、关联关系都应解析")
     void shouldParseEntityMetadata() throws Exception {
         KnowledgeLexicon lexicon = KnowledgeLexicon.parse(MAPPER.readTree("""

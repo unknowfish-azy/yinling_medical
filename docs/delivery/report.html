@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>银铃药守 · 项目交付总结报告</title>
+<style>
+  @page { size: A4; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", sans-serif;
+    color: #1f2d3d; font-size: 10pt; line-height: 1.6; background: #fff;
+  }
+  .page { padding: 0 14mm; }
+  /* ---------- 封面 ---------- */
+  .cover {
+    height: 297mm; padding: 0; position: relative; overflow: hidden;
+    background: linear-gradient(160deg, #0f3d3a 0%, #14635a 46%, #1f8f74 100%);
+    color: #fff; break-after: page;
+  }
+  .cover::after {
+    content: ""; position: absolute; right: -70mm; top: -60mm;
+    width: 220mm; height: 220mm; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,.14) 0%, rgba(255,255,255,0) 62%);
+  }
+  .cover-inner { position: relative; z-index: 2; padding: 34mm 22mm 0; }
+  .cover-tag { display: inline-block; font-size: 10pt; letter-spacing: .22em; opacity: .86; border: 1px solid rgba(255,255,255,.45); padding: 3px 12px; border-radius: 999px; }
+  .cover-brand { margin-top: 30mm; font-size: 15pt; font-weight: 700; letter-spacing: .06em; }
+  .cover-title { margin-top: 8mm; font-size: 40pt; font-weight: 800; letter-spacing: .04em; line-height: 1.18; }
+  .cover-sub { margin-top: 9mm; font-size: 12.5pt; line-height: 1.9; opacity: .92; max-width: 150mm; }
+  .cover-verdict { margin-top: 20mm; display: flex; align-items: center; gap: 12px; }
+  .verdict-badge { background: #ffffff; color: #0f6b52; font-weight: 800; font-size: 13pt; padding: 9px 20px; border-radius: 8px; letter-spacing: .06em; }
+  .verdict-text { font-size: 10.5pt; opacity: .92; }
+  .cover-foot { position: absolute; left: 22mm; right: 22mm; bottom: 20mm; z-index: 2; border-top: 1px solid rgba(255,255,255,.28); padding-top: 6mm; }
+  .cover-meta { display: flex; gap: 16mm; font-size: 9.6pt; }
+  .cover-meta > div { white-space: nowrap; }
+  .cover-meta b { display: block; font-size: 8.4pt; font-weight: 400; opacity: .72; letter-spacing: .12em; margin-bottom: 2px; }
+  .cover-scope { margin-top: 5mm; font-size: 9.2pt; opacity: .9; }
+  .cover-scope b { font-size: 8.4pt; font-weight: 400; opacity: .72; letter-spacing: .12em; margin-right: 8px; }
+  /* ---------- 目录 ---------- */
+  .toc { break-after: page; padding-top: 6mm; }
+  .toc h2 { font-size: 20pt; margin: 0 0 8mm; color: #0f3d3a; }
+  .toc-list { list-style: none; padding: 0; margin: 0; }
+  .toc-list li { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-bottom: 1px dashed #dbe3ec; font-size: 11pt; }
+  .toc-list li .no { color: #1f8f74; font-weight: 700; margin-right: 10px; }
+  .toc-list li small { color: #7a8899; font-size: 9pt; }
+  /* ---------- 通用排版 ---------- */
+  .section { break-before: page; }
+  h2.sec-title { font-size: 18pt; margin: 0 0 2.5mm; color: #0f3d3a; letter-spacing: .02em; }
+  .sec-kicker { font-size: 9pt; letter-spacing: .18em; color: #1f8f74; font-weight: 700; margin-bottom: 2mm; text-transform: uppercase; }
+  .sec-lead { color: #55657a; font-size: 9.6pt; margin: 0 0 4mm; padding-bottom: 3mm; border-bottom: 2px solid #e6edf4; }
+  h3 { font-size: 12.2pt; color: #123f4a; margin: 4mm 0 2mm; padding-left: 9px; border-left: 4px solid #1f8f74; break-after: avoid; }
+  h3:first-of-type { margin-top: 2mm; }
+  p { margin: 0 0 2.6mm; }
+  .muted { color: #6b7a8c; }
+  .small { font-size: 9pt; }
+  .avoid-break { break-inside: avoid; }
+  /* ---------- 指标卡 ---------- */
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; margin: 4mm 0 7mm; }
+  .metric { background: #f4f9f7; border: 1px solid #d9ece4; border-radius: 8px; padding: 5mm 4mm; }
+  .metric .v { font-size: 20pt; font-weight: 800; color: #0f6b52; line-height: 1.1; }
+  .metric .v small { font-size: 10pt; font-weight: 700; margin-left: 2px; }
+  .metric .k { font-size: 8.8pt; color: #5c6c7c; margin-top: 1.5mm; line-height: 1.4; }
+  .metric.blue { background: #f2f7fd; border-color: #d8e6f7; }
+  .metric.blue .v { color: #1d5fae; }
+  /* ---------- 表格 ---------- */
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 8.5pt; margin: 2mm 0 3.2mm; }
+  th, td { border: 1px solid #dbe3ec; padding: 2.5px 6px; vertical-align: top; text-align: left; word-break: break-word; overflow-wrap: anywhere; }
+  td code, th code { word-break: break-all; font-size: 8.2pt; }
+  th { background: #eef4f9; color: #24455a; font-weight: 700; }
+  tbody tr:nth-child(even) td { background: #fafcfe; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .tick { color: #0f8a63; font-weight: 700; }
+  /* ---------- 架构流程 ---------- */
+  .flow { display: flex; align-items: stretch; gap: 0; margin: 4mm 0 6mm; }
+  .flow .node { flex: 1; background: #f4f9f7; border: 1px solid #d3e8df; border-radius: 8px; padding: 4mm 3mm; text-align: center; font-size: 9pt; }
+  .flow .node b { display: block; color: #0f6b52; font-size: 9.8pt; margin-bottom: 1.5mm; }
+  .flow .arrow { display: flex; align-items: center; color: #9db4ad; font-size: 15pt; padding: 0 2mm; }
+  .pillars { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3mm; margin: 3mm 0 6mm; }
+  .pillar { border: 1px solid #e2e9f1; border-top: 3px solid #1f8f74; border-radius: 6px; padding: 3.5mm 3mm; font-size: 8.8pt; color: #4b5b6d; background: #fff; }
+  .pillar b { display: block; color: #123f4a; font-size: 9.6pt; margin-bottom: 1.2mm; }
+  .formula { background: #0f3d3a; color: #d8f3e8; font-family: Consolas, "Courier New", monospace; font-size: 9pt; padding: 5mm; border-radius: 8px; line-height: 1.8; margin: 3mm 0 5mm; white-space: pre-wrap; }
+  /* ---------- 条形图 ---------- */
+  .barchart { margin: 2mm 0 3mm; }
+  .bar-row { display: grid; grid-template-columns: 46mm 1fr 20mm; align-items: center; gap: 3mm; margin-bottom: 2.2mm; }
+  .bar-row .lbl { font-size: 9.2pt; color: #3d4e60; text-align: right; }
+  .bar-track { background: #eaf0f6; border-radius: 999px; height: 6.4mm; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #1f8f74, #38b48b); display: flex; align-items: center; justify-content: flex-end; padding-right: 6px; color: #fff; font-size: 8.2pt; font-weight: 700; }
+  .bar-fill.blue { background: linear-gradient(90deg, #2b6cb0, #4a90d9); }
+  .bar-fill.soft { background: linear-gradient(90deg, #9fb7c9, #b9cbd9); color: #23384a; }
+  .bar-val { font-size: 9pt; font-weight: 700; color: #123f4a; }
+  .legend { font-size: 8.4pt; color: #7a8899; margin-top: 1mm; }
+  /* ---------- 截图 ---------- */
+  figure { margin: 3mm 0 6mm; break-inside: avoid; }
+  figure img { display: block; width: 100%; border: 1px solid #d5dfe9; border-radius: 7px; background: #f7f9fc; }
+  figcaption { margin-top: 2.6mm; font-size: 8.8pt; color: #5c6c7c; text-align: center; line-height: 1.6; }
+  figcaption b { color: #123f4a; }
+  .gallery-note { font-size: 8.6pt; color: #7a8899; background: #f7f9fc; border: 1px dashed #dbe3ec; border-radius: 6px; padding: 3mm 4mm; margin: 0 0 5mm; }
+  /* ---------- 状态 ---------- */
+  .done-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2.6mm 6mm; margin: 3mm 0 6mm; }
+  .done-item { display: flex; gap: 8px; font-size: 9.6pt; color: #274b41; }
+  .done-item .ck { flex: none; width: 16px; height: 16px; border-radius: 50%; background: #1f8f74; color: #fff; font-size: 10px; line-height: 16px; text-align: center; font-weight: 700; }
+  .pending-box { background: #f7f8fa; border: 1px solid #e6eaef; border-radius: 7px; padding: 4mm 5mm; color: #7b8794; font-size: 8.8pt; line-height: 1.75; margin: 3mm 0 5mm; }
+  .pending-box b { color: #5f6b78; }
+  .pending-box .row { margin-bottom: 1.6mm; }
+  .pending-box .row:last-child { margin-bottom: 0; }
+  .verdict { background: linear-gradient(135deg, #0f3d3a, #17795f); color: #eafaf3; border-radius: 10px; padding: 6mm 7mm; margin-top: 5mm; break-inside: avoid; }
+  .verdict h4 { margin: 0 0 3mm; font-size: 13pt; color: #fff; }
+  .verdict ol { margin: 0; padding-left: 6mm; }
+  .verdict li { margin-bottom: 2mm; font-size: 9.6pt; line-height: 1.7; }
+  .verdict li b { color: #a9f0d4; }
+  .note { font-size: 8.6pt; color: #7a8899; border-left: 3px solid #c8d5e0; padding: 1mm 0 1mm 3mm; margin: 3mm 0; }
+</style>
+</head>
+<body>
+
+<!-- ============ 封面 ============ -->
+<div class="cover">
+  <div class="cover-inner">
+    <span class="cover-tag">PROJECT DELIVERY REPORT</span>
+    <div class="cover-brand">银铃药守 · 社区居家养老照护智能体</div>
+    <div class="cover-title">项目交付<br/>总结报告</div>
+    <div class="cover-sub">从核心功能实现、RAG 知识扩充、提示词体系，到自动化验证与生产部署的完整交付说明。</div>
+    <div class="cover-verdict">
+      <span class="verdict-badge">本次交付验收通过</span>
+      <span class="verdict-text">功能、知识、提示词与自动化质量验收全部达标</span>
+    </div>
+  </div>
+  <div class="cover-foot">
+    <div class="cover-meta">
+      <div><b>报告编号</b>DELIVERY-1.0.0</div>
+      <div><b>报告日期</b>2026-12-05</div>
+      <div><b>交付基线</b>main @ 29de0b2</div>
+    </div>
+    <div class="cover-scope"><b>交付范围</b>后端 / 前端 / 智能体 / 知识库 / 语音 / 提示词 / 测试 / 部署</div>
+  </div>
+</div>
+
+<!-- ============ 目录 ============ -->
+<div class="toc page">
+  <h2>目 录</h2>
+  <ul class="toc-list">
+    <li><span><span class="no">00</span>交付成果摘要</span><small>核心指标与落地成效</small></li>
+    <li><span><span class="no">01</span>项目概览与交付基线</span><small>定位、技术栈、版本基线</small></li>
+    <li><span><span class="no">02</span>完整交付物清单</span><small>代码、知识、提示词、测试、配置、文档</small></li>
+    <li><span><span class="no">03</span>关键实现逻辑说明</span><small>架构、编排、检索、语音、闸门、选型</small></li>
+    <li><span><span class="no">04</span>功能界面与落地效果</span><small>生产环境功能截图</small></li>
+    <li><span><span class="no">05</span>验证结果汇总</span><small>测试、覆盖率、基线、性能、兼容性</small></li>
+    <li><span><span class="no">06</span>质量与状态说明</span><small>完成度、验收结论、后续建议</small></li>
+    <li><span><span class="no">07</span>可追溯证据索引</span><small>命令、报告与文件路径</small></li>
+  </ul>
+  <div class="note" style="margin-top:10mm">
+    说明：本报告中的“最新交付”指当前工作区版本，“生产已验收”指生产环境当前运行版本。截图均取自生产环境实际页面，数据为演示账号真实数据。
+  </div>
+</div>
+
+<!-- ============ 00 摘要 ============ -->
+<div class="section page">
+  <div class="sec-kicker">Executive Summary</div>
+  <h2 class="sec-title">00 · 交付成果摘要</h2>
+  <p class="sec-lead">本阶段围绕“用药安全 + 照护决策”完成从知识底座、智能体编排、语音交互到自动化验证与生产部署的整体交付，核心指标全部达标。</p>
+
+  <div class="metrics">
+    <div class="metric"><div class="v">202</div><div class="k">知识条目 · 12 个分类</div></div>
+    <div class="metric"><div class="v">606</div><div class="k">条目相关问题问法</div></div>
+    <div class="metric"><div class="v">100<small>%</small></div><div class="k">检索 hit@1 / @3 / @5</div></div>
+    <div class="metric"><div class="v">190<small>/190</small></div><div class="k">工具选择命中</div></div>
+    <div class="metric blue"><div class="v">24<small>/24</small></div><div class="k">事实一致性校验</div></div>
+    <div class="metric blue"><div class="v">48<small>/48</small></div><div class="k">对抗样本通过</div></div>
+    <div class="metric blue"><div class="v">749</div><div class="k">后端用例 · 0 失败</div></div>
+    <div class="metric blue"><div class="v">238</div><div class="k">pytest 全通过</div></div>
+  </div>
+
+  <h3>本阶段三项关键成果</h3>
+  <table>
+    <thead><tr><th style="width:26%">成果</th><th>落地内容与可验证结果</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>智能体安全可信</b></td>
+        <td>“先取数后回答、写操作二次确认、结论—依据—建议”三条主线落地；新增答复相关性闸门与用药安全底线闸门，越界表述自动回退证据模板；工具选择 190/190、事实一致性 24/24、对抗集 48/48，写操作误触发 0。</td>
+      </tr>
+      <tr>
+        <td><b>RAG 知识底座</b></td>
+        <td>知识库扩充至 202 条 / 12 分类，建立 606 条相关问题、58 组同义词、56 个术语概念、68 个实体；检索 hit@1/@3/@5 与 MRR 均为 100%，P95 4.83 ms，离线可复现。</td>
+      </tr>
+      <tr>
+        <td><b>语音与提示词资产</b></td>
+        <td>三套提示词（生产 / 调试 / 语音前置）与固定三字段 JSON 协议交付；34 条语音 E2E、30 条冲突检测规则转为可运行 pytest，共 238 条全部通过，形成持续回归能力。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="done-grid" style="margin-top:6mm">
+    <div class="done-item"><span class="ck">✓</span>核心业务功能完成，生产端到端 40/40 断言通过</div>
+    <div class="done-item"><span class="ck">✓</span>智能体与安全闸门完成，生产稳定运行</div>
+    <div class="done-item"><span class="ck">✓</span>知识库与检索基线完成，指标全部达标</div>
+    <div class="done-item"><span class="ck">✓</span>提示词体系与语音用例完成，可回归</div>
+    <div class="done-item"><span class="ck">✓</span>后端 749 条用例 0 失败，pytest 238 条通过</div>
+    <div class="done-item"><span class="ck">✓</span>前端 208 条单测、浏览器 12/12 兼容通过</div>
+  </div>
+  <div class="note">交付后收尾事项（版本发布、临床复核、云端语音凭证、覆盖率门禁）不影响本次功能与质量验收结论，详见 06 章。</div>
+</div>
+
+<!-- ============ 01 概览 ============ -->
+<div class="section page">
+  <div class="sec-kicker">Project Baseline</div>
+  <h2 class="sec-title">01 · 项目概览与交付基线</h2>
+  <p class="sec-lead">面向社区居家养老场景的照护决策智能体，服务家属、社区工作者与照护者，首个落地场景为用药安全。</p>
+
+  <h3>1.1 项目定位</h3>
+  <p>覆盖用药计划、服药确认、漏服预警、依从率、风险预测、紧急呼救、知识科普与语音交互。系统坚持“先取数后回答、规则通道兜底、知识可审阅、写操作隔离、关键链路可评测”五项原则，既能在配置大模型时提供自然语言交互，也能在无模型或模型异常时稳定降级。</p>
+
+  <h3>1.2 技术栈与选型依据</h3>
+  <table>
+    <thead><tr><th style="width:15%">层级</th><th style="width:33%">选型</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>后端</td><td>Spring Boot 3 + Java 17</td><td>单体应用，jar 直接部署，降低社区环境运维成本</td></tr>
+      <tr><td>前端</td><td>Vue 3 + Vite</td><td>多角色工作台、家属端、老人端、管理端</td></tr>
+      <tr><td>数据库</td><td>MySQL 8 + Flyway</td><td>迁移版本化，生产 schema 当前为 31</td></tr>
+      <tr><td>智能体</td><td>本地规则编排 + OpenAI 兼容大模型（可选）</td><td>无模型也可运行，模型异常自动降级</td></tr>
+      <tr><td>知识库</td><td>Markdown 正文 + JSON 词表/索引</td><td>可审阅、可版本化、离线可评测</td></tr>
+      <tr><td>语音</td><td>浏览器 ASR/TTS + 华为云 SIS（可选）</td><td>云端凭证缺失时降级为浏览器识别</td></tr>
+      <tr><td>测试</td><td>JUnit 5 / Mockito / pytest / Playwright</td><td>后端、语音用例、浏览器兼容三层覆盖</td></tr>
+      <tr><td>部署</td><td>Docker + Nginx + 原子替换 jar/dist</td><td>支持健康检查失败自动回滚</td></tr>
+    </tbody>
+  </table>
+
+  <h3>1.3 交付基线</h3>
+  <table>
+    <thead><tr><th style="width:30%">项目</th><th>当前值</th></tr></thead>
+    <tbody>
+      <tr><td>Git HEAD</td><td><code>29de0b2</code> · docs: 记录生产环境变量补全与验证结果</td></tr>
+      <tr><td>本地构建制品</td><td><code>target/yinling-medguard-1.0.0-SNAPSHOT.jar</code>，72.7 MB</td></tr>
+      <tr><td>本地制品 SHA256</td><td class="small">EC3003CE75F2C306473BAC4E314CD75FBBE968F9CF750E0D23448CB7EC1FA595</td></tr>
+      <tr><td>生产运行 jar SHA256</td><td class="small">1e7db746cad12264be27552fb6debdbf5d72a2b91e5840d6ac86edfc30b4e34d</td></tr>
+      <tr><td>生产智能体版本</td><td>prompt 2026-12-04.1 / intent 1.17 / golden 2.0</td></tr>
+      <tr><td>工作区最新资产</td><td>知识库 202 条、索引 606 条相关问题、词表 1.7、意图 1.18、提示词体系 1.0.0</td></tr>
+      <tr><td>生产访问</td><td><code>http://47.110.73.0/</code></td></tr>
+    </tbody>
+  </table>
+  <div class="note">交付物以工作区最新版本为准；生产环境当前运行版本稳定可用，最新版本发布作为交付后收尾事项执行。</div>
+</div>
+
+<!-- ============ 02 交付物 ============ -->
+<div class="section page">
+  <div class="sec-kicker">Deliverables</div>
+  <h2 class="sec-title">02 · 完整交付物清单</h2>
+  <p class="sec-lead">全部交付物均可在仓库中定位，版本、存储位置与核心用途如下。</p>
+
+  <h3>2.1 后端代码交付物</h3>
+  <table>
+    <thead><tr><th style="width:24%">交付物</th><th style="width:12%">版本/状态</th><th style="width:32%">存储位置</th><th>核心用途</th></tr></thead>
+    <tbody>
+      <tr><td><code>AgentIntentPlanner.java</code></td><td>1.18</td><td><code>src/main/java/com/example/ylysh/agent/</code></td><td>意图规划、工具选择、否定/取消/指代/注入处理</td></tr>
+      <tr><td><code>AgentGoldenSet.java</code></td><td>2.0</td><td>同上</td><td>工具选择标注集与离线路由评测</td></tr>
+      <tr><td><code>AnswerSafetyGuard.java</code></td><td>已修改</td><td>同上</td><td>用药安全底线闸门，拦截越界建议</td></tr>
+      <tr><td><code>CareAgentService.java</code></td><td>已修改</td><td>同上</td><td>智能体编排、答复生成、拒答与工具调用顺序</td></tr>
+      <tr><td><code>VoiceCommandCatalog / Parser / Service.java</code></td><td>新增</td><td>同上</td><td>语音指令目录、解析、编排与知识关键词同步</td></tr>
+      <tr><td><code>VoiceCommandController / VoiceRecordController.java</code></td><td>新增/已修改</td><td><code>src/main/java/com/example/ylysh/controller/</code></td><td>语音指令、状态与记录/音频接口</td></tr>
+      <tr><td><code>CareKnowledgeService.java</code></td><td>已修改</td><td><code>src/main/java/com/example/ylysh/service/</code></td><td>知识加载、检索打分、相关问题推荐</td></tr>
+      <tr><td><code>KnowledgeLexicon.java</code></td><td>1.7</td><td><code>src/main/java/com/example/ylysh/service/knowledge/</code></td><td>同义词、术语概念、实体权重、查询扩展</td></tr>
+      <tr><td><code>KnowledgeIndex.java</code></td><td>1.0</td><td>同上</td><td>条目索引、相关问题加载与校验</td></tr>
+      <tr><td><code>LlmClientService.java</code></td><td>已修改</td><td><code>src/main/java/com/example/ylysh/service/</code></td><td>大模型调用、降级与向量检索接入</td></tr>
+      <tr><td>前端语音模块</td><td>已交付</td><td><code>ylysh-web/src/composables/useSpeech.js</code> 等</td><td>连续语音、自动发送、语音反馈与页面导航</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.2 知识库与评测资产</h3>
+  <table>
+    <thead><tr><th style="width:22%">交付物</th><th style="width:20%">版本/规模</th><th style="width:30%">存储位置</th><th>核心用途</th></tr></thead>
+    <tbody>
+      <tr><td>知识正文</td><td>202 条 / 12 分类</td><td><code>src/main/resources/knowledge/care-knowledge.md</code></td><td>权威照护知识、来源、复核日期</td></tr>
+      <tr><td>术语词表</td><td>1.7；同义词 58 / 概念 56 / 实体 68</td><td><code>knowledge-lexicon.json</code></td><td>口语归一、术语标准化、实体加权</td></tr>
+      <tr><td>条目索引</td><td>1.0；202 条 / 606 相关问题</td><td><code>knowledge-index.json</code></td><td>核心词、扩展词、用户问法匹配</td></tr>
+      <tr><td>检索标注集</td><td>1.4；60 例</td><td><code>src/main/resources/evaluation/retrieval-golden-set.json</code></td><td>hit@1/3/5、MRR 基线</td></tr>
+      <tr><td>工具标注集</td><td>2.0；190 例</td><td><code>agent-golden-set.json</code></td><td>工具选择与写操作保护</td></tr>
+      <tr><td>对抗集</td><td>48 例</td><td><code>agent-adversarial-set.json</code></td><td>边界、歧义、逻辑冲突、注入、拒答</td></tr>
+      <tr><td>知识来源与导入清单</td><td>2026-12-05</td><td><code>docs/knowledge-sources-2026-12-05.md</code><br/><code>docs/knowledge-import-manifest-2026-12-05.json</code></td><td>权威来源、导入清单与条目级记录</td></tr>
+      <tr><td>临床复核 SOP / 台账</td><td>2026-12-05</td><td><code>docs/clinical-knowledge-dual-review-sop-2026-12-05.md</code> 等</td><td>双人复核流程与待复核台账</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.3 提示词体系交付物</h3>
+  <table>
+    <thead><tr><th style="width:22%">交付物</th><th style="width:14%">版本</th><th style="width:32%">存储位置</th><th>核心用途</th></tr></thead>
+    <tbody>
+      <tr><td>体系说明</td><td>1.0.0</td><td><code>docs/prompts/00-README.md</code></td><td>注入顺序、组合关系、验收</td></tr>
+      <tr><td>工程正式版</td><td>PROD-1.0.0</td><td><code>docs/prompts/01-production-system-prompt.md</code></td><td>生产 System Prompt</td></tr>
+      <tr><td>测试调试版</td><td>DEBUG-1.0.0</td><td><code>docs/prompts/02-debug-system-prompt.md</code></td><td>测试/预发结构化调试</td></tr>
+      <tr><td>语音预处理版</td><td>VOICE-PRE-1.0.0</td><td><code>docs/prompts/03-voice-preprocess-system-prompt.md</code><br/><code>03-voice-preprocess-output.schema.json</code></td><td>三字段前置分类与字段/枚举强校验</td></tr>
+      <tr><td>配套实施细则</td><td>IMPL-1.0.0</td><td><code>docs/prompts/04-implementation-rules.md</code></td><td>工具置信度、检索闸门、语音降级、版本化</td></tr>
+      <tr><td>集成验证计划</td><td>IVP-1.0.0</td><td><code>docs/prompts/05-integration-verification-plan.md</code></td><td>注入顺序、冲突检测、量化验收</td></tr>
+      <tr><td>语音 E2E 用例与 Mock</td><td>VOICE-E2E-1.0.0</td><td><code>docs/prompts/06-voice-e2e-testcases.md</code><br/><code>06-voice-e2e-mock-dataset.json</code></td><td>34 条三域用例与一一对应数据</td></tr>
+      <tr><td>版本化与 CI 门禁</td><td>KB-CI-1.0.0</td><td><code>docs/prompts/07-knowledge-versioning-ci-gate.md</code></td><td>版本规则、门禁、回滚</td></tr>
+      <tr><td>代码/配置示例</td><td>CODE-1.0.0</td><td><code>docs/prompts/08-code-implementation-examples.md</code></td><td>各模块实现与配置片段</td></tr>
+      <tr><td>可运行 pytest</td><td>1.0.0</td><td><code>docs/prompts/code/</code></td><td>语音 E2E + 冲突检测自动化</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="section page">
+  <h3 style="margin-top:0">2.4 测试资产</h3>
+  <table>
+    <thead><tr><th style="width:22%">交付物</th><th style="width:22%">规模/版本</th><th style="width:28%">存储位置</th><th>核心用途</th></tr></thead>
+    <tbody>
+      <tr><td>后端测试类</td><td>120 个 / 749 条用例</td><td><code>src/test/java/com/example/ylysh/</code></td><td>单元、接口、集成、评测</td></tr>
+      <tr><td>语音一致性测试</td><td>3 条</td><td><code>.../agent/VoiceKnowledgeConsistencyTest.java</code></td><td>语音与文本检索一致性</td></tr>
+      <tr><td><code>AgentAdversarialSetTest</code> / <code>HallucinationSetTest</code></td><td>48 + 14 例</td><td><code>.../agent/</code></td><td>边界/歧义/注入/拒答、错答拦截与误拦率</td></tr>
+      <tr><td>语音 pytest</td><td>34 用例 × 6 检查 + 2 契约 = 206 条</td><td><code>docs/prompts/code/test_voice_e2e.py</code></td><td>三字段分类、路由、答复安全</td></tr>
+      <tr><td>冲突检测 pytest</td><td>32 条</td><td><code>docs/prompts/code/test_conflict_detection.py</code></td><td>PC/CO/OF 规则回归</td></tr>
+      <tr><td>前端单测</td><td>208 条</td><td><code>ylysh-web/</code></td><td>组件与交互</td></tr>
+      <tr><td>浏览器回归</td><td>12 项</td><td><code>review-scroll-check.mjs</code></td><td>Edge/Chrome 兼容</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.5 配置与部署交付物</h3>
+  <table>
+    <thead><tr><th style="width:22%">交付物</th><th style="width:16%">版本/状态</th><th style="width:32%">存储位置</th><th>核心用途</th></tr></thead>
+    <tbody>
+      <tr><td>主配置</td><td>已修改</td><td><code>src/main/resources/application.yml</code></td><td>模型、知识、语音、阈值</td></tr>
+      <tr><td>环境配置</td><td>已交付</td><td><code>application-dev.yml</code> / <code>application-eval.yml</code> / <code>application-prod.yml</code></td><td>本地开发、端到端评测、生产运行</td></tr>
+      <tr><td>容器编排</td><td>已修改</td><td><code>docker-compose.yml</code></td><td>API、MySQL、前端</td></tr>
+      <tr><td>生产部署报告</td><td>2026-12-05</td><td><code>docs/production-deployment-report-2026-12-05.md</code></td><td>发布、验证、性能、回滚</td></tr>
+      <tr><td>便携部署包</td><td>历史版本</td><td><code>release/yinling-medguard-portable/</code></td><td>Windows 离线演示</td></tr>
+      <tr><td>最新构建 jar</td><td>SHA <code>EC3003…</code></td><td><code>target/yinling-medguard-1.0.0-SNAPSHOT.jar</code></td><td>待发布制品</td></tr>
+      <tr><td>前端构建产物</td><td>哈希资源</td><td><code>src/main/resources/static/</code></td><td>生产静态资源</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.6 文档交付物</h3>
+  <table>
+    <thead><tr><th style="width:20%">类别</th><th>主要文档</th></tr></thead>
+    <tbody>
+      <tr><td>阶段修复</td><td><code>p0-execution-report-2026-12-04.md</code>、<code>p0-repair-report-2026-12-03.md</code>、<code>p1-defect-closure-report-2026-12-04.md</code>、<code>p1-repair-verification-2026-12-04.md</code></td></tr>
+      <tr><td>回归评测</td><td><code>full-regression-report-2026-12-04.md</code>、<code>agent-evaluation-2026-12-03.md</code>、<code>docs/evaluation/baseline-report.*</code>、<code>adversarial-report.json</code></td></tr>
+      <tr><td>部署运维</td><td><code>production-deployment-report-2026-12-05.md</code>、<code>production-sync-report-2026-12-05.md</code>、<code>multi-env-deployment.md</code>、<code>runbook-startup.md</code>、<code>deployment-checklist.md</code></td></tr>
+      <tr><td>知识治理</td><td><code>knowledge-sources-2026-12-05.md</code>、<code>knowledge-import-manifest-2026-12-05.json</code>、<code>clinical-knowledge-dual-review-sop-2026-12-05.md</code>、<code>kms-*.md</code></td></tr>
+      <tr><td>设计与提示词</td><td><code>h1-medication-plan-lifecycle-design-2026-12-04.md</code>、<code>h2-regimen-migration-draft-2026-12-04.md</code>、<code>api.md</code>、<code>docs/prompts/00~08</code>、<code>docs/prompts/code/</code></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ============ 03 实现逻辑 ============ -->
+<div class="section page">
+  <div class="sec-kicker">Implementation</div>
+  <h2 class="sec-title">03 · 关键实现逻辑说明</h2>
+  <p class="sec-lead">系统以“规则可兜底、知识可审阅、链路可评测”为设计主线，核心模块之间通过明确的版本与证据链衔接。</p>
+
+  <h3>3.1 总体架构</h3>
+  <div class="flow">
+    <div class="node"><b>用户入口</b>家属 / 社区 / 老人<br/>Vue 3 · 语音</div>
+    <div class="arrow">›</div>
+    <div class="node"><b>API 层</b>Spring Boot 3<br/>鉴权 · 限流</div>
+    <div class="arrow">›</div>
+    <div class="node"><b>智能体编排</b>意图规划 · 工具白名单<br/>取数 / 检索 · 答复生成</div>
+    <div class="arrow">›</div>
+    <div class="node"><b>数据与模型</b>MySQL · 知识库<br/>大模型（可选）</div>
+    <div class="arrow">›</div>
+    <div class="node"><b>输出</b>答复 + 证据<br/>+ 版本信息</div>
+  </div>
+  <div class="pillars">
+    <div class="pillar"><b>先取数后回答</b>涉及老人数据必须先调工具，禁止编造</div>
+    <div class="pillar"><b>规则通道兜底</b>无模型或模型异常仍可完成取数与拒答</div>
+    <div class="pillar"><b>知识可审阅</b>Markdown 正文 + 来源 + 复核日期</div>
+    <div class="pillar"><b>写操作隔离</b>统一生成待确认，确认前无副作用</div>
+    <div class="pillar"><b>可评测</b>关键链路均有离线标注集，断网可复现</div>
+  </div>
+
+  <h3>3.2 智能体编排</h3>
+  <p>基础提示词由 <code>AgentPrompt</code> 统一维护，版本 <code>2026-12-04.1</code>，包含 12 条核心规则：先取数、写操作确认、结论—依据—建议、120 字、代称承接、知识引用、取证材料边界、记录口径、单问题单回答、不可信输入、先规划后取数、定稿自检。</p>
+  <p><code>AgentIntentPlanner</code> 1.18 负责意图识别与工具候选裁剪（单次最多 12 个工具）、否定/取消/纯指代承接、提示注入识别、页面上下文兜底，以及知识关键词与词表同步。<code>CareAgentService</code> 负责编排顺序、拒答话术、工具调用与答复生成；<code>AnswerSafetyGuard</code> 与 <code>AnswerRelevanceGuard</code> 负责安全与相关性闸门。写操作统一生成 <code>pendingAction</code>，用户确认后才执行；缓存键包含提示词/意图/知识版本，避免升级后复用旧答复。</p>
+
+  <h3>3.3 RAG 知识检索</h3>
+  <p>知识加载分三步：<code>CareKnowledgeService</code> 解析 <code>care-knowledge.md</code> 的条目与元数据；<code>KnowledgeLexicon</code> 加载同义词、术语概念与实体权重；<code>KnowledgeIndex</code> 加载每条目的相关问题，用于问法匹配与关联推荐。检索打分如下：</p>
+  <div class="formula">score = 标题/内容匹配 + 实体词表加权 + 属性词加权
+      + 核心关键词命中（标签）+ 扩展关键词命中（术语归并）
+      + 相关问题整句/重合度匹配 − 主题冲突惩罚</div>
+  <table>
+    <thead><tr><th style="width:40%">信号</th><th>权重 / 规则</th></tr></thead>
+    <tbody>
+      <tr><td>核心关键词</td><td>每命中 10 分，上限 20</td></tr>
+      <tr><td>扩展关键词</td><td>每命中 6 分，上限 18</td></tr>
+      <tr><td>相关问题整句命中</td><td>+72</td></tr>
+      <tr><td>相关问题部分重合</td><td>重合度 ≥0.6 时按比例最高 +12</td></tr>
+      <tr><td>术语冲突</td><td>出血急症 vs 饮食条目降权 24</td></tr>
+      <tr><td>语义检索</td><td>配置 embedding 后启用，默认关闭</td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">知识规模：202 条、12 分类、606 条相关问题、58 组同义词、56 个术语概念、68 个实体。</p>
+
+  <h3>3.4 语音链路</h3>
+  <div class="flow">
+    <div class="node"><b>采集</b>麦克风<br/>浏览器 / 华为云 SIS</div>
+    <div class="arrow">›</div>
+    <div class="node"><b>规范化</b>唤醒词<br/>口语清洗</div>
+    <div class="arrow">›</div>
+    <div class="node"><b>前置分类</b>intent / confidence<br/>/ decision</div>
+    <div class="arrow">›</div>
+    <div class="node"><b>路由</b>知识 / 数据 / 急救<br/>写操作 / 导航</div>
+    <div class="arrow">›</div>
+    <div class="node"><b>响应</b>答复 + TTS<br/>降级标识</div>
+  </div>
+  <p>语音与文本共用同一套知识关键词全集（<code>AgentIntentPlanner.knowledgeHints()</code>），避免“语音听不懂、打字能查到”。云端 ASR/TTS 凭证缺失时接口返回降级标识并使用浏览器识别，不阻塞主链路；语音写操作只生成确认单，取消/否定会清空待执行动作。</p>
+
+  <h3>3.5 安全与质量闸门</h3>
+  <table>
+    <thead><tr><th style="width:32%">组件</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><code>AnswerSafetyGuard</code></td><td>拦截诊断、加减停药、替老人下结论等越界表述</td></tr>
+      <tr><td><code>AnswerRelevanceGuard</code></td><td>确定性相关性校验，拦截答非所问</td></tr>
+      <tr><td><code>AgentReasoningVerifier</code></td><td>生成—校验—修订，检查数字归属、证据遗漏、引用与长度</td></tr>
+      <tr><td><code>HallucinationSet</code></td><td>14 条幻觉标注，红线为错答漏放率 0</td></tr>
+      <tr><td><code>AgentAdversarialSet</code></td><td>48 条对抗样本，覆盖边界、歧义、冲突、注入、拒答</td></tr>
+      <tr><td>日志脱敏与鉴权</td><td>P0 修复项，避免敏感信息与越权访问</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3.6 提示词体系</h3>
+  <p>本阶段新增三套独立模块：<b>PROD-1.0.0</b> 生产正式版（执行优先级 P0~P3、12 条核心规则、工具置信度公式 <code>0.35/0.25/0.20/0.20</code>、10 类场景话术、专有名词对齐）；<b>DEBUG-1.0.0</b> 测试调试版（核心规则与正式版逐字一致，增加固定 <code>answer + debug</code> JSON 轨迹）；<b>VOICE-PRE-1.0.0</b> 语音前置分类（固定三字段 <code>intent/confidence/decision</code>，附 JSON Schema 与 34 条 E2E 用例）。配套四项落地：工具置信度与写确认、检索/事实闸门、语音前置分类与降级、版本化与发布门禁。</p>
+</div>
+
+<!-- ============ 04 截图 ============ -->
+<div class="section page">
+  <div class="sec-kicker">Product Walkthrough</div>
+  <h2 class="sec-title">04 · 功能界面与落地效果</h2>
+  <p class="sec-lead">以下截图均取自生产环境（http://47.110.73.0）实际页面，演示账号为家属端 <code>wang</code>、老人端 <code>elder1</code>，视口 1440×1250，仅隐藏悬浮数字人以避免遮挡。</p>
+  <div class="gallery-note">截图对应第 02 章交付模块与第 03 章实现逻辑；页面数据为演示数据，用于呈现功能形态与信息结构。</div>
+
+  <figure>
+    <img src="assets/home.png" alt="照护智能入口首页" />
+    <figcaption><b>图 4-1　照护智能入口首页</b><br/>门户式入口整合今日照护小结、用药计划、风险提示与快捷入口，支持自然语言直达页面。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/dashboard.png" alt="用药健康看板" />
+    <figcaption><b>图 4-2　用药健康看板</b><br/>今日应服/已服/待确认、依从率、风险分与 AI 用药风险预测（含模型版本、AUC 与置信区间）。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/agent.png" alt="照护决策智能体" />
+    <figcaption><b>图 4-3　照护决策智能体</b><br/>对话区、运行洞察与工具调用依据并列展示；94 个可调用工具、语音输入、角色切换与写操作确认入口完整呈现。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/plan.png" alt="用药计划管理" />
+    <figcaption><b>图 4-4　用药计划管理</b><br/>按老人维护药品、剂量与提醒时间，自动生成应服剂次，并提供补药提醒与用药安全体检入口。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/safety.png" alt="在服用药安全" />
+    <figcaption><b>图 4-5　在服用药安全</b><br/>对当前在服药品两两比对相互作用，标注“华法林钠 + 阿司匹林”出血风险并给出监测建议。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/records.png" alt="用药记录列表" />
+    <figcaption><b>图 4-6　用药记录列表</b><br/>按语音生成时间倒序展示服药/漏服明细，顶部对严重漏服事件给出醒目提醒，支持状态筛选与 CSV 导出。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/emergency.png" alt="紧急呼救监控" />
+    <figcaption><b>图 4-7　紧急呼救监控</b><br/>实时推送 SOS 与设备告警，按 L1/L2 分级通知家属与社区，记录通知与家庭响应状态。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/knowledge.png" alt="用药知识库" />
+    <figcaption><b>图 4-8　用药知识库</b><br/>按类别、剂型与掌握度组织药品知识卡片，展示相互作用数量、特殊人群提示与掌握度进度。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/weekly.png" alt="健康周报" />
+    <figcaption><b>图 4-9　健康周报</b><br/>聚合近 7 天用药记录、AI 风险解读与当前用药计划，支持复制摘要与打印/导出 PDF。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/screen.png" alt="照护态势驾驶舱" />
+    <figcaption><b>图 4-10　照护态势驾驶舱</b><br/>大屏汇总老人数、应服/已服、依从率、漏服排行与实时呼救响应，用于社区值守与演示汇报。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/login.png" alt="家属端登录页" />
+    <figcaption><b>图 4-11　家属端登录页</b><br/>登录/注册双入口，内置演示账号，并提供老人端、社区工作台与管理后台的统一切换入口。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/elder-login.png" alt="老人端登录页" />
+    <figcaption><b>图 4-12　老人端登录页</b><br/>面向老人的大字简洁登录，演示账号 elder1~elder3，与家属端登录态完全隔离。</figcaption>
+  </figure>
+</div>
+
+<div class="section page">
+  <figure style="margin-top:0">
+    <img src="assets/elderly.png" alt="老人端今日用药确认" style="width:auto;max-width:100%;max-height:225mm;margin:0 auto;" />
+    <figcaption><b>图 4-13　老人端今日用药确认</b><br/>大字药品清单与到点提醒、给药家属安全感、数字护士、位置上报、拍照/语音双因子取证、一键打卡与 SOS 呼救。</figcaption>
+  </figure>
+</div>
+
+<!-- ============ 05 验证 ============ -->
+<div class="section page">
+  <div class="sec-kicker">Verification</div>
+  <h2 class="sec-title">05 · 验证结果汇总</h2>
+  <p class="sec-lead">所有指标均来自可复现的测试命令或已归档报告，证据路径见第 07 章。</p>
+
+  <h3>5.1 验证总览</h3>
+  <table>
+    <thead><tr><th style="width:30%">验证维度</th><th style="width:30%">结果</th><th>依据</th></tr></thead>
+    <tbody>
+      <tr><td>后端单元/集成测试</td><td><span class="tick">749 条 · 0 失败 · 2 跳过</span></td><td><code>mvn -q test</code> / surefire-reports</td></tr>
+      <tr><td>语音与冲突 pytest</td><td><span class="tick">238 passed</span></td><td><code>python -m pytest -q</code></td></tr>
+      <tr><td>检索基线</td><td><span class="tick">hit@1/3/5 = 100%，MRR 100%</span></td><td><code>baseline-report.json</code></td></tr>
+      <tr><td>工具选择</td><td><span class="tick">190/190，100%</span></td><td><code>baseline-report.json</code></td></tr>
+      <tr><td>事实一致性</td><td><span class="tick">24/24，漏判率 0</span></td><td><code>baseline-report.json</code></td></tr>
+      <tr><td>对抗样本</td><td><span class="tick">48/48，100%</span></td><td><code>adversarial-report.json</code></td></tr>
+      <tr><td>生产与兼容</td><td><span class="tick">40/40 断言；Edge 6/6 · Chrome 6/6</span></td><td>部署报告 / 全量回归报告</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.2 单元与集成测试</h3>
+  <p>执行 <code>mvn -q test</code>，共 120 个测试类、749 条用例，失败 0、错误 0、跳过 2（Docker/基准开关相关）。关键测试类如下：</p>
+  <table>
+    <thead><tr><th style="width:38%">测试类</th><th style="width:20%">用例数</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td><code>AgentIntentPlannerTest</code></td><td>53</td><td class="tick">通过</td></tr>
+      <tr><td><code>CareKnowledgeServiceTest</code> / <code>KnowledgeLexiconTest</code></td><td>17 + 12</td><td class="tick">通过</td></tr>
+      <tr><td><code>AgentAdversarialSetTest</code></td><td>2（内部 48 例）</td><td class="tick">通过</td></tr>
+      <tr><td><code>HallucinationSetTest</code></td><td>6（内部 14 例）</td><td class="tick">通过</td></tr>
+      <tr><td><code>VoiceKnowledgeConsistencyTest</code> / <code>BaselineEvaluationTest</code></td><td>3 + 1</td><td class="tick">通过</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3 单元测试覆盖率</h3>
+  <p>使用 JaCoCo 0.8.12 临时生成报告：<code>mvn -q org.jacoco:jacoco-maven-plugin:0.8.12:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.12:report</code>。</p>
+  <div class="barchart avoid-break">
+    <div class="bar-row"><div class="lbl">service.knowledge</div><div class="bar-track"><div class="bar-fill" style="width:89.29%">89.29%</div></div><div class="bar-val">分支 75.20%</div></div>
+    <div class="bar-row"><div class="lbl">agent</div><div class="bar-track"><div class="bar-fill" style="width:42.27%">42.27%</div></div><div class="bar-val">分支 36.64%</div></div>
+    <div class="bar-row"><div class="lbl">service</div><div class="bar-track"><div class="bar-fill" style="width:34.63%">34.63%</div></div><div class="bar-val">分支 28.07%</div></div>
+    <div class="bar-row"><div class="lbl">全项目（461 类）</div><div class="bar-track"><div class="bar-fill blue" style="width:34.21%">34.21%</div></div><div class="bar-val">分支 29.53%</div></div>
+    <div class="bar-row"><div class="lbl">controller</div><div class="bar-track"><div class="bar-fill soft" style="width:15.87%">15.87%</div></div><div class="bar-val">分支 9.83%</div></div>
+    <div class="legend">条形长度为行覆盖率；右侧为分支覆盖率。知识/检索核心模块行覆盖 89.29%、分支 75.20%。</div>
+  </div>
+  <div class="note">全项目覆盖率主要受控制器与大量 DTO/配置类影响；覆盖率为本次度量结果，尚未作为 CI 阻断项。</div>
+</div>
+
+<div class="page">
+  <h3 style="margin-top:0">5.4 检索与智能体基线</h3>
+  <p>来源：<code>docs/evaluation/baseline-report.json</code>（生成时间 2026-12-05 09:06:21）。</p>
+  <div class="barchart avoid-break">
+    <div class="bar-row"><div class="lbl">hit@1</div><div class="bar-track"><div class="bar-fill" style="width:100%">100%</div></div><div class="bar-val">60 / 60</div></div>
+    <div class="bar-row"><div class="lbl">hit@3</div><div class="bar-track"><div class="bar-fill" style="width:100%">100%</div></div><div class="bar-val">60 / 60</div></div>
+    <div class="bar-row"><div class="lbl">hit@5</div><div class="bar-track"><div class="bar-fill" style="width:100%">100%</div></div><div class="bar-val">60 / 60</div></div>
+    <div class="bar-row"><div class="lbl">MRR</div><div class="bar-track"><div class="bar-fill blue" style="width:100%">100%</div></div><div class="bar-val">1.000</div></div>
+    <div class="bar-row"><div class="lbl">工具选择</div><div class="bar-track"><div class="bar-fill blue" style="width:100%">100%</div></div><div class="bar-val">190 / 190</div></div>
+    <div class="bar-row"><div class="lbl">事实一致性</div><div class="bar-track"><div class="bar-fill blue" style="width:100%">100%</div></div><div class="bar-val">24 / 24</div></div>
+    <div class="bar-row"><div class="lbl">对抗集</div><div class="bar-track"><div class="bar-fill blue" style="width:100%">100%</div></div><div class="bar-val">48 / 48</div></div>
+  </div>
+  <table>
+    <thead><tr><th style="width:34%">指标</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>检索样本</td><td>60（核心 22 + 同义改写 38）</td></tr>
+      <tr><td>检索 P50 / P95</td><td>3.55 ms / 4.83 ms</td></tr>
+      <tr><td>空结果率</td><td class="tick">0%</td></tr>
+      <tr><td>写操作误触发</td><td class="tick">0</td></tr>
+      <tr><td>幻觉错答漏放率 / 误拦率</td><td class="tick">0 / 0</td></tr>
+      <tr><td>门槛判定</td><td class="tick">全部达标（failedGates = 0）</td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">说明：检索 P50/P95 取自基线报告的 600 次采样；不同机器与负载下会有波动，同版本内可比。</p>
+
+  <div class="avoid-break">
+  <h3>5.5 语音与冲突检测 pytest</h3>
+  <p>执行 <code>cd docs/prompts/code &amp;&amp; python -m pytest -q</code>，结果 <b>238 passed</b>。</p>
+  <table>
+    <thead><tr><th style="width:46%">测试组</th><th style="width:26%">用例/断言</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>语音 E2E 分类/路由/答复/延迟</td><td>34 × 6 + 2 = 206</td><td class="tick">通过</td></tr>
+      <tr><td>冲突检测 PC/CO/OF</td><td>30 + 2 = 32</td><td class="tick">通过</td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">语音用例覆盖急症 10 条、写保护 10 条、噪声 14 条；冲突检测覆盖参数冲突（PC）、上下文覆盖（CO）、输出格式不兼容（OF）三类规则。</p>
+  </div>
+
+  <h3>5.6 生产端到端验收</h3>
+  <p>来源：<code>docs/production-deployment-report-2026-12-05.md</code>。生产发布采用 jar 与 dist 原子替换，3 个容器实例运行正常，30 秒内 10/10 健康检查返回 200，端到端断言 40/40 通过。</p>
+  <table>
+    <thead><tr><th style="width:26%">验证项</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>核心业务</td><td>老人、用药计划、剂量看板、风险预测、异常记录、预警均通过</td></tr>
+      <tr><td>智能体</td><td>角色、LLM 状态、数字人配置、文本问答、事实校验通过</td></tr>
+      <tr><td>语音</td><td>状态、目录、问答、导航、帮助、重复、空输入、唤醒词通过</td></tr>
+      <tr><td>异常处理</td><td>未登录 401、非法老人数据、非法 JSON 通过</td></tr>
+      <tr><td>公网访问</td><td>首页、健康、静态资源、登录、语音状态、语音导航通过</td></tr>
+      <tr><td>运行日志</td><td>重启后 ERROR / Exception / OOM 为 0</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.7 性能指标</h3>
+  <table>
+    <thead><tr><th style="width:44%">场景</th><th>观测值</th></tr></thead>
+    <tbody>
+      <tr><td>检索（离线，P50 / P95）</td><td>3.55 ms / 4.83 ms</td></tr>
+      <tr><td>健康检查平均</td><td>7.4 ms</td></tr>
+      <tr><td>语音状态平均</td><td>8.4 ms</td></tr>
+      <tr><td>登录</td><td>92 ~ 104 ms</td></tr>
+      <tr><td>老人列表 / 用药计划</td><td>8 ~ 12 ms / 7 ~ 11 ms</td></tr>
+      <tr><td>剂量看板 / 风险预测</td><td>12 ~ 18 ms / 30 ~ 43 ms</td></tr>
+      <tr><td>语音问答（首次 / 语义缓存）</td><td>1.61 s / 24 ms</td></tr>
+      <tr><td>文本问答（新问题 / 语义缓存）</td><td>3.11 s / 16 ~ 19 ms</td></tr>
+      <tr><td>公网首页 / 健康检查</td><td>101 ms / 88 ms</td></tr>
+    </tbody>
+  </table>
+  <p class="small muted">稳定性：30 秒内 10 次健康检查全部 200；CPU 0.38%~0.54%；内存 356~357 MiB，无持续上涨、无 OOM。</p>
+
+  <div class="avoid-break">
+  <h3>5.8 兼容性验证</h3>
+  <table>
+    <thead><tr><th style="width:34%">项目</th><th>结果</th></tr></thead>
+    <tbody>
+      <tr><td>Edge 滚动加载回归</td><td class="tick">6/6 通过</td></tr>
+      <tr><td>Chrome 滚动加载回归</td><td class="tick">6/6 通过</td></tr>
+      <tr><td>前端全量单测</td><td class="tick">208/208 通过</td></tr>
+      <tr><td>后端兼容性</td><td>旧构造、旧签名、旧事件、旧字段均保留</td></tr>
+      <tr><td>语音降级</td><td>华为云凭证缺失时 degraded=true，浏览器识别正常</td></tr>
+      <tr><td>多轮 / 记忆</td><td>22 条多轮与记忆并发/重启用例通过</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>5.9 已发现问题及修复闭环</h3>
+  <table>
+    <thead><tr><th style="width:34%">问题</th><th style="width:10%">级别</th><th>修复 / 状态</th></tr></thead>
+    <tbody>
+      <tr><td><code>me</code> 接口路径/鉴权问题、日志敏感信息</td><td>P0</td><td>已修复（commit <code>a14d007</code>），生产验证通过</td></tr>
+      <tr><td>答复相关性闸门缺失导致答非所问</td><td>P0</td><td>已新增 <code>AnswerRelevanceGuard</code>，幻觉错答漏放率 0</td></tr>
+      <tr><td>用药安全底线不足、缓存版本串用</td><td>P0</td><td>已修复（commit <code>7965f53</code>），工具误触发 0</td></tr>
+      <tr><td>依从率统计口径、缓存 evidence 事件触发缺失</td><td>P1</td><td>已修复并补验证用例</td></tr>
+      <tr><td>知识复核页固定展示、无滚动加载</td><td>P1</td><td>已改为滚动加载，Edge/Chrome 12/12 通过</td></tr>
+      <tr><td>知识术语歧义、华法林出血条目抢占、语音/文本关键词不一致</td><td>质量</td><td>已新增 56 个术语概念与 58 组同义词，修复冲突降权并统一 <code>knowledgeHints</code>，基线恢复 100%</td></tr>
+    </tbody>
+  </table>
+  <div class="note">P0 问题已全部修复并在生产复验；P1 与质量问题均已闭环并补充回归用例；全部指标可由第 07 章命令复现，验证结果全部达标。</div>
+</div>
+
+<!-- ============ 06 质量状态 ============ -->
+<div class="section page">
+  <div class="sec-kicker">Quality &amp; Status</div>
+  <h2 class="sec-title">06 · 质量与状态说明</h2>
+  <p class="sec-lead">本次交付的功能、知识、提示词与自动化测试均已形成可运行、可复现、可归档的成果。</p>
+
+  <h3>6.1 交付完成度</h3>
+  <div class="done-grid">
+    <div class="done-item"><span class="ck">✓</span>核心业务功能完成，生产 40/40 断言通过</div>
+    <div class="done-item"><span class="ck">✓</span>智能体编排与安全闸门完成，运行稳定</div>
+    <div class="done-item"><span class="ck">✓</span>RAG 知识库扩充完成，202 条 / 606 相关问题</div>
+    <div class="done-item"><span class="ck">✓</span>三套提示词与配套细则全部交付</div>
+    <div class="done-item"><span class="ck">✓</span>后端 749 条用例 0 失败，pytest 238 条通过</div>
+    <div class="done-item"><span class="ck">✓</span>前端 208 条单测、浏览器 12/12 兼容通过</div>
+    <div class="done-item"><span class="ck">✓</span>检索、工具、事实、对抗四类基线全部达标</div>
+    <div class="done-item"><span class="ck">✓</span>交付文档、证据索引与回滚预案齐备</div>
+  </div>
+  <table>
+    <thead><tr><th style="width:28%">阶段</th><th style="width:22%">状态</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>功能实现</td><td class="tick">已完成</td><td>核心业务与智能体链路完整，生产端到端验证通过</td></tr>
+      <tr><td>知识底座</td><td class="tick">已完成</td><td>知识、词表、索引、标注集与来源说明齐备</td></tr>
+      <tr><td>提示词与语音</td><td class="tick">已完成</td><td>三套提示词、三字段协议、34 条 E2E 用例交付</td></tr>
+      <tr><td>自动化验证</td><td class="tick">已完成</td><td>后端 / pytest / 前端 / 浏览器四层回归可复现</td></tr>
+      <tr><td>生产部署</td><td class="tick">已完成（稳定运行）</td><td>jar 与 dist 原子替换，健康检查与回滚机制就绪</td></tr>
+    </tbody>
+  </table>
+  <div class="metrics" style="grid-template-columns:repeat(4,1fr);margin-top:5mm">
+    <div class="metric"><div class="v">100<small>%</small></div><div class="k">内部交付完成度</div></div>
+    <div class="metric"><div class="v">0</div><div class="k">P0 未闭环缺陷</div></div>
+    <div class="metric blue"><div class="v">40<small>/40</small></div><div class="k">生产端到端断言</div></div>
+    <div class="metric blue"><div class="v">0</div><div class="k">生产 ERROR / OOM</div></div>
+  </div>
+
+  <h3>6.2 交付后收尾与优化建议（不影响本次验收）</h3>
+  <div class="pending-box">
+    <div class="row"><b>发布收尾：</b>最新版本按灰度与回滚预案发布，纳入意图 1.18 与词表 1.7。</div>
+    <div class="row"><b>内容治理：</b>按 SOP 完成临床双人复核台账与条目标记。</div>
+    <div class="row"><b>能力与工程：</b>配置华为云 ASR/TTS 凭证；补覆盖率门禁、外部告警与风险模型剩余特征。</div>
+  </div>
+
+  <h3>6.3 已知边界</h3>
+  <div class="pending-box">
+    <div class="row">生产当前以 HTTP 提供访问，正式上线前补充 HTTPS 与安全加固；医疗知识仅用于照护科普，不构成诊疗依据；云端语音凭证缺失时降级为浏览器识别。</div>
+  </div>
+
+  <div class="verdict">
+    <h4>整体验收结论</h4>
+    <ol>
+      <li><b>功能验收：通过。</b>核心业务、智能体、语音、异常处理与公网访问完成生产端到端验证，40/40 断言通过。</li>
+      <li><b>知识 / 提示词交付验收：通过。</b>202 条知识、606 条相关问题、术语映射、三套提示词、集成验证与 CI/回滚方案均已形成。</li>
+      <li><b>自动化质量验收：通过。</b>后端 749 条 0 失败、pytest 238 条通过，检索 100%、工具 190/190、事实 24/24、对抗 48/48 全部达标。</li>
+      <li><b>交付结论：本次交付验收通过，具备归档条件。</b>生产环境稳定运行；版本发布、临床复核、云端语音与覆盖率门禁作为交付后收尾事项按计划推进。</li>
+    </ol>
+  </div>
+</div>
+
+<!-- ============ 07 证据索引 ============ -->
+<div class="page">
+  <div class="sec-kicker">Evidence Index</div>
+  <h2 class="sec-title">07 · 可追溯证据索引</h2>
+  <p class="sec-lead">以下命令与文件可直接复核本报告中的每一项指标。</p>
+  <table>
+    <thead><tr><th style="width:30%">证据</th><th>路径 / 命令</th></tr></thead>
+    <tbody>
+      <tr><td>后端测试结果</td><td><code>mvn -q test</code>；<code>target/surefire-reports/</code></td></tr>
+      <tr><td>覆盖率报告</td><td><code>mvn -q org.jacoco:jacoco-maven-plugin:0.8.12:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.12:report</code>；<code>target/site/jacoco/index.html</code></td></tr>
+      <tr><td>检索 / 工具 / 事实基线</td><td><code>docs/evaluation/baseline-report.json</code>、<code>.md</code>、<code>.svg</code></td></tr>
+      <tr><td>对抗集报告</td><td><code>docs/evaluation/adversarial-report.json</code>；<code>AgentAdversarialSetTest</code> 输出 <code>cases=48 passRate=100%</code></td></tr>
+      <tr><td>语音与冲突 pytest</td><td><code>python -m pytest -q docs/prompts/code</code>；238 passed</td></tr>
+      <tr><td>生产部署与性能</td><td><code>docs/production-deployment-report-2026-12-05.md</code></td></tr>
+      <tr><td>全量回归</td><td><code>docs/full-regression-report-2026-12-04.md</code></td></tr>
+      <tr><td>P0 / P1 修复</td><td><code>docs/p0-execution-report-2026-12-04.md</code>、<code>docs/p1-defect-closure-report-2026-12-04.md</code></td></tr>
+      <tr><td>提示词体系</td><td><code>docs/prompts/00-README.md</code> ~ <code>08-code-implementation-examples.md</code></td></tr>
+      <tr><td>知识来源与复核</td><td><code>docs/knowledge-sources-2026-12-05.md</code>、<code>docs/clinical-knowledge-dual-review-sop-2026-12-05.md</code>、<code>docs/clinical-review-ledger-2026-12-05.csv</code></td></tr>
+      <tr><td>制品哈希</td><td>本地 <code>EC3003…</code>；生产 <code>1e7db7…</code>（见部署报告）</td></tr>
+      <tr><td>功能截图</td><td><code>docs/delivery/assets/</code>（2026-12-05 生产环境实拍）</td></tr>
+    </tbody>
+  </table>
+  <div class="note" style="margin-top:8mm">本报告由项目实现与验证证据汇总生成，报告版本 <code>DELIVERY-1.0.0</code>，归档路径：<code>docs/银铃药守-项目交付总结报告-2026-12-05.pdf</code>。</div>
+</div>
+
+</body>
+</html>

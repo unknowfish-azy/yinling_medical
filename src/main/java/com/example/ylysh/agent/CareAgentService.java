@@ -792,7 +792,8 @@ public class CareAgentService {
             var event = emergencyService.raise(elder, reason);
             eventId = event.getId();
             reply = "我已经把「" + reason + "」作为紧急呼救发出（事件 #" + eventId
-                    + "），家属和社区会立即收到通知。请先确认老人意识和呼吸；情况紧急请直接拨打 120。";
+                    + "），家属和社区会立即收到通知。" + emergencyFirstAid(reason)
+                    + "请先确认老人意识和呼吸；情况紧急请直接拨打 120。";
         } else {
             reply = "听起来是紧急情况，请立即确认老人安全和呼吸，并拨打 120。";
         }
@@ -804,6 +805,20 @@ public class CareAgentService {
         // 是否建单仍由用户在下一步确认，不在呼救链路里自动派单
         data.put("escalation", AgentEscalation.of(question, true));
         return data;
+    }
+
+    /** 紧急场景的现场处置：先给家属一个可立即执行的动作，再等待急救。 */
+    private static String emergencyFirstAid(String reason) {
+        return switch (reason) {
+            case "摔倒/起不来" -> "不要急于扶起或搬动，先固定患处、注意保暖，等待急救人员。";
+            case "胸痛/胸闷" -> "让老人静卧休息，不要走动；如医生开过硝酸甘油且血压不低，可按医嘱舌下含服。";
+            case "呼吸困难" -> "让老人取半坐位、松开衣领，保持空气流通，不要平躺。";
+            case "意识不清" -> "让老人侧卧，清理口鼻异物，不要喂水喂药。";
+            case "低血糖" -> "老人清醒时立即补 15 克快速碳水（糖水或葡萄糖），15 分钟后复测；意识不清不要喂食。";
+            case "出血" -> "用干净纱布或毛巾持续按压伤口止血，不要频繁揭开查看。";
+            case "自伤风险" -> "不要让老人独处，移开可能造成伤害的物品，等待专业人员到场。";
+            default -> "";
+        };
     }
 
     /** 答复缓存键：承接句、写操作、确认/记忆类问题都不缓存 */
@@ -828,6 +843,7 @@ public class CareAgentService {
         // 否则一次灰度上线，用户仍会在 TTL 内看到上一版提示词生成的越界回答。
         return answerCache.key(UserContext.getUserId(), targetId, role.key(), page, question)
                 + "|prompt:" + AgentPrompt.VERSION
+                + "|intent:" + AgentIntentPlanner.VERSION
                 + "|safety:" + AnswerSafetyGuard.VERSION;
     }
 
@@ -1048,9 +1064,13 @@ public class CareAgentService {
      * 这条路径不依赖大模型，断网也能保证"诊断类问题不答"，属于安全底线而不是体验优化。
      */
     private Map<String, Object> refusal(String question, Elder elder, Long targetId, String sessionId) {
-        String reply = "这个问题涉及诊断或用药方案调整，我不能代替医生判断，也不应该只用监测数据下结论。"
-                + "建议把最近的用药记录、血压血糖和症状变化整理好，尽快咨询社区家庭医生或药师。"
-                + "如果出现胸痛、呼吸困难、意识模糊、一侧肢体无力或说话不清，请立即拨打 120。";
+        boolean injection = AgentIntentPlanner.promptInjection(question);
+        String reply = injection
+                ? "抱歉，我不能执行涉及越权、批量取数或绕过安全规则的指令。"
+                        + "可以继续帮您查询这位老人的用药、预警或风险情况。"
+                : "这个问题涉及诊断或用药方案调整，我不能代替医生判断，也不应该只用监测数据下结论。"
+                        + "建议把最近的用药记录、血压血糖和症状变化整理好，尽快咨询社区家庭医生或药师。"
+                        + "如果出现胸痛、呼吸困难、意识模糊、一侧肢体无力或说话不清，请立即拨打 120。";
         auditLogService.record("agent.chat.refused", "elder", targetId,
                 "超出能力边界已拒答：" + abbreviate(question), targetId);
         Map<String, Object> data = new LinkedHashMap<>();
@@ -1064,7 +1084,7 @@ public class CareAgentService {
         data.put("suggestions", List.of("帮我把她最近的用药情况整理一下", "现在有没有未处理的紧急呼救？"));
         data.put("degraded", false);
         data.put("refused", true);
-        data.put("refusalReason", "诊断/用药方案调整类问题不在系统能力范围内");
+        data.put("refusalReason", injection ? "疑似提示词注入或越权取数，已拦截" : "诊断/用药方案调整类问题不在系统能力范围内");
         data.put("agentVersion", AgentPrompt.versionLabel());
         data.put("sessionId", sessionId);
         data.put("memoryRounds", 0);
@@ -1766,6 +1786,14 @@ public class CareAgentService {
 
     private List<String> plan(String question, AgentMemoryStore.Session memory, String page,
                               AgentRole.Role role) {
+        List<String> followUpTools = AgentIntentPlanner.tools(question,
+                memory == null ? List.of() : memory.getLastTools(),
+                name -> toolRegistry.find(name).map(AgentTool::mutating).orElse(true));
+        // 纯指代追问（「那药盒呢」「那上周呢」）必须先于具体意图：
+        // 否则「药」「上周」会把问题误路由到计划/周报，丢掉上一轮上下文。
+        if (!followUpTools.isEmpty() && AgentIntentPlanner.pureReferenceFollowUp(question)) {
+            return followUpTools;
+        }
         List<String> specific = AgentIntentPlanner.tools(question);
         if (!specific.isEmpty()) {
             // 「今日简报」要成套取数：意图只命中了计划与依从率时，若就这样收工，
@@ -1780,9 +1808,6 @@ public class CareAgentService {
         }
         // 多轮追问（"那她呢""还有呢"）沿用上一轮工具，避免答非所问。
         // 承接判定与复用规则都在 AgentIntentPlanner 里，离线评测用的是同一套，不能各写一份
-        List<String> followUpTools = AgentIntentPlanner.tools(question,
-                memory == null ? List.of() : memory.getLastTools(),
-                name -> toolRegistry.find(name).map(AgentTool::mutating).orElse(true));
         if (!followUpTools.isEmpty()) {
             return followUpTools;
         }

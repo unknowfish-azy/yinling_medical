@@ -53,6 +53,40 @@ class AgentIntentRoutingTest {
     }
 
     @Test
+    @DisplayName("症状与药物科普必须走知识检索，不能被依从率兜底带偏")
+    void medicalTopicsRouteToKnowledge() {
+        List<String> questions = List.of(
+                "吃二甲双胍要不要查肾功能",
+                "老人突然说胡话是怎么回事",
+                "老人脚烂了怎么办",
+                "打呼噜憋醒要紧吗",
+                "地高辛看东西发黄",
+                "老人咳嗽漏尿");
+        for (String question : questions) {
+            List<String> tools = AgentIntentPlanner.tools(question);
+            assertTrue(tools.contains("knowledge.search"), question + " 实际：" + tools);
+            assertFalse(tools.contains("record.adherence"), question + " 不应走依从率：" + tools);
+        }
+    }
+
+    @Test
+    @DisplayName("药物同服问题不应被误判成这位老人的服药记录")
+    void drugInteractionDoesNotPullAdherence() {
+        List<String> tools = AgentIntentPlanner.tools("阿司匹林能不能和降压药一起吃");
+        assertTrue(tools.contains("knowledge.search"), "实际：" + tools);
+        assertFalse(tools.contains("record.adherence"), "实际：" + tools);
+    }
+
+    @Test
+    @DisplayName("卒中前兆/表现属于知识问题，不应被判成无关或诊断")
+    void strokeWarningSignsRouteToKnowledge() {
+        for (String question : List.of("中风有什么前兆", "脑梗有什么表现", "中风前兆有哪些")) {
+            List<String> tools = AgentIntentPlanner.tools(question);
+            assertTrue(tools.contains("knowledge.search"), question + " 实际：" + tools);
+        }
+    }
+
+    @Test
     @DisplayName("只问笼统感受时先追问，问具体数据时不追问")
     void clarifyOnlyForVagueCheckIn() {
         assertNotNull(AgentIntentPlanner.clarify("她最近怎么样"));

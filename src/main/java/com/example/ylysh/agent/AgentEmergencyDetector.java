@@ -23,6 +23,7 @@ public final class AgentEmergencyDetector {
         KEYWORDS.put("心梗", "胸痛/胸闷");
         KEYWORDS.put("喘不上气", "呼吸困难");
         KEYWORDS.put("呼吸困难", "呼吸困难");
+        KEYWORDS.put("低血糖", "低血糖");
         KEYWORDS.put("昏迷", "意识不清");
         KEYWORDS.put("晕倒", "意识不清");
         KEYWORDS.put("叫不醒", "意识不清");

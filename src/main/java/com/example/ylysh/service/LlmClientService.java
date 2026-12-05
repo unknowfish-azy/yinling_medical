@@ -43,6 +43,9 @@ public class LlmClientService {
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
+    /** DashScope text-embedding-v3 单次最多 10 条，超出会被服务端以 batch size invalid 拒绝 */
+    private static final int EMBED_BATCH_SIZE = 10;
+
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
@@ -130,7 +133,11 @@ public class LlmClientService {
         }
         for (LlmProviderChain.Endpoint endpoint : candidates) {
             try {
-                List<List<Double>> vectors = doEmbed(endpoint, texts);
+                List<List<Double>> vectors = new ArrayList<>();
+                for (int from = 0; from < texts.size(); from += EMBED_BATCH_SIZE) {
+                    int to = Math.min(from + EMBED_BATCH_SIZE, texts.size());
+                    vectors.addAll(doEmbed(endpoint, texts.subList(from, to)));
+                }
                 chain.recordSuccess(endpoint);
                 return vectors;
             } catch (Exception e) {

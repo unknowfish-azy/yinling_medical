@@ -1,0 +1,487 @@
+{
+  "importedAt": "2026-12-05T02:58:48",
+  "knowledgeFile": "src/main/resources/knowledge/care-knowledge.md",
+  "accepted": 30,
+  "rejected": 0,
+  "entries": [
+    {
+      "title": "华法林与维生素K饮食",
+      "category": "慢病用药",
+      "source": "《华法林抗凝治疗的中国专家共识》及华法林钠片说明书",
+      "issuer": "中华医学会心血管病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "华法林",
+        "维生素K",
+        "绿叶菜",
+        "饮食",
+        "INR"
+      ],
+      "contentSha256": "0561a7521dfe2cc5892967bb9bad904203cd960a3acfe81321630581915c4319",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "二甲双胍与肾功能和造影剂",
+      "category": "慢病用药",
+      "source": "《中国2型糖尿病防治指南》及盐酸二甲双胍片说明书",
+      "issuer": "中华医学会糖尿病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "二甲双胍",
+        "肾功能",
+        "eGFR",
+        "造影剂",
+        "乳酸酸中毒"
+      ],
+      "contentSha256": "92db1e99c3a6764c93e0ba81c44a5fef230db6a518d886aa055baf502dea4fc7",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "利尿剂与低钾低钠",
+      "category": "慢病用药",
+      "source": "《中国心力衰竭诊断和治疗指南》及呋塞米片说明书",
+      "issuer": "中华医学会心血管病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "利尿剂",
+        "呋塞米",
+        "低钾",
+        "低钠",
+        "电解质"
+      ],
+      "contentSha256": "97b4bc24ade37f2da15b32145aab13db9cb3f6d27d6a427c4346d7f86f3eec17",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "他汀相关肌肉症状",
+      "category": "慢病用药",
+      "source": "《中国成人血脂异常防治指南》及他汀类药品说明书",
+      "issuer": "中华医学会心血管病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "他汀",
+        "肌肉疼痛",
+        "肌酸激酶",
+        "横纹肌溶解"
+      ],
+      "contentSha256": "97bf909ba561201d0adbc38a6b672568ddf301388cd1c0f8466cb4f456e55a06",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "左甲状腺素与钙铁间隔",
+      "category": "慢病用药",
+      "source": "左甲状腺素钠片说明书及《成人甲状腺功能减退症诊治指南》",
+      "issuer": "中华医学会内分泌学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "左甲状腺素",
+        "优甲乐",
+        "钙片",
+        "铁剂",
+        "间隔"
+      ],
+      "contentSha256": "0d05685242ad3a995cb81954f45a7bf7d2b2cd16314b62c37097f1626cecfb5c",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "阿仑膦酸钠怎么吃",
+      "category": "慢病用药",
+      "source": "阿仑膦酸钠片说明书及《原发性骨质疏松症诊疗指南》",
+      "issuer": "中华医学会骨质疏松和骨矿盐疾病分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "阿仑膦酸钠",
+        "骨质疏松",
+        "空腹",
+        "直立",
+        "食管"
+      ],
+      "contentSha256": "aaa27093d3000b0b6b004bf810920a7a09d529e5d7720bea6d715958f280dbb9",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "地高辛中毒要早识别",
+      "category": "慢病用药",
+      "source": "地高辛片说明书及《心力衰竭合理用药指南》",
+      "issuer": "国家药品监督管理局",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "地高辛",
+        "中毒",
+        "恶心",
+        "黄绿视",
+        "心率慢"
+      ],
+      "contentSha256": "05fa54983e30b603379eae270846b0562686dfa463c7d88714668dcbda1a7810",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "抗血小板药与胃出血",
+      "category": "慢病用药",
+      "source": "《阿司匹林抗血小板治疗专家共识》及药品说明书",
+      "issuer": "中华医学会心血管病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "阿司匹林",
+        "氯吡格雷",
+        "胃出血",
+        "黑便",
+        "抗血小板"
+      ],
+      "contentSha256": "899587ea1880b993bd915d63360d3df568e103e0a1377114638979b8246ca284",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "降压药不能自行停",
+      "category": "慢病用药",
+      "source": "《中国高血压防治指南》",
+      "issuer": "中国高血压联盟",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "降压药",
+        "停药",
+        "反跳",
+        "血压"
+      ],
+      "contentSha256": "e7dc19c9620bc65acd6bc1768e7c6a06283cb0d0f88ba97edd16124136b65366",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "心衰每天称体重",
+      "category": "监测",
+      "source": "《中国心力衰竭诊断和治疗指南》",
+      "issuer": "中华医学会心血管病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "心衰",
+        "体重",
+        "水肿",
+        "限水",
+        "每日监测"
+      ],
+      "contentSha256": "663d0e5fa221f8526e827fd5d46a84aa7aecf0a53e1f2f5709ca00582f7cd1bd",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "房颤与卒中风险",
+      "category": "慢病用药",
+      "source": "《心房颤动诊断和治疗中国指南》",
+      "issuer": "中华医学会心电生理和起搏分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "房颤",
+        "卒中",
+        "抗凝",
+        "脉搏",
+        "CHA2DS2-VASc"
+      ],
+      "contentSha256": "49608e43304dff7206d5521539cc093f09539ee81d58d83de9b1d95d7aabc440",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "晕厥现场怎么处理",
+      "category": "安全急救",
+      "source": "《晕厥诊断与治疗中国专家共识》",
+      "issuer": "中华医学会心血管病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "晕厥",
+        "黑蒙",
+        "倒地",
+        "低血糖",
+        "心律"
+      ],
+      "contentSha256": "23f60901a2c6bc712dd0a6a7978951577576f12a6774b8a9ad018684b2df9e87",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "脓毒症早期警示",
+      "category": "安全急救",
+      "source": "WHO脓毒症宣传材料及《中国脓毒症/脓毒性休克急诊治疗指南》",
+      "issuer": "世界卫生组织/中国医师协会急诊医师分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "脓毒症",
+        "感染",
+        "发热",
+        "低血压",
+        "意识改变"
+      ],
+      "contentSha256": "942d990c64a6a53452afab7df097fb4157f3872b01e8e79f6b0738c4e90b0e96",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "黑便与消化道出血",
+      "category": "安全急救",
+      "source": "《急性上消化道出血急诊诊治流程专家共识》",
+      "issuer": "中国医师协会急诊医师分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "黑便",
+        "呕血",
+        "消化道出血",
+        "贫血",
+        "急诊"
+      ],
+      "contentSha256": "3740ecaa170d73b28c8886591ceee1d3513ea673f15e5bae0cd458347a922324",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "低血糖的15分钟处理",
+      "category": "安全急救",
+      "source": "《中国2型糖尿病防治指南》低血糖处理章节",
+      "issuer": "中华医学会糖尿病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "低血糖",
+        "心慌",
+        "出汗",
+        "意识",
+        "补糖"
+      ],
+      "contentSha256": "0d264a4588d8f1f0b8c63a3b825e8e7eee9073f282b3307ca6e591d2b749de97",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "卒中要抢时间",
+      "category": "安全急救",
+      "source": "《中国急性缺血性脑卒中诊治指南》",
+      "issuer": "中华医学会神经病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "卒中",
+        "溶栓",
+        "取栓",
+        "时间窗",
+        "120"
+      ],
+      "contentSha256": "370026825c2049d3d4c2ded2f38aeabbc52474d0dd1c33c7666d34ecc595e159",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "胸痛不要自行开车",
+      "category": "安全急救",
+      "source": "《急性心肌梗死诊断和治疗指南》",
+      "issuer": "中华医学会心血管病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "胸痛",
+        "心梗",
+        "120",
+        "阿司匹林",
+        "急救"
+      ],
+      "contentSha256": "f152023369c3dc754d9ad8da81c8ee7a9b45070ea71bac570b719bc7c4323b17",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "维生素D与防跌倒",
+      "category": "饮食生活",
+      "source": "《原发性骨质疏松症诊疗指南》及WHO老年人跌倒预防建议",
+      "issuer": "中华医学会骨质疏松和骨矿盐疾病分会/世界卫生组织",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "维生素D",
+        "跌倒",
+        "骨质疏松",
+        "日照",
+        "补充"
+      ],
+      "contentSha256": "f1d3b7dd06f42ce9c3523d690afef4ecb6e712853cecb1f86cc052989adcbba3",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "限盐要看加工食品",
+      "category": "饮食生活",
+      "source": "《中国居民膳食指南》及《中国高血压防治指南》",
+      "issuer": "中国营养学会/中国高血压联盟",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "限盐",
+        "钠",
+        "加工食品",
+        "高血压",
+        "咸菜"
+      ],
+      "contentSha256": "44b0df6ad15fefa25f42e241df9b506190f2eb9219c9aa332aa2a9e911d6a3cc",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "脱水早期信号",
+      "category": "监测",
+      "source": "WHO老年人整合照护指南及《中国老年人膳食指南》",
+      "issuer": "世界卫生组织/中国营养学会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "脱水",
+        "口渴",
+        "尿少",
+        "皮肤",
+        "意识"
+      ],
+      "contentSha256": "4c2a5396e69ba7e8b54aca1c56bb9ea725d1597a4f1df4e9087a60bd58339771",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "谵妄不是老糊涂",
+      "category": "照护沟通",
+      "source": "《老年患者术后谵妄防治中国专家共识》",
+      "issuer": "中华医学会老年医学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "谵妄",
+        "意识模糊",
+        "幻觉",
+        "感染",
+        "药物"
+      ],
+      "contentSha256": "1fcf231055e67d524b9daad66b714d237b090715664404034ff0609c6bc2aa03",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "认知障碍老人怎么沟通",
+      "category": "照护沟通",
+      "source": "《中国认知障碍患者照料者指南》",
+      "issuer": "中国老年医学学会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "认知障碍",
+        "沟通",
+        "痴呆",
+        "情绪",
+        "照护"
+      ],
+      "contentSha256": "e8372de4f6db91193a34266f34d7fe16ff67e3b354d4b7906ddb659f6a84aba1",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "糖尿病足怎么护理",
+      "category": "饮食生活",
+      "source": "《中国糖尿病足防治指南》",
+      "issuer": "中华医学会糖尿病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "糖尿病足",
+        "足部",
+        "溃疡",
+        "感染",
+        "鞋袜"
+      ],
+      "contentSha256": "8a9bb6c29d0cd0c37b7c03e962a36407c26a09e0320b0152ad4ce167cad4c3f0",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "尿失禁不是正常衰老",
+      "category": "照护沟通",
+      "source": "《中国成人尿失禁诊断和治疗指南》",
+      "issuer": "中华医学会泌尿外科学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "尿失禁",
+        "漏尿",
+        "盆底",
+        "护理",
+        "就医"
+      ],
+      "contentSha256": "c00840c56c6b3feb42d354d9e1bfa798b18db5671ea327cf1833f0d0c63c5041",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "睡眠呼吸暂停要重视",
+      "category": "监测",
+      "source": "《成人阻塞性睡眠呼吸暂停基层诊疗指南》",
+      "issuer": "中华医学会呼吸病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "打鼾",
+        "呼吸暂停",
+        "嗜睡",
+        "缺氧",
+        "睡眠"
+      ],
+      "contentSha256": "3999e1687acb558d42ca51d167dabe8098be4e7f6d70152be31bf1d346891685",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "多重用药请药师复核",
+      "category": "慢病用药",
+      "source": "《老年人多重用药安全管理专家共识》",
+      "issuer": "中华医学会老年医学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "多重用药",
+        "药师",
+        "处方精简",
+        "相互作用",
+        "Beers"
+      ],
+      "contentSha256": "9d81fdc9aad0f0d3199be99d4cb39cd58006450d2d7e8b2d37de0c3671ecbaea",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "听力下降与沟通",
+      "category": "照护沟通",
+      "source": "WHO老年听力损失管理建议",
+      "issuer": "世界卫生组织",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "听力",
+        "耳背",
+        "助听器",
+        "沟通",
+        "认知"
+      ],
+      "contentSha256": "f4a64d040c4bd912242c9f653f4048730458e6c4ecb4502945215f7402690b9b",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "视力下降与跌倒",
+      "category": "安全急救",
+      "source": "WHO老年人跌倒预防建议及眼科常见病诊疗规范",
+      "issuer": "世界卫生组织/国家卫生健康委",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "视力",
+        "白内障",
+        "青光眼",
+        "跌倒",
+        "照明"
+      ],
+      "contentSha256": "39aad3afec41bb9034398cc300e350145ec018eaad772bf38b432c90adf0c927",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "老年瘙痒与皮肤护理",
+      "category": "饮食生活",
+      "source": "《老年皮肤病诊疗专家共识》",
+      "issuer": "中华医学会皮肤性病学分会",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "瘙痒",
+        "皮肤干燥",
+        "洗澡",
+        "保湿",
+        "皮疹"
+      ],
+      "contentSha256": "21cd4a1e1db644a3c55d51b52e377e3ad7532bbd2fd47c456bd06862cc22fc58",
+      "medicalReviewStatus": "pending_clinical_review"
+    },
+    {
+      "title": "预立医疗意愿",
+      "category": "照护沟通",
+      "source": "《安宁疗护实践指南》及《民法典》相关条款",
+      "issuer": "国家卫生健康委",
+      "reviewed": "2026-12-05",
+      "tags": [
+        "预立医疗",
+        "安宁疗护",
+        "抢救",
+        "意愿",
+        "家属"
+      ],
+      "contentSha256": "72078a280a1a4e08bfbeb2969df8bb8dc27d0e9f7f7352557afaabbfd9d42a10",
+      "medicalReviewStatus": "pending_clinical_review"
+    }
+  ],
+  "rejections": []
+}
