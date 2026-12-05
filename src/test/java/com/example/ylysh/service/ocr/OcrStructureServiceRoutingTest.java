@@ -127,16 +127,59 @@ class OcrStructureServiceRoutingTest {
     @Test
     @DisplayName("路由：documentType 为 null 时按 UNKNOWN 降级")
     void shouldFallbackWhenDocumentTypeIsNull() throws Exception {
+        assertEquals(OcrDocumentClassifier.UNKNOWN, invokeRoute(null));
+    }
+
+    /**
+     * 场景：documentType 为空白或未登记值
+     * 前置：白名单只包含四类文档
+     * 输入：""、"  "、"FOO"
+     * 预期：均按 UNKNOWN 降级
+     */
+    @Test
+    @DisplayName("路由：空白或非法 documentType 按 UNKNOWN 降级")
+    void shouldRejectBlankOrIllegalDocumentType() throws Exception {
+        assertEquals(OcrDocumentClassifier.UNKNOWN, invokeRoute(""));
+        assertEquals(OcrDocumentClassifier.UNKNOWN, invokeRoute("  "));
+        assertEquals(OcrDocumentClassifier.UNKNOWN, invokeRoute("FOO"));
+    }
+
+    /**
+     * 场景：专用分支内部抛异常
+     * 前置：分支执行器抛出 RuntimeException
+     * 输入：抛异常的 Supplier
+     * 预期：被 branch 捕获并降级为 UNKNOWN，不影响主流程
+     */
+    @Test
+    @DisplayName("降级：专用分支异常被捕获并降级")
+    void shouldFallbackWhenBranchThrows() throws Exception {
+        OcrLayoutAnalyzer.Result layout = OcrLayoutAnalyzer.analyze(List.of(
+                new OcrTextBlock("甲", 0.9, List.of())));
+        Method branch = OcrStructureService.class.getDeclaredMethod(
+                "branch", String.class, OcrLayoutAnalyzer.Result.class,
+                java.util.function.Supplier.class);
+        branch.setAccessible(true);
+        Object result = branch.invoke(service, OcrDocumentClassifier.DRUG_BOX, layout,
+                (java.util.function.Supplier<Object>) () -> {
+                    throw new IllegalStateException("branch failed");
+                });
+
+        assertEquals(OcrDocumentClassifier.UNKNOWN, typeOf(result));
+    }
+
+    private String invokeRoute(String documentType) throws Exception {
         OcrLayoutAnalyzer.Result layout = OcrLayoutAnalyzer.analyze(List.of(
                 new OcrTextBlock("甲", 0.9, List.of())));
         Method route = OcrStructureService.class.getDeclaredMethod(
                 "route", String.class, OcrLayoutAnalyzer.Result.class);
         route.setAccessible(true);
-        Object result = route.invoke(service, null, layout);
-        Field type = result.getClass().getDeclaredField("type");
-        type.setAccessible(true);
+        return typeOf(route.invoke(service, documentType, layout));
+    }
 
-        assertEquals(OcrDocumentClassifier.UNKNOWN, type.get(result));
+    private String typeOf(Object routeResult) throws Exception {
+        Field type = routeResult.getClass().getDeclaredField("type");
+        type.setAccessible(true);
+        return (String) type.get(routeResult);
     }
 
     /**

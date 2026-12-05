@@ -6,7 +6,9 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * OCR 结构化入口：清洗 → 版式还原 → 文档分类 → 按 documentType 动态路由 → 统一 JSON。
@@ -21,12 +23,21 @@ public class OcrStructureService {
 
     public static final String VERSION = "1.0";
 
+    /** 允许进入专用分类器的 documentType 白名单 */
+    private static final Set<String> SUPPORTED_TYPES = Set.of(
+            OcrDocumentClassifier.DRUG_BOX,
+            OcrDocumentClassifier.ID_CARD,
+            OcrDocumentClassifier.RECEIPT,
+            OcrDocumentClassifier.DOCUMENT);
+
     public OcrStructuredDocument structure(List<OcrTextBlock> rawBlocks) {
+        long structureStart = System.nanoTime();
         List<OcrTextBlock> blocks = clean(rawBlocks);
         log.debug("OCR 结构化开始：原始块={}，有效块={}",
                 rawBlocks == null ? 0 : rawBlocks.size(), blocks.size());
         if (blocks.isEmpty()) {
-            log.debug("OCR 结构化降级：没有可识别文字，返回 EMPTY_OCR");
+            log.debug("OCR 结构化降级：没有可识别文字，返回 EMPTY_OCR，耗时={}ms",
+                    elapsedMs(structureStart));
             return new OcrStructuredDocument(VERSION, OcrDocumentClassifier.UNKNOWN, 0.30,
                     0, 0, List.of(), List.of(), List.of(), List.of(),
                     List.of("EMPTY"), List.of("EMPTY_OCR"));
@@ -75,9 +86,10 @@ public class OcrStructureService {
 
         int width = blocks.stream().mapToInt(OcrTextBlock::maxX).max().orElse(0);
         int height = blocks.stream().mapToInt(OcrTextBlock::maxY).max().orElse(0);
-        log.debug("OCR 结构化结束：documentType={}，blocks={}，lines={}，paragraphs={}，fields={}，warnings={}",
+        log.debug("OCR 结构化结束：documentType={}，blocks={}，lines={}，paragraphs={}，fields={}，warnings={}，耗时={}ms",
                 route.type(), normalizedBlocks.size(), layout.lines().size(),
-                layout.paragraphs().size(), route.fields().size(), warnings);
+                layout.paragraphs().size(), route.fields().size(), warnings,
+                elapsedMs(structureStart));
         return new OcrStructuredDocument(VERSION, route.type(),
                 classification.confidence(), width, height,
                 normalizedBlocks, layout.lines(), layout.paragraphs(), route.fields(),
@@ -85,22 +97,73 @@ public class OcrStructureService {
     }
 
     /**
-     * 按 documentType 动态路由。所有已定义类型都有独立分支，未知值走默认降级分支，
-     * 保留原文、版式与质量提示，不因为类型不认识而丢弃识别结果。
+     * 路由规则与扩展点：
+     * <ol>
+     *   <li>仅 {@link #SUPPORTED_TYPES} 中的 documentType 进入专用分类器；</li>
+     *   <li>新增类型时，把枚举值加入 SUPPORTED_TYPES，并在 {@link #dispatch} 增加 case 与专用方法；</li>
+     *   <li>未匹配类型统一走 default → UNKNOWN，保留原文与版式，不丢弃识别结果；</li>
+     *   <li>每个专用分支由 {@link #branch} 统一包裹异常捕获、耗时统计与失败降级。</li>
+     * </ol>
      */
     private RouteResult route(String documentType, OcrLayoutAnalyzer.Result layout) {
-        String type = documentType == null ? OcrDocumentClassifier.UNKNOWN : documentType;
+        String type = validateDocumentType(documentType);
+        long start = System.nanoTime();
+        RouteResult result = dispatch(type, layout);
+        log.debug("OCR 路由完成：documentType={}，fields={}，耗时={}ms",
+                type, result.fields().size(), elapsedMs(start));
+        return result;
+    }
+
+    /** documentType 合法性校验：空值或未登记类型统一降级为 UNKNOWN */
+    private String validateDocumentType(String documentType) {
+        if (documentType == null || documentType.isBlank()) {
+            log.warn("OCR documentType 为空，按 UNKNOWN 降级");
+            return OcrDocumentClassifier.UNKNOWN;
+        }
+        String type = documentType.trim().toUpperCase(Locale.ROOT);
+        if (!SUPPORTED_TYPES.contains(type)) {
+            log.warn("OCR documentType 非法：{}，按 UNKNOWN 降级", documentType);
+            return OcrDocumentClassifier.UNKNOWN;
+        }
+        return type;
+    }
+
+    private RouteResult dispatch(String type, OcrLayoutAnalyzer.Result layout) {
         log.debug("OCR 路由分发：documentType={}", type);
         return switch (type) {
-            case OcrDocumentClassifier.DRUG_BOX -> drugBox(layout);
-            case OcrDocumentClassifier.ID_CARD -> idCard(layout);
-            case OcrDocumentClassifier.RECEIPT -> receipt(layout);
-            case OcrDocumentClassifier.DOCUMENT -> document(layout);
+            case OcrDocumentClassifier.DRUG_BOX ->
+                    branch(OcrDocumentClassifier.DRUG_BOX, layout, () -> drugBox(layout));
+            case OcrDocumentClassifier.ID_CARD ->
+                    branch(OcrDocumentClassifier.ID_CARD, layout, () -> idCard(layout));
+            case OcrDocumentClassifier.RECEIPT ->
+                    branch(OcrDocumentClassifier.RECEIPT, layout, () -> receipt(layout));
+            case OcrDocumentClassifier.DOCUMENT ->
+                    branch(OcrDocumentClassifier.DOCUMENT, layout, () -> document(layout));
             default -> {
-                log.debug("OCR 未知 documentType={}，进入默认降级分支", type);
-                yield unknown(layout, type);
+                log.debug("OCR 未匹配专用分类器：documentType={}，进入默认降级分支", type);
+                yield unknown(layout, OcrDocumentClassifier.UNKNOWN);
             }
         };
+    }
+
+    /** 专用分支统一包装：计时、异常捕获、错误日志与失败降级 */
+    private RouteResult branch(String type, OcrLayoutAnalyzer.Result layout,
+                               Supplier<RouteResult> action) {
+        long start = System.nanoTime();
+        try {
+            RouteResult result = action.get();
+            log.debug("OCR 专用分支完成：documentType={}，fields={}，耗时={}ms",
+                    type, result.fields().size(), elapsedMs(start));
+            return result;
+        } catch (RuntimeException e) {
+            log.error("OCR 专用分支异常：documentType={}，耗时={}ms，降级为 UNKNOWN",
+                    type, elapsedMs(start), e);
+            return unknown(layout, OcrDocumentClassifier.UNKNOWN);
+        }
+    }
+
+    private static long elapsedMs(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000;
     }
 
     private RouteResult drugBox(OcrLayoutAnalyzer.Result layout) {
