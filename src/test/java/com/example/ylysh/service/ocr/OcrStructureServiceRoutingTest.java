@@ -247,6 +247,20 @@ class OcrStructureServiceRoutingTest {
         assertTrue(service.structureText("   ").warnings().contains("EMPTY_OCR"));
     }
 
+    /**
+     * 场景：纯文本含中间空行
+     * 前置：文本非空，但存在空白行
+     * 输入："甲\n\n乙"
+     * 预期：空行被跳过，只保留两个文字块
+     */
+    @Test
+    @DisplayName("边界：structureText 跳过中间空行")
+    void shouldSkipBlankLinesInStructureText() {
+        OcrStructuredDocument document = service.structureText("甲\n\n乙");
+
+        assertEquals(2, document.blocks().size());
+    }
+
     private static String valueOf(OcrStructuredDocument document, String key) {
         return document.fields().stream()
                 .filter(field -> field.key().equals(key))
