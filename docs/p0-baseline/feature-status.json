@@ -1,0 +1,552 @@
+{
+  "generatedAt": "2026-12-05",
+  "registryVersion": "2026-12-05",
+  "counts": [
+    {
+      "status": "BLOCKED",
+      "count": 1
+    },
+    {
+      "status": "DOCUMENTED",
+      "count": 11
+    },
+    {
+      "status": "IMPLEMENTED",
+      "count": 8
+    },
+    {
+      "status": "IN_PROGRESS",
+      "count": 3
+    },
+    {
+      "status": "PLANNED",
+      "count": 2
+    }
+  ],
+  "features": [
+    {
+      "id": "F-001",
+      "name": "身份认证与 JWT",
+      "status": "DOCUMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [],
+      "blockers": [],
+      "code": [
+        "src/main/java/com/example/ylysh/config/JwtUtil.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/config/AuthInterceptorTest.java"
+      ],
+      "docs": [
+        "docs/production-env-inventory-2026-12-04.md"
+      ],
+      "acceptance": "无 token 401；过期 token 拒绝；角色越权拒绝"
+    },
+    {
+      "id": "F-002",
+      "name": "老人档案与家属绑定",
+      "status": "IMPLEMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-001"
+      ],
+      "blockers": [],
+      "code": [
+        "src/main/java/com/example/ylysh/service/ElderService.java",
+        "src/main/java/com/example/ylysh/service/FamilyElderService.java"
+      ],
+      "tests": [],
+      "docs": [
+        "docs/production-env-inventory-2026-12-04.md"
+      ],
+      "acceptance": "家属只能访问已绑定老人；未绑定返回拒绝"
+    },
+    {
+      "id": "F-003",
+      "name": "用药计划与版本化",
+      "status": "DOCUMENTED",
+      "owner": "BE",
+      "targetDate": "2026-12-13",
+      "dependencies": [
+        "F-001"
+      ],
+      "blockers": [
+        "V32 尚未部署到生产（生产 schema=31）"
+      ],
+      "code": [
+        "src/main/java/com/example/ylysh/service/impl/MedicationPlanServiceImpl.java",
+        "src/main/java/com/example/ylysh/entity/MedicationPlanVersion.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/service/MedicationPlanVersioningServiceTest.java"
+      ],
+      "docs": [
+        "docs/optimization/full-optimization-implementation-plan-2026-12-05.md"
+      ],
+      "acceptance": "创建/更新/停用均写版本；历史与对比接口按老人隔离"
+    },
+    {
+      "id": "F-004",
+      "name": "剂次台账与漏服状态机",
+      "status": "DOCUMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-003"
+      ],
+      "blockers": [],
+      "code": [
+        "src/main/java/com/example/ylysh/service/DoseLedger.java",
+        "src/main/java/com/example/ylysh/entity/DoseTask.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/service/DoseLedgerTest.java",
+        "src/test/java/com/example/ylysh/service/DoseRulesTest.java"
+      ],
+      "docs": [
+        "docs/production-sync-acceptance-report-2026-12-05.md"
+      ],
+      "acceptance": "终态不可回退；漏服与跳过可区分；权限校验通过"
+    },
+    {
+      "id": "F-005",
+      "name": "依从率与用药指标",
+      "status": "DOCUMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-004"
+      ],
+      "blockers": [],
+      "code": [
+        "src/main/java/com/example/ylysh/service/MedicationMetrics.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/service/MedicationMetricsTest.java"
+      ],
+      "docs": [
+        "docs/production-sync-acceptance-report-2026-12-05.md"
+      ],
+      "acceptance": "指标口径与剂次台账一致；空数据不报错"
+    },
+    {
+      "id": "F-006",
+      "name": "药物相互作用检查",
+      "status": "DOCUMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-003"
+      ],
+      "blockers": [],
+      "code": [
+        "src/main/java/com/example/ylysh/service/DrugInteractionService.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/service/DrugInteractionServiceTest.java"
+      ],
+      "docs": [
+        "docs/production-sync-acceptance-report-2026-12-05.md"
+      ],
+      "acceptance": "命中规则可解释；无规则时不误报；安全视图不输出处方"
+    },
+    {
+      "id": "F-007",
+      "name": "风险评分引擎",
+      "status": "DOCUMENTED",
+      "owner": "AL",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-004",
+        "F-005"
+      ],
+      "blockers": [
+        "模型仅覆盖 11/15 维，见 F-025"
+      ],
+      "code": [
+        "src/main/java/com/example/ylysh/service/RiskScoringService.java",
+        "src/main/java/com/example/ylysh/ml/RiskFeatureExtractor.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/service/RiskScoringServiceTest.java",
+        "src/test/java/com/example/ylysh/ml/RiskFeatureExtractorTest.java"
+      ],
+      "docs": [
+        "docs/model-evaluation.md"
+      ],
+      "acceptance": "风险分可解释；不输出诊断；缺失特征有降级标记"
+    },
+    {
+      "id": "F-008",
+      "name": "智能体编排与工具调用",
+      "status": "DOCUMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-002",
+        "F-003",
+        "F-004",
+        "F-007",
+        "F-009"
+      ],
+      "blockers": [],
+      "code": [
+        "src/main/java/com/example/ylysh/agent/CareAgentService.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/agent/AgentIntentRoutingTest.java"
+      ],
+      "docs": [
+        "docs/agent-evaluation-2026-12-03.md"
+      ],
+      "acceptance": "越界问题拒答；写操作二次确认；LLM 异常可降级"
+    },
+    {
+      "id": "F-009",
+      "name": "知识库与证据分级",
+      "status": "DOCUMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [],
+      "blockers": [
+        "知识条目数口径未统一（历史出现 172/202）"
+      ],
+      "code": [
+        "src/main/java/com/example/ylysh/service/CareKnowledgeService.java",
+        "src/main/java/com/example/ylysh/service/knowledge/KnowledgeEvidenceGrade.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/service/knowledge/KnowledgeEvidenceGradeTest.java"
+      ],
+      "docs": [
+        "docs/optimization/full-optimization-implementation-plan-2026-12-05.md"
+      ],
+      "acceptance": "C 级证据不得支撑补服/加减量；引用可追溯；未命中主动澄清"
+    },
+    {
+      "id": "F-010",
+      "name": "OCR 结构化与分类器",
+      "status": "DOCUMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [],
+      "blockers": [
+        "真实药盒评测集未建立"
+      ],
+      "code": [
+        "src/main/java/com/example/ylysh/service/ocr/OcrStructureService.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/service/ocr/classifier/OcrClassifierRegistryTest.java"
+      ],
+      "docs": [
+        "docs/api/ocr-structured-api-2026-12-05.md"
+      ],
+      "acceptance": "既有类型字段不回退；未知类型保留原文；分类器异常降级"
+    },
+    {
+      "id": "F-011",
+      "name": "OCR 低置信度人工确认",
+      "status": "PLANNED",
+      "owner": "BE+FE",
+      "targetDate": "2026-12-14",
+      "dependencies": [
+        "F-010"
+      ],
+      "blockers": [
+        "待确认队列与前端交互尚未开发"
+      ],
+      "code": [],
+      "tests": [],
+      "docs": [],
+      "acceptance": "低置信度字段 100% 入队；确认后可回写；不自动启用计划"
+    },
+    {
+      "id": "F-012",
+      "name": "语音与通话记录",
+      "status": "DOCUMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-001"
+      ],
+      "blockers": [
+        "生产 cloudAsr=false，文档需明确浏览器降级"
+      ],
+      "code": [
+        "src/main/java/com/example/ylysh/agent/VoiceCommandService.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/agent/VoiceCommandServiceTest.java"
+      ],
+      "docs": [
+        "docs/agent-evaluation-2026-12-03.md"
+      ],
+      "acceptance": "云 ASR 未配置时浏览器识别可用；记录可追溯"
+    },
+    {
+      "id": "F-013",
+      "name": "SOS 与紧急事件",
+      "status": "IMPLEMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-008"
+      ],
+      "blockers": [],
+      "code": [
+        "src/main/java/com/example/ylysh/service/AgentEmergencyService.java"
+      ],
+      "tests": [],
+      "docs": [],
+      "acceptance": "明确急症描述触发 SOS；科普语境不误触发"
+    },
+    {
+      "id": "F-014",
+      "name": "社区工单与协同",
+      "status": "IMPLEMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-008",
+        "F-015"
+      ],
+      "blockers": [],
+      "code": [
+        "src/main/java/com/example/ylysh/service/AgentCareTaskService.java"
+      ],
+      "tests": [],
+      "docs": [],
+      "acceptance": "写操作需二次确认；工单状态可追踪"
+    },
+    {
+      "id": "F-015",
+      "name": "待确认写操作",
+      "status": "IMPLEMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-008"
+      ],
+      "blockers": [],
+      "code": [
+        "src/main/java/com/example/ylysh/service/AgentPendingActionService.java"
+      ],
+      "tests": [],
+      "docs": [],
+      "acceptance": "pending 只能被领取一次；30 分钟过期；确认后执行"
+    },
+    {
+      "id": "F-016",
+      "name": "审计日志",
+      "status": "IMPLEMENTED",
+      "owner": "BE",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-001"
+      ],
+      "blockers": [
+        "删除动作审计随隐私删除功能补齐"
+      ],
+      "code": [
+        "src/main/java/com/example/ylysh/service/AuditLogService.java"
+      ],
+      "tests": [],
+      "docs": [
+        "docs/compliance-mapping.md"
+      ],
+      "acceptance": "关键操作可追溯操作人、对象、时间"
+    },
+    {
+      "id": "F-017",
+      "name": "隐私同意与删除",
+      "status": "PLANNED",
+      "owner": "BE+FE",
+      "targetDate": "2026-12-16",
+      "dependencies": [
+        "F-016"
+      ],
+      "blockers": [
+        "同意中心、撤回、删除均未开发"
+      ],
+      "code": [],
+      "tests": [],
+      "docs": [],
+      "acceptance": "缺授权拒绝；撤回生效；删除可审计"
+    },
+    {
+      "id": "F-018",
+      "name": "KMS 密钥接入",
+      "status": "IN_PROGRESS",
+      "owner": "BE+SEC",
+      "targetDate": "2026-12-10",
+      "dependencies": [],
+      "blockers": [
+        "生产 KMS 资源、网关地址与 RAM 角色未就绪"
+      ],
+      "code": [
+        "src/main/java/com/example/ylysh/security/kms/KmsSecretProvider.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/security/kms/KmsSecretProviderTest.java"
+      ],
+      "docs": [
+        "docs/security/kms-integration-design-2026-12-05.md"
+      ],
+      "acceptance": "Provider 单测通过；生产无明文密钥；轮换可失效缓存"
+    },
+    {
+      "id": "F-019",
+      "name": "数据库最小权限",
+      "status": "IN_PROGRESS",
+      "owner": "OPS+SEC",
+      "targetDate": "2026-12-12",
+      "dependencies": [
+        "F-003"
+      ],
+      "blockers": [
+        "生产执行需变更窗口；当前仅有脚本与审计方案"
+      ],
+      "code": [
+        "scripts/db-least-privilege.sql"
+      ],
+      "tests": [],
+      "docs": [
+        "docs/security/db-least-privilege.md"
+      ],
+      "acceptance": "运行账号无 DDL/DROP；root 禁止远程；审计查询通过"
+    },
+    {
+      "id": "F-020",
+      "name": "发布清单与状态自动化",
+      "status": "IN_PROGRESS",
+      "owner": "BE+RM",
+      "targetDate": "2026-12-08",
+      "dependencies": [],
+      "blockers": [
+        "生产部署证据仍需接入脚本"
+      ],
+      "code": [
+        "scripts/p0-feature-status.ps1"
+      ],
+      "tests": [],
+      "docs": [
+        "docs/p0-baseline/RELEASE_MANIFEST.md"
+      ],
+      "acceptance": "-Check 无差异；清单含 ID/负责人/节点/验收"
+    },
+    {
+      "id": "F-021",
+      "name": "DID/PSM 效果评估",
+      "status": "DOCUMENTED",
+      "owner": "AL",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-004",
+        "F-005"
+      ],
+      "blockers": [
+        "不能作为因果或临床有效证据"
+      ],
+      "code": [
+        "src/main/java/com/example/ylysh/service/EffectAnalysisService.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/service/EffectAnalysisServiceTest.java"
+      ],
+      "docs": [
+        "docs/model-evaluation.md"
+      ],
+      "acceptance": "明确观察性研究属性；披露匹配失败与敏感性"
+    },
+    {
+      "id": "F-022",
+      "name": "生产部署与健康检查",
+      "status": "IMPLEMENTED",
+      "owner": "OPS",
+      "targetDate": "2026-12-29",
+      "dependencies": [],
+      "blockers": [
+        "当前仅 HTTP 80；HTTPS 依赖域名/备案"
+      ],
+      "code": [
+        "docker-compose.yml",
+        "nginx.conf"
+      ],
+      "tests": [],
+      "docs": [
+        "docs/production-sync-acceptance-report-2026-12-05.md"
+      ],
+      "acceptance": "健康检查 200；发布目录可回滚；HTTPS 生效"
+    },
+    {
+      "id": "F-023",
+      "name": "前端多端应用",
+      "status": "IMPLEMENTED",
+      "owner": "FE",
+      "targetDate": "已交付",
+      "dependencies": [
+        "F-001",
+        "F-002"
+      ],
+      "blockers": [
+        "前端 214 条验收需与当前仓库测试文件对齐"
+      ],
+      "code": [
+        "ylysh-web/src"
+      ],
+      "tests": [
+        "ylysh-web/src/composables/useIncrementalList.test.js"
+      ],
+      "docs": [
+        "docs/production-sync-acceptance-report-2026-12-05.md"
+      ],
+      "acceptance": "核心路由可用；权限菜单正确；构建成功"
+    },
+    {
+      "id": "F-024",
+      "name": "CI 与回归测试",
+      "status": "IMPLEMENTED",
+      "owner": "QA",
+      "targetDate": "已交付",
+      "dependencies": [],
+      "blockers": [
+        "无 MySQL 集成、API E2E、权限专项流水线"
+      ],
+      "code": [
+        ".github/workflows/ci.yml"
+      ],
+      "tests": [],
+      "docs": [
+        ".github/workflows/ci.yml"
+      ],
+      "acceptance": "PR 触发；测试报告可下载；失败阻断合并"
+    },
+    {
+      "id": "F-025",
+      "name": "模型真实性声明",
+      "status": "BLOCKED",
+      "owner": "AL",
+      "targetDate": "2026-12-19",
+      "dependencies": [
+        "F-007"
+      ],
+      "blockers": [
+        "当前 11/15 维，缺 heartAlert7/fall7/nightBox7/photoMismatch14",
+        "无外部验证与校准报告"
+      ],
+      "code": [
+        "src/main/java/com/example/ylysh/ml/RiskFeatureExtractor.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/ml/RiskFeatureExtractorTest.java"
+      ],
+      "docs": [
+        "docs/model-evaluation.md"
+      ],
+      "acceptance": "代码、模型卡、对外材料一致；无未证实结论"
+    }
+  ]
+}
