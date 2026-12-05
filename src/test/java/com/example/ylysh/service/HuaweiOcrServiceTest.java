@@ -189,6 +189,121 @@ class HuaweiOcrServiceTest {
         assertEquals("timeout", error.getMessage());
     }
 
+    /**
+     * 场景：旧版药名识别成功
+     * 前置：文字块包含噪声行与含剂型的药名
+     * 输入：非空图片
+     * 预期：返回药名，不返回批准文号
+     */
+    @Test
+    @DisplayName("药名识别：跳过噪声行并返回药名")
+    void shouldExtractMedicineName() {
+        HuaweiOcrService service = serviceWithBlocks(List.of(
+                block("国药准字H12345678"),
+                block("阿司匹林肠溶片")));
+
+        assertEquals("阿司匹林肠溶片", service.recognizeText(new byte[]{1}));
+    }
+
+    /**
+     * 场景：旧版药名识别失败
+     * 前置：文字块只有噪声行
+     * 输入：非空图片
+     * 预期：IllegalStateException，提示未识别到药品名称
+     */
+    /**
+     * 场景：旧版药名识别遇到空文字块
+     * 前置：wordsBlockList 为空
+     * 输入：非空图片
+     * 预期：IllegalStateException，提示未识别到药品名称
+     */
+    @Test
+    @DisplayName("药名识别：空文字块抛出异常")
+    void shouldThrowWhenBlocksEmpty() {
+        HuaweiOcrService service = serviceWithBlocks(List.of());
+
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+                () -> service.recognizeText(new byte[]{1}));
+        assertEquals("未识别到药品名称", error.getMessage());
+    }
+
+    @Test
+    @DisplayName("药名识别：无有效药名抛出异常")
+    void shouldThrowWhenNoMedicineName() {
+        HuaweiOcrService service = serviceWithBlocks(List.of(block("国药准字H12345678")));
+
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+                () -> service.recognizeText(new byte[]{1}));
+        assertEquals("未识别到药品名称", error.getMessage());
+    }
+
+    /**
+     * 场景：原文拼接
+     * 前置：文字块包含 null 与空白 words
+     * 输入：非空图片
+     * 预期：只拼接有效文字，以空格分隔
+     */
+    @Test
+    @DisplayName("原文拼接：过滤空文字块")
+    void shouldJoinRawText() {
+        HuaweiOcrService service = serviceWithBlocks(List.of(
+                block("第一行"), new GeneralTextWordsBlockList(), block("第二行")));
+
+        assertEquals("第一行 第二行", service.recognizeRawText(new byte[]{1}));
+    }
+
+    /**
+     * 场景：原文拼接无文字块
+     * 前置：wordsBlockList 为空
+     * 输入：非空图片
+     * 预期：返回空串
+     */
+    @Test
+    @DisplayName("原文拼接：无文字块返回空串")
+    void shouldReturnEmptyRawText() {
+        HuaweiOcrService service = serviceWithBlocks(List.of());
+
+        assertEquals("", service.recognizeRawText(new byte[]{1}));
+    }
+
+    /**
+     * 场景：文字行清洗
+     * 前置：文字块含中文空格与重复行
+     * 输入：非空图片
+     * 预期：去空格并去重
+     */
+    @Test
+    @DisplayName("文字行：清洗中文空格并去重")
+    void shouldCleanAndDistinctLines() {
+        HuaweiOcrService service = serviceWithBlocks(List.of(
+                block("第一 行"), block("第一 行"), block("第二行")));
+
+        assertEquals(List.of("第一行", "第二行"), service.recognizeLines(new byte[]{1}));
+    }
+
+    /**
+     * 场景：文字行无文字块
+     * 前置：wordsBlockList 为空
+     * 输入：非空图片
+     * 预期：返回空列表
+     */
+    @Test
+    @DisplayName("文字行：无文字块返回空列表")
+    void shouldReturnEmptyLines() {
+        HuaweiOcrService service = serviceWithBlocks(List.of());
+
+        assertTrue(service.recognizeLines(new byte[]{1}).isEmpty());
+    }
+
+    private HuaweiOcrService serviceWithBlocks(List<GeneralTextWordsBlockList> blocks) {
+        GeneralTextResult result = new GeneralTextResult().withWordsBlockList(blocks);
+        return serviceWithClient(response(200, result));
+    }
+
+    private GeneralTextWordsBlockList block(String words) {
+        return new GeneralTextWordsBlockList().withWords(words).withConfidence(0.95f);
+    }
+
     private HuaweiOcrService serviceWithClient(RecognizeGeneralTextResponse response) {
         OcrClient client = mock(OcrClient.class);
         when(client.recognizeGeneralText(any())).thenReturn(response);

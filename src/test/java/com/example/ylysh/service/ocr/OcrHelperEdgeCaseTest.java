@@ -58,6 +58,40 @@ class OcrHelperEdgeCaseTest {
     }
 
     @Test
+    @DisplayName("清洗：紧凑日期与非法日号安全降级")
+    void shouldNormalizeCompactDateAndInvalidDay() {
+        assertEquals("2026-12-05", OcrTextCleaner.date("20261205"));
+        assertEquals("2026-12", OcrTextCleaner.date("2026年12月40日"));
+    }
+
+    @Test
+    @DisplayName("药盒字段：无标签时按剂型挑选药名并跳过地址行")
+    void shouldPickDrugNameWithoutLabel() {
+        OcrStructureService service = new OcrStructureService();
+        OcrStructuredDocument document = service.structureText("""
+                阿司匹林肠溶片
+                国药准字H12345678
+                地址：某某路1号
+                生产企业：某某制药有限公司
+                """);
+
+        assertEquals("阿司匹林肠溶片", valueOf(document.fields(), "drug_name"));
+        assertEquals("某某制药有限公司", valueOf(document.fields(), "manufacturer"));
+    }
+
+    @Test
+    @DisplayName("证件字段：无姓名标签时回退到短中文行")
+    void shouldFallbackToShortHanName() {
+        OcrStructureService service = new OcrStructureService();
+        OcrStructuredDocument document = service.structureText("""
+                张伟
+                公民身份号码 110105195003121234
+                """);
+
+        assertEquals("张伟", valueOf(document.fields(), "name"));
+    }
+
+    @Test
     @DisplayName("清洗：标签值缺失时取下一行，无值返回空串")
     void shouldReadLabeledValueFromNextLine() {
         assertEquals("张三", OcrTextCleaner.labeled("姓名", List.of("张三"), "姓名"));
