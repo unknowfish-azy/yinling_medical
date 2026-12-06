@@ -183,6 +183,22 @@ class OcrRecognitionServiceTest {
     }
 
     @Test
+    @DisplayName("已修正字段收到空值视为维持原结论，重复提交幂等")
+    void blankDecisionOnCorrectedFieldIsIdempotent() {
+        OcrRecognition recognition = recognition(OcrRecognition.STATUS_CONFIRMED);
+        OcrFieldConfirmation drug = storedField("drug_name", OcrFieldConfirmation.STATUS_CORRECTED,
+                "苯磺酸氨氯地平片", "络活喜");
+        stubRecognition(recognition, drug);
+
+        OcrRecognitionView view = service.confirm("OCR-1", List.of(
+                new OcrFieldDecision("drug_name", "  ", false, null)), 7L, "family");
+
+        verify(fieldMapper, never()).updateById(any(OcrFieldConfirmation.class));
+        assertEquals("络活喜", drug.getConfirmedValue());
+        assertEquals(OcrRecognition.STATUS_CONFIRMED, view.recognition().getReviewStatus());
+    }
+
+    @Test
     @DisplayName("已确认字段被改成不同结论时拒绝，避免覆盖历史")
     void changingConfirmedFieldIsRejected() {
         OcrRecognition recognition = recognition(OcrRecognition.STATUS_CONFIRMED);

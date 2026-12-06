@@ -284,7 +284,14 @@ public class OcrRecognitionService {
 
     private String resolveTargetValue(OcrFieldConfirmation field, OcrFieldDecision decision) {
         String corrected = decision.correctedValue() == null ? "" : decision.correctedValue().trim();
-        return corrected.isEmpty() ? defaultValueOf(field) : corrected;
+        if (!corrected.isEmpty()) {
+            return corrected;
+        }
+        // 已确认字段收到空值时按"维持当前结论"处理，保证重复提交幂等
+        if (field.getConfirmedValue() != null && !field.getConfirmedValue().isBlank()) {
+            return field.getConfirmedValue();
+        }
+        return defaultValueOf(field);
     }
 
     private String defaultValueOf(OcrFieldConfirmation field) {
