@@ -32,6 +32,7 @@ import realHeadUrl from '../assets/digital-human/nurse-head.webp'
 import { simulateLipSync, stopLipSync } from '../composables/useLipSync'
 import { createSpeechQueue, splitSentences } from '../composables/useSpeechQueue'
 import { playBrowserSpeech } from '../utils/browserSpeech'
+import { useSosState } from '../composables/useSosState'
 import { extractAfterWake, WAKE_WORDS } from '../utils/wakeWord'
 import { isWeakNetwork } from '../utils/network'
 import { loadVoices, pickBestVoice, sortVoices } from '../utils/voicePicker'
@@ -240,6 +241,19 @@ const visible = computed(
   () => !route.meta.standalone && !manuallyHidden.value
 )
 
+// 呼救弹窗打开时数字人整体让位：隐藏本体与面板，确保 SOS 按钮不被任何悬浮元素压住
+const { sosDialogOpen } = useSosState()
+const robotVisible = computed(() => visible.value && !sosDialogOpen.value)
+
+watch(sosDialogOpen, (active) => {
+  if (!active) return
+  open.value = false
+  quickMenuOpen.value = false
+  settingsOpen.value = false
+  // 让出声音通道，避免数字人播报盖住呼救警报
+  stopSpeaking()
+})
+
 // 数字人可手动收起：收起后只在右下角留一个恢复入口，避免长期遮挡页面按钮
 const HIDDEN_KEY = 'ylysh-robot-hidden'
 const manuallyHidden = ref(false)
@@ -248,7 +262,9 @@ try {
 } catch {
   // 隐私模式读不到就默认展开
 }
-const restoreVisible = computed(() => manuallyHidden.value && !route.meta.standalone)
+const restoreVisible = computed(
+  () => manuallyHidden.value && !route.meta.standalone && !sosDialogOpen.value
+)
 
 function setRobotHidden(hidden) {
   manuallyHidden.value = hidden
@@ -2739,7 +2755,7 @@ function modalOpen() {
 }
 
 function recalcAvoid() {
-  if (open.value || dragging.value || !visible.value) return
+  if (open.value || dragging.value || !visible.value || sosDialogOpen.value) return
   // 遮罩打开期间页面不可操作，先不动；同时短周期重试，关闭后 400ms 内自动补算
   if (modalOpen()) {
     scheduleAvoid(400)
@@ -2788,7 +2804,7 @@ function onFabClick() {
 
 <template>
   <div
-    v-if="visible"
+    v-if="robotVisible"
     class="ai-robot"
     :class="{ 'large-text': largeText, 'elder-mode': elderMode, 'style-full': avatarStyle !== 'portrait' }"
     :style="{

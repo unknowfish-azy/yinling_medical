@@ -241,6 +241,8 @@ onBeforeUnmount(() => {
   if (tickTimer) window.clearInterval(tickTimer)
   document.removeEventListener('visibilitychange', handleVisibility)
   stopAlarm()
+  setSosDialogOpen(false)
+  setSosBarVisible(false)
 })
 </script>
 
@@ -271,6 +273,7 @@ onBeforeUnmount(() => {
     v-model="dialogVisible"
     width="560px"
     class="sos-dialog"
+    :z-index="3200"
     :close-on-click-modal="false"
     append-to-body
     @closed="stopAlarm"
@@ -337,6 +340,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .sos-bar {
+  /* 呼救条必须高于所有悬浮元素（数字人 1900、业务浮层），
+     且自身可点击：position 不能省，否则 z-index 不生效 */
+  position: relative;
+  z-index: 3000;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -344,7 +351,6 @@ onBeforeUnmount(() => {
   color: #ffffff;
   background: linear-gradient(90deg, #b91c1c, #dc2626 55%, #ef4444);
   box-shadow: 0 2px 10px rgba(185, 28, 28, 0.35);
-  z-index: 20;
 }
 
 .sos-pulse {
@@ -584,5 +590,67 @@ onBeforeUnmount(() => {
 .sos-slide-leave-to {
   opacity: 0;
   transform: translateY(-12px);
+}
+
+/* 窄屏：告警条换成两行，按钮独占一行，保证「立即处理」始终完整可点 */
+@media (max-width: 640px) {
+  .sos-bar {
+    padding: 8px 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sos-bar-text {
+    flex: 1 1 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .sos-bar-desc {
+    white-space: normal;
+    line-height: 1.45;
+  }
+
+  .sos-bar-actions {
+    width: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .sos-btn {
+    padding: 8px 12px;
+  }
+}
+</style>
+
+<style>
+/* append-to-body 后弹窗不在组件作用域内：用全局规则兜住层级与窄屏尺寸 */
+.sos-dialog {
+  width: min(560px, calc(100vw - 32px)) !important;
+}
+
+@media (max-width: 480px) {
+  .sos-dialog .el-dialog__header,
+  .sos-dialog .el-dialog__body,
+  .sos-dialog .el-dialog__footer {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .sos-dialog .sos-event {
+    flex-wrap: wrap;
+  }
+
+  .sos-dialog .sos-dialog-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .sos-dialog .sos-dialog-buttons {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
 }
 </style>
