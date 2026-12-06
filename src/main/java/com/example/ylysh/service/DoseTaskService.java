@@ -2,7 +2,9 @@ package com.example.ylysh.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.catalog.DrugCatalog;
+import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.DoseTask;
+import com.example.ylysh.entity.MedicationEvent;
 import com.example.ylysh.entity.MedicationPlan;
 import com.example.ylysh.entity.VoiceRecord;
 import com.example.ylysh.mapper.DoseTaskMapper;
@@ -45,6 +47,8 @@ public class DoseTaskService {
     public static final int DEFAULT_MATERIALIZE_DAYS = 8;
 
     private final DoseTaskMapper doseTaskMapper;
+    /** 事实事件是台账的旁路轨迹：写入失败不能影响结算主流程 */
+    private final MedicationEventService medicationEventService;
 
     /**
      * 按计划物化应服剂次，返回新增条数。
@@ -136,6 +140,9 @@ public class DoseTaskService {
             update.setUpdatedAt(LocalDateTime.now());
             doseTaskMapper.updateById(update);
             task.setStatus(DoseTask.STATUS_CANCELLED);
+            recordEvent(task, MedicationEvent.TYPE_DOSE_CANCELLED,
+                    MedicationEvent.SOURCE_SYSTEM_PLAN, null, "system", 1.0,
+                    MedicationEvent.VERIFICATION_VERIFIED, "计划停用，取消未来剂次");
             log.info("计划已停用，取消未来剂次 taskId={}，planId={}，日期={}",
                     task.getId(), task.getPlanId(), task.getDueDate());
         }
@@ -176,6 +183,7 @@ public class DoseTaskService {
         if (task == null) {
             return null;
         }
+        boolean newlyLinked = task.getRecordId() == null;
         if (record.getId() != null) {
             DoseTask update = new DoseTask();
             update.setId(task.getId());
@@ -183,6 +191,13 @@ public class DoseTaskService {
             update.setUpdatedAt(LocalDateTime.now());
             doseTaskMapper.updateById(update);
             task.setRecordId(record.getId());
+        }
+        if (newlyLinked) {
+            recordEvent(task, MedicationEvent.TYPE_REMINDER_SENT,
+                    MedicationEvent.SOURCE_SYSTEM_PLAN,
+                    record.getId() == null ? null : String.valueOf(record.getId()),
+                    "system", 1.0, MedicationEvent.VERIFICATION_VERIFIED,
+                    "提醒触发并关联记录");
         }
         return task;
     }
@@ -219,6 +234,7 @@ public class DoseTaskService {
         update.setStatus(target);
         update.setUpdatedAt(LocalDateTime.now());
         doseTaskMapper.updateById(update);
+        recordSettlementEvent(task, record, target);
     }
 
     /** 记录状态 → 台账状态；返回 -1 表示不改变台账 */
@@ -246,6 +262,10 @@ public class DoseTaskService {
             return 0;
         }
         LocalDate start = from == null ? LocalDate.now() : from;
+        List<DoseTask> pending = doseTaskMapper.selectList(Wrappers.<DoseTask>lambdaQuery()
+                .eq(DoseTask::getPlanId, planId)
+                .ge(DoseTask::getDueDate, start)
+                .eq(DoseTask::getStatus, DoseTask.STATUS_PENDING));
         DoseTask update = new DoseTask();
         update.setStatus(DoseTask.STATUS_CANCELLED);
         update.setUpdatedAt(LocalDateTime.now());
@@ -254,6 +274,12 @@ public class DoseTaskService {
                 .ge(DoseTask::getDueDate, start)
                 .eq(DoseTask::getStatus, DoseTask.STATUS_PENDING));
         if (rows > 0) {
+            for (DoseTask task : pending) {
+                task.setStatus(DoseTask.STATUS_CANCELLED);
+                recordEvent(task, MedicationEvent.TYPE_DOSE_CANCELLED,
+                        MedicationEvent.SOURCE_SYSTEM_PLAN, null, "system", 1.0,
+                        MedicationEvent.VERIFICATION_VERIFIED, "计划停用/删除，取消未来剂次");
+            }
             log.info("计划停用，取消未来应服剂次 {} 条，planId={}，起始 {}", rows, planId, start);
         }
         return rows;
@@ -287,9 +313,29 @@ public class DoseTaskService {
         update.setUpdatedAt(LocalDateTime.now());
         // 条件更新：先查再改会在「家属补记」与「管理员停用计划取消未来剂次」并发时，
         // 把 CANCELLED 覆盖回 TAKEN，等于把已取消的剂次又算成已服
-        return doseTaskMapper.update(update, Wrappers.<DoseTask>lambdaUpdate()
+        int rows = doseTaskMapper.update(update, Wrappers.<DoseTask>lambdaUpdate()
                 .eq(DoseTask::getId, taskId)
-                .in(DoseTask::getStatus, DoseTask.STATUS_PENDING, DoseTask.STATUS_MISSED)) > 0;
+                .in(DoseTask::getStatus, DoseTask.STATUS_PENDING, DoseTask.STATUS_MISSED));
+        if (rows == 0) {
+            return false;
+        }
+        DoseTask task = doseTaskMapper.selectById(taskId);
+        if (task != null) {
+            boolean taken = status == DoseTask.STATUS_TAKEN;
+            Long operatorId = UserContext.getUserId();
+            MedicationEvent event = baseEvent(task,
+                    taken ? MedicationEvent.TYPE_FAMILY_CONFIRMED : MedicationEvent.TYPE_DOSE_SKIPPED,
+                    MedicationEvent.SOURCE_FAMILY_CONFIRM, null,
+                    1.0,
+                    MedicationEvent.VERIFICATION_VERIFIED,
+                    "人工补记 status=" + status);
+            event.setOperatorId(operatorId);
+            event.setOperatorRole(operatorRole());
+            event.setVerifiedBy(operatorId);
+            event.setVerifiedAt(LocalDateTime.now());
+            safeRecord(event);
+        }
+        return true;
     }
 
     // ---------------- 取数：全部委托 DoseLedger ----------------
@@ -544,6 +590,98 @@ public class DoseTaskService {
             case DoseTask.STATUS_CANCELLED -> "已取消";
             default -> "未知";
         };
+    }
+
+    /**
+     * 把记录结算映射成事实事件。
+     * <p>
+     * 老人自述/照片确认都只能算 UNVERIFIED；照片能证明“拍过”，不能证明“吞服”。
+     * 系统超时判定漏服才记 VERIFIED；家属代确认走 {@link #markManual}。
+     */
+    private void recordSettlementEvent(DoseTask task, VoiceRecord record, int target) {
+        String eventType;
+        String sourceType;
+        String verification;
+        double confidence;
+        switch (target) {
+            case DoseTask.STATUS_TAKEN -> {
+                eventType = MedicationEvent.TYPE_PATIENT_REPORTED_TAKEN;
+                sourceType = MedicationEvent.SOURCE_PATIENT_SELF_REPORT;
+                verification = MedicationEvent.VERIFICATION_UNVERIFIED;
+                String evidence = record.getEvidenceType();
+                confidence = evidence != null && (evidence.contains("photo") || evidence.contains("both"))
+                        ? 0.80 : 0.90;
+            }
+            case DoseTask.STATUS_MISSED -> {
+                eventType = MedicationEvent.TYPE_MISSED_DOSE_CONFIRMED;
+                sourceType = MedicationEvent.SOURCE_SYSTEM_PLAN;
+                verification = MedicationEvent.VERIFICATION_VERIFIED;
+                confidence = 1.00;
+            }
+            case DoseTask.STATUS_SKIPPED -> {
+                eventType = MedicationEvent.TYPE_DOSE_SKIPPED;
+                sourceType = MedicationEvent.SOURCE_PATIENT_SELF_REPORT;
+                verification = MedicationEvent.VERIFICATION_UNVERIFIED;
+                confidence = 0.90;
+            }
+            default -> {
+                return;
+            }
+        }
+        MedicationEvent event = baseEvent(task, eventType, sourceType,
+                record.getId() == null ? null : String.valueOf(record.getId()),
+                confidence, verification,
+                "voiceStatus=" + record.getStatus() + ",evidenceType=" + record.getEvidenceType());
+        event.setOperatorRole(operatorRole());
+        if (MedicationEvent.VERIFICATION_VERIFIED.equals(verification)) {
+            event.setVerifiedAt(LocalDateTime.now());
+        }
+        safeRecord(event);
+    }
+
+    private void recordEvent(DoseTask task, String eventType, String sourceType, String sourceId,
+                             String operatorRole, double confidence, String verification, String detail) {
+        MedicationEvent event = baseEvent(task, eventType, sourceType, sourceId,
+                confidence, verification, detail);
+        event.setOperatorRole(operatorRole == null ? operatorRole() : operatorRole);
+        if (MedicationEvent.VERIFICATION_VERIFIED.equals(verification)) {
+            event.setVerifiedAt(LocalDateTime.now());
+        }
+        safeRecord(event);
+    }
+
+    private MedicationEvent baseEvent(DoseTask task, String eventType, String sourceType,
+                                      String sourceId, double confidence, String verification,
+                                      String detail) {
+        MedicationEvent event = new MedicationEvent();
+        event.setElderId(task.getElderId());
+        event.setPlanId(task.getPlanId());
+        event.setDoseTaskId(task.getId());
+        event.setMedicineName(task.getMedicineName());
+        event.setDosage(task.getDosage());
+        event.setEventType(eventType);
+        event.setSourceType(sourceType);
+        event.setSourceId(sourceId);
+        event.setEventTime(LocalDateTime.now());
+        event.setConfidence(confidence);
+        event.setVerificationStatus(verification);
+        event.setDetail(detail);
+        return event;
+    }
+
+    /** 事件写入失败只告警，不影响台账结算主流程 */
+    private void safeRecord(MedicationEvent event) {
+        try {
+            medicationEventService.record(event);
+        } catch (RuntimeException e) {
+            log.warn("用药事实事件写入失败，elderId={}，doseTaskId={}，eventType={}，原因={}",
+                    event.getElderId(), event.getDoseTaskId(), event.getEventType(), e.getMessage());
+        }
+    }
+
+    private String operatorRole() {
+        String role = UserContext.getRole();
+        return role == null || role.isBlank() ? "system" : role;
     }
 
     private DoseTask newTask(MedicationPlan plan, LocalDate day, LocalTime time, LocalDateTime now) {
