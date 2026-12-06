@@ -45,7 +45,8 @@ config/application-dev.yml
 yinling-medguard-src-*.zip
 
 # 交付归档、便携版与大型本地产物（体积过大，不入库）
-release/
+# 仅排除根目录 release/，docs/release/ 为文档目录需入库
+/release/
 .shots/
 发布材料/
 银铃药守-*.zip
