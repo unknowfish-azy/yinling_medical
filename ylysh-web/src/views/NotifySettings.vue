@@ -428,6 +428,14 @@ onMounted(() => {
       <el-button :icon="Refresh" @click="loadPreference">重新加载</el-button>
     </div>
 
+    <el-alert class="privacy-entry" type="info" :closable="false" show-icon>
+      <template #title>
+        隐私与协议
+        <router-link to="/privacy" class="privacy-link">查看《银铃药守隐私协议》→</router-link>
+      </template>
+      <span>健康与用药数据仅在家庭/社区授权范围内使用，可随时查看协议全文。</span>
+    </el-alert>
+
     <div class="notify-layout">
       <el-card class="form-card" shadow="never">
         <template #header>
@@ -830,6 +838,14 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.privacy-entry {
+  margin-bottom: 16px;
+}
+.privacy-link {
+  margin-left: 8px;
+  color: #0a84ff;
+  font-size: 13px;
+}
 .notify-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;

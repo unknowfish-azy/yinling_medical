@@ -33,6 +33,13 @@ public class FamilyUser {
     /** 手机号 */
     private String phone;
 
+    /** 隐私协议同意时间，NULL 表示尚未同意 */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime privacyConsentAt;
+
+    /** 已同意的隐私协议版本 */
+    private String privacyVersion;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createdAt;
 

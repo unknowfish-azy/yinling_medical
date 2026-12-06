@@ -497,7 +497,7 @@ onBeforeUnmount(() => {
     <div class="page-header">
       <div>
         <h2>用药计划管理</h2>
-        <p class="sub">数据来自后端 /api/medication-plan/list，一条记录对应一位老人、一种药、一个提醒时间点。</p>
+        <p class="sub">实时同步当前账号绑定老人的用药计划，一条记录对应一位老人、一种药、一个提醒时间点。</p>
       </div>
       <div class="actions">
         <el-button :loading="loading" @click="loadPlans">刷新</el-button>

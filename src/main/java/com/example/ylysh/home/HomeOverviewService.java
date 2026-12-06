@@ -168,14 +168,14 @@ public class HomeOverviewService {
                 .eq(MedicationPlan::getStatus, MedicationPlan.STATUS_ENABLED));
     }
 
-    /** 与 {@code /api/record/alerts} 同范围：所有绑定老人、全部时间的需关注记录 */
+    /** 与 {@code /api/record/alerts} 同范围：所有绑定老人、全部时间的需关注 + 严重漏服记录 */
     private int alertCount(List<Long> elderIds) {
         if (elderIds.isEmpty()) {
             return 0;
         }
         long total = voiceRecordService.count(Wrappers.<VoiceRecord>lambdaQuery()
                 .in(VoiceRecord::getElderId, elderIds)
-                .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_ALERT));
+                .in(VoiceRecord::getStatus, VoiceRecord.STATUS_ALERT, VoiceRecord.STATUS_SEVERE));
         return (int) total;
     }
 

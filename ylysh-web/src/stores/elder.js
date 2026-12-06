@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
-import { getElders } from '../utils/auth'
+import { getElders, getToken, getUser, setAuth } from '../utils/auth'
+import { getMyElders } from '../api/family'
 
 /**
  * 多老人上下文（模块级单例）
@@ -68,6 +69,38 @@ export function useElderStore() {
     activeElderId,
     activeElder,
     setActiveElder,
-    refreshElders
+    refreshElders,
+    ensureEldersLoaded
   }
+}
+
+/**
+ * 登录后主动同步一次绑定老人（幂等，失败静默）。
+ *
+ * 登录接口返回的 elders 在部分场景为空（旧会话、后台刚绑定），
+ * 之前只有进入 /elders 才会重新拉取，导致首页显示「未绑定老人」
+ * 却又能看到老人用药数据。这里把拉取提前到应用初始化。
+ */
+let ensurePromise = null
+
+function ensureEldersLoaded() {
+  if (!getToken()) return Promise.resolve(elders.value)
+  if (ensurePromise) return ensurePromise
+  ensurePromise = (async () => {
+    try {
+      const list = await getMyElders()
+      const next = Array.isArray(list) ? list : []
+      // 接口成功但为空时不覆盖已有本地数据，避免网络抖动把已绑定老人清空
+      if (next.length || !elders.value.length) {
+        setAuth({ token: getToken(), user: getUser(), elders: next })
+        refreshElders()
+      }
+    } catch {
+      // 未登录/离线时保持本地缓存，页面走空态即可
+    } finally {
+      ensurePromise = null
+    }
+    return elders.value
+  })()
+  return ensurePromise
 }

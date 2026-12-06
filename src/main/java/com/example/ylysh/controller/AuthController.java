@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +31,9 @@ import java.util.Map;
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
 public class AuthController {
+
+    /** 当前隐私协议版本；前端展示与同意记录必须使用同一版本号 */
+    public static final String PRIVACY_VERSION = "2026-12-06";
 
     private final FamilyUserService familyUserService;
     private final FamilyElderService familyElderService;
@@ -94,6 +98,24 @@ public class AuthController {
     }
 
     /**
+     * 记录用户对隐私协议的同意。
+     * <p>
+     * 只有显式点击"同意"才会调用；注册与登录本身不构成同意。
+     */
+    @PostMapping("/privacy-consent")
+    public Result<Map<String, Object>> consentPrivacy(@RequestBody(required = false) Map<String, String> body) {
+        FamilyUser user = familyUserService.getById(UserContext.getUserId());
+        if (user == null) {
+            return Result.fail("账号不存在");
+        }
+        String version = body == null ? "" : stringValue(body.get("version")).trim();
+        user.setPrivacyConsentAt(LocalDateTime.now());
+        user.setPrivacyVersion(version.isEmpty() ? PRIVACY_VERSION : version);
+        familyUserService.updateById(user);
+        return Result.ok(profileOf(user));
+    }
+
+    /**
      * 当前登录的家属信息与绑定的老人。
      */
     @GetMapping("/me")
@@ -139,13 +161,19 @@ public class AuthController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("token", jwtUtil.generateFamily(user.getId(), user.getUsername()));
 
+        data.put("user", profileOf(user));
+        data.put("elders", familyElderService.eldersOf(user.getId()));
+        return data;
+    }
+
+    private Map<String, Object> profileOf(FamilyUser user) {
         Map<String, Object> profile = new LinkedHashMap<>();
         profile.put("id", user.getId());
         profile.put("username", user.getUsername());
         profile.put("nickname", user.getNickname());
-        data.put("user", profile);
-        data.put("elders", familyElderService.eldersOf(user.getId()));
-        return data;
+        profile.put("privacyConsented", user.getPrivacyConsentAt() != null);
+        profile.put("privacyVersion", user.getPrivacyVersion());
+        return profile;
     }
 
     private String stringValue(Object value) {

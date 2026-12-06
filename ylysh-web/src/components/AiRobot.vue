@@ -227,8 +227,27 @@ const personaWakeWords = computed(() => {
 // 家庭端所有页面（含首页）都常驻显示；登录、大屏、社区与后台是 standalone，不叠加。
 // /agent 已有整页对话，悬浮球只在球形态保留，避免整页重复
 const visible = computed(
-  () => !route.meta.standalone
+  () => !route.meta.standalone && !manuallyHidden.value
 )
+
+// 数字人可手动收起：收起后只在右下角留一个恢复入口，避免长期遮挡页面按钮
+const HIDDEN_KEY = 'ylysh-robot-hidden'
+const manuallyHidden = ref(false)
+try {
+  manuallyHidden.value = localStorage.getItem(HIDDEN_KEY) === '1'
+} catch {
+  // 隐私模式读不到就默认展开
+}
+const restoreVisible = computed(() => manuallyHidden.value && !route.meta.standalone)
+
+function setRobotHidden(hidden) {
+  manuallyHidden.value = hidden
+  try {
+    localStorage.setItem(HIDDEN_KEY, hidden ? '1' : '0')
+  } catch {
+    // 写不进去只影响刷新后是否记住
+  }
+}
 
 // 不同页面给出不同的快捷问题，减少用户组织语言的成本
 const ROUTE_QUESTIONS = {
@@ -487,7 +506,20 @@ const quickQuestions = computed(() => {
 
 const renderMessages = computed(() => messages.value.slice(-MAX_RENDER))
 const hasHiddenMessages = computed(() => messages.value.length > MAX_RENDER)
-const panelBelow = computed(() => pos.value.bottom > viewportHeight.value / 2)
+// 面板与人物之间的间距：小头像贴近球，全身形象贴着人物侧面
+const panelGap = computed(() => (avatarStyle.value === 'portrait' ? 82 : 8))
+// 上下可用空间都要扣掉间距和 8px 安全边；之前少扣了 66px，贴边时面板会顶出视口，
+// 导致面板头部按钮或底部发送按钮被裁掉
+const panelSpace = computed(() => {
+  const margin = 8
+  const gap = panelGap.value
+  return {
+    above: viewportHeight.value - pos.value.bottom - gap - margin,
+    below: pos.value.bottom + avatarHeight.value - gap - margin
+  }
+})
+// 哪边空间大就朝哪边展开，避免小屏或贴边时面板超出屏幕
+const panelBelow = computed(() => panelSpace.value.below > panelSpace.value.above)
 const panelNearLeft = computed(() => pos.value.right > viewportWidth.value / 2)
 // 全身形象比小球高得多，面板高度与拖动边界都要按实际形象尺寸算
 const avatarHeight = computed(() => {
@@ -508,12 +540,17 @@ const facecamSize = computed(() => (viewportWidth.value <= 640 ? 96 : 132))
 const panelMaxHeight = computed(() => {
   if (avatarStyle.value !== 'portrait') {
     // 面板贴在人物侧面：人在上半屏就向下展开，在下半屏就向上展开
-    const available = panelBelow.value
-      ? pos.value.bottom + avatarHeight.value - 24
-      : viewportHeight.value - pos.value.bottom - 24
-    return `${Math.max(260, Math.min(620, available))}px`
+    const available = panelBelow.value ? panelSpace.value.below : panelSpace.value.above
+    return `${Math.max(200, Math.min(620, available))}px`
   }
-  return `${Math.max(300, Math.min(620, viewportHeight.value - 132))}px`
+  return `${Math.max(200, Math.min(620, viewportHeight.value - 132))}px`
+})
+// 移动端整屏面板直接跟随 visualViewport 高度：软键盘弹出时发送按钮不会被顶到键盘后面
+const panelStyle = computed(() => {
+  if (viewportWidth.value <= 640) {
+    return { height: `${viewportHeight.value}px`, maxHeight: 'none' }
+  }
+  return { maxHeight: panelMaxHeight.value }
 })
 
 // 下次用药倒计时：球形态显示，面板打开后让位给对话
@@ -745,6 +782,8 @@ onMounted(async () => {
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('resize', onResize)
   window.visualViewport?.addEventListener('resize', onViewportResize)
+  // 读取上一次保存的位置后立即按当前窗口收敛一次，避免换小屏/改分辨率后人物停在屏幕外
+  nextTick(() => onResize())
   scheduleSummary()
   await refreshPendingAlerts()
   showPageHint(pageHint())
@@ -2543,7 +2582,7 @@ function onFabClick() {
         ref="panelRef"
         class="robot-panel"
         :class="{ below: panelBelow, 'left-anchor': panelNearLeft, alert: emotion === 'alert' }"
-        :style="{ maxHeight: panelMaxHeight }"
+        :style="panelStyle"
         role="dialog"
         aria-modal="true"
         aria-label="照护决策智能体"
@@ -2928,6 +2967,16 @@ function onFabClick() {
     </div>
 
     <button
+      type="button"
+      class="robot-mini"
+      title="收起数字人（右下角可恢复）"
+      aria-label="收起数字人"
+      @click.stop="setRobotHidden(true)"
+    >
+      ×
+    </button>
+
+    <button
       ref="fabRef"
       type="button"
       class="robot-fab"
@@ -2995,6 +3044,16 @@ function onFabClick() {
       :speaking="robotSpeaking"
     />
   </div>
+
+  <button
+    v-if="restoreVisible"
+    type="button"
+    class="robot-restore"
+    title="重新显示数字人"
+    @click="setRobotHidden(false)"
+  >
+    数字人
+  </button>
 </template>
 
 <style scoped>
@@ -3003,8 +3062,8 @@ function onFabClick() {
   right: 26px;
   /* 避开右下角的演示引导按钮，两者竖向排列 */
   bottom: 150px;
-  /* 高于 Element Plus 弹窗（2000 起递增），弹窗打开时面板也不被遮罩盖住 */
-  z-index: 3000;
+  /* 低于 Element Plus 弹窗遮罩（2000 起递增）：弹窗/SOS 强提醒打开时数字人不应压住操作按钮 */
+  z-index: 1900;
 }
 
 .robot-fab {
@@ -3025,6 +3084,55 @@ function onFabClick() {
 .robot-fab:hover {
   transform: translateY(-4px) scale(1.03);
   box-shadow: 0 18px 36px rgba(47, 107, 71, 0.34);
+}
+
+/* 收起按钮：只在悬浮态露出，避免长期遮挡页面右侧操作 */
+.robot-mini {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 3;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+  color: #475569;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 50%;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.16);
+}
+
+.ai-robot:hover .robot-mini,
+.robot-mini:focus-visible {
+  opacity: 1;
+}
+
+/* 收起后的恢复入口：贴在原位置，不占内容区 */
+.robot-restore {
+  position: fixed;
+  right: 18px;
+  bottom: 150px;
+  z-index: 1900;
+  padding: 8px 12px;
+  font-family: inherit;
+  font-size: 12px;
+  color: #0f766e;
+  background: rgba(255, 253, 248, 0.94);
+  border: 1px solid rgba(15, 118, 110, 0.25);
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px -10px rgba(15, 23, 42, 0.4);
+}
+
+.robot-restore:hover {
+  border-color: #0f766e;
 }
 
 .robot-fab.active {
@@ -3174,12 +3282,12 @@ function onFabClick() {
   left: calc(100% + 10px);
 }
 
-/* 面板内的口型画中画：固定在对话区右上角，不挡输入框 */
+/* 面板内的口型画中画：固定在对话区右上角，不挡输入框；层级低于头部按钮 */
 .panel-facecam {
   position: absolute;
   top: 64px;
   right: 14px;
-  z-index: 6;
+  z-index: 2;
   pointer-events: none;
   animation: facecam-in 0.2s ease;
 }
@@ -3382,6 +3490,7 @@ function onFabClick() {
   right: 0;
   bottom: 82px;
   width: 384px;
+  max-width: calc(100vw - 24px);
   max-height: min(620px, calc(100vh - 200px));
   display: flex;
   flex-direction: column;
@@ -3390,6 +3499,8 @@ function onFabClick() {
   background: #fff;
   box-shadow: 0 24px 60px rgba(22, 58, 39, 0.26);
   border: 1px solid rgba(47, 107, 71, 0.1);
+  /* 面板整体在人物之上，但仍在 Element Plus 弹窗遮罩（2000）之下 */
+  z-index: 20;
 }
 
 /* 球被拖到左半屏时面板向右展开，拖到上半屏时面板向下展开 */
@@ -3416,6 +3527,9 @@ function onFabClick() {
   padding: 12px 14px;
   background: linear-gradient(135deg, #2f6b47, #4b9a66);
   color: #fff;
+  /* 高于面板内的口型画中画与消息区，保证巡检/静音/设置/关闭按钮始终可见可点 */
+  position: relative;
+  z-index: 8;
 }
 
 /* 形象组件自带描边与尺寸，这里只留位置，别再套白底卡片 */
@@ -4017,6 +4131,8 @@ function onFabClick() {
 }
 
 .robot-composer {
+  position: relative;
+  z-index: 5;
   display: flex;
   gap: 8px;
   padding: 10px 12px 6px;
@@ -4338,10 +4454,12 @@ function onFabClick() {
     position: fixed;
     inset: 0;
     width: 100%;
-    height: 100%;
-    max-height: none;
+    /* 高度由 panelStyle 跟随 visualViewport，软键盘弹出时发送按钮仍在可视区 */
+    height: 100dvh;
+    max-height: 100dvh;
     border-radius: 0;
     padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
   }
 
   .robot-body {
@@ -4350,6 +4468,15 @@ function onFabClick() {
 
   .elder-switch select {
     max-width: 104px;
+  }
+}
+
+@media (hover: none) {
+  /* 触屏没有 hover：收起按钮常驻，否则悬浮球挡住页面按钮时无法手动让位 */
+  .robot-mini {
+    opacity: 1;
+    width: 26px;
+    height: 26px;
   }
 }
 

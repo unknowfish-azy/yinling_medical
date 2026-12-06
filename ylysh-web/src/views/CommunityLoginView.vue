@@ -6,6 +6,7 @@ import { communityLogin } from '../api/community'
 import { setCommunityAuth } from '../utils/auth'
 import { playEntryTransition } from '../composables/entryTransition'
 import AuthShell from '../components/AuthShell.vue'
+import { DEMO_MODE } from '../config'
 
 const router = useRouter()
 const formRef = ref(null)
@@ -78,7 +79,7 @@ function useDemo(account) {
         </el-button>
       </el-form>
 
-      <div class="demo">
+      <div v-if="DEMO_MODE" class="demo">
         <div class="demo-title">演示账号（密码均为 123456）</div>
         <div class="demo-row">
           <button type="button" class="demo-btn" @click="useDemo('grid01')">

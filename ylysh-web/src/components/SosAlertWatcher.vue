@@ -29,6 +29,24 @@ const knownIds = new Set()
 // 记录通知级别，用于识别「3 分钟未处理自动升级」
 const knownLevels = new Map()
 
+// 「稍后处理」过的呼救：本次会话内不再重复强弹（刷新或关闭浏览器后重置）
+const DISMISS_KEY = 'ylysh-sos-dismissed'
+const dismissedIds = new Set()
+try {
+  const stored = JSON.parse(sessionStorage.getItem(DISMISS_KEY) || '[]')
+  if (Array.isArray(stored)) stored.forEach((id) => dismissedIds.add(id))
+} catch {
+  // 隐私模式读不到就按「没有暂缓」处理
+}
+
+function persistDismissed() {
+  try {
+    sessionStorage.setItem(DISMISS_KEY, JSON.stringify([...dismissedIds]))
+  } catch {
+    // 写不进去只影响本次会话内的去重
+  }
+}
+
 let pollTimer = null
 let tickTimer = null
 
@@ -60,7 +78,7 @@ async function poll() {
     const list = await getEmergencyList(0, { silent: true })
     if (seq !== pollSeq) return
 
-    const fresh = list.filter((item) => !knownIds.has(item.id))
+    const fresh = list.filter((item) => !knownIds.has(item.id) && !dismissedIds.has(item.id))
     const escalated = list.filter(
       (item) =>
         (knownLevels.get(item.id) ?? 1) < 2 && (item.notifyLevel ?? 1) >= 2 && !item.ackTime
@@ -75,6 +93,8 @@ async function poll() {
     Array.from(knownIds).forEach((id) => {
       if (!pendingIds.has(id)) {
         knownIds.delete(id)
+        dismissedIds.delete(id)
+        persistDismissed()
       }
     })
 
@@ -111,6 +131,9 @@ async function ackEvent(event) {
     const body = await ackEmergency(event.id)
     if (body.code === 0) {
       ElMessage.success('已记录读取时间，请在 3 分钟内处理')
+      // 已读的呼救不再阻塞后续强提醒，升级时仍会再次弹出
+      dismissedIds.delete(event.id)
+      persistDismissed()
       await poll()
       return
     }
@@ -161,10 +184,24 @@ async function enableDesktopNotify() {
 }
 
 /** 稍后处理：先关闭弹窗与声音，顶部红条继续保留，避免遗漏 */
+function markDismissed() {
+  newEvents.value.forEach((event) => dismissedIds.add(event.id))
+  persistDismissed()
+}
+
 function dismiss() {
+  markDismissed()
   dialogVisible.value = false
   stopAlarm()
 }
+
+// 右上角 X 关闭同样视为「稍后处理」，本次会话内不再重复强弹
+watch(dialogVisible, (visible) => {
+  if (!visible) {
+    markDismissed()
+    stopAlarm()
+  }
+})
 
 watch(muted, (value) => {
   if (value) {

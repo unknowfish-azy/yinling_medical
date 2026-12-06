@@ -112,7 +112,17 @@ public final class DailyBriefComposer {
         if (elderCount == 0) {
             attention = "还没有可以统计的照护记录。";
         } else if (alerts == 0) {
-            attention = "暂时没有需要关注的异常记录。";
+            // 没有预警记录时也不能一概说「没事」：高风险分或昨日漏服都要如实提示
+            if (risk != null && risk >= 60) {
+                attention = "近 " + windowDays + " 天风险分 " + risk
+                        + "，处于高风险区间，建议今天重点核对服药情况。";
+            } else if (missed > 0) {
+                attention = day + "有 " + missed + " 剂漏服，建议先确认老人今天的服药安排。";
+            } else if (expectedMissed > 0) {
+                attention = "未来 24 小时预计漏服 " + expectedMissed + " 次，建议提前提醒老人。";
+            } else {
+                attention = "暂时没有需要关注的异常记录。";
+            }
         } else {
             attention = "有 " + alerts + " 条需关注的记录，建议看看具体说了什么。";
         }

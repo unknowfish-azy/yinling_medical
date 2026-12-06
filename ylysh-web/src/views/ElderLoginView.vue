@@ -12,6 +12,15 @@ const route = useRoute()
 const loading = ref(false)
 const formRef = ref(null)
 const form = reactive({ username: '', password: '' })
+// 适老化：密码显隐做成常驻大按钮，不等聚焦、不靠小图标
+const showPassword = ref(false)
+
+/** 演示账号一键填充：老人不需要记英文账号 */
+function fillDemo(username) {
+  form.username = username
+  form.password = '123456'
+  formRef.value?.clearValidate?.()
+}
 
 const rules = {
   username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
@@ -61,18 +70,29 @@ async function submit() {
         </div>
       </div>
 
-      <el-form ref="formRef" :model="form" :rules="rules" label-position="top" size="large">
+      <el-form ref="formRef" :model="form" :rules="rules" label-position="top" size="large" class="elder-form">
         <el-form-item label="账号" prop="username">
-          <el-input v-model="form.username" placeholder="请输入账号" clearable />
+          <el-input v-model="form.username" placeholder="请输入账号" clearable size="large" />
         </el-form-item>
         <el-form-item label="密码" prop="password">
           <el-input
             v-model="form.password"
-            type="password"
+            :type="showPassword ? 'text' : 'password'"
             placeholder="请输入密码"
-            show-password
+            size="large"
             @keyup.enter="submit"
-          />
+          >
+            <template #suffix>
+              <button
+                type="button"
+                class="pwd-toggle"
+                :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                @click="showPassword = !showPassword"
+              >
+                {{ showPassword ? '隐藏' : '显示' }}
+              </button>
+            </template>
+          </el-input>
         </el-form-item>
         <el-button class="submit" type="primary" :loading="loading" @click="submit">
           登 录
@@ -80,13 +100,24 @@ async function submit() {
       </el-form>
 
       <div class="demo">
-        <p>演示账号（密码均为 123456）</p>
-        <p><code>elder1</code> 王秀兰</p>
-        <p><code>elder2</code> 李建国</p>
-        <p><code>elder3</code> 张桂芳</p>
+        <p>演示账号（密码均为 123456，点一下直接填入）</p>
+        <div class="demo-list">
+          <button type="button" class="demo-item" @click="fillDemo('elder1')">
+            <code>elder1</code>
+            <span>王秀兰</span>
+          </button>
+          <button type="button" class="demo-item" @click="fillDemo('elder2')">
+            <code>elder2</code>
+            <span>李建国</span>
+          </button>
+          <button type="button" class="demo-item" @click="fillDemo('elder3')">
+            <code>elder3</code>
+            <span>张桂芳</span>
+          </button>
+        </div>
       </div>
 
-      <router-link class="family-link" to="/login">← 家属端登录</router-link>
+      <router-link class="family-link" to="/login">← 返回家属端登录</router-link>
     </div>
   </div>
 </template>
@@ -183,8 +214,86 @@ async function submit() {
   display: block;
   margin-top: 14px;
   text-align: center;
-  font-size: 14px;
+  font-size: 16px;
+  padding: 10px 0;
   color: var(--app-primary);
   text-decoration: none;
+}
+
+/* 适老化：标签、输入、占位符统一放大到 18px，输入框加高、热区更大 */
+.elder-form :deep(.el-form-item__label) {
+  font-size: 18px;
+  line-height: 1.4;
+  padding-bottom: 8px;
+  color: #1c2b28;
+}
+
+.elder-form :deep(.el-input__wrapper) {
+  min-height: 58px;
+  padding: 0 14px;
+  border-radius: 12px;
+}
+
+.elder-form :deep(.el-input__inner) {
+  font-size: 19px;
+  height: 56px;
+}
+
+.elder-form :deep(.el-input__inner::placeholder) {
+  font-size: 18px;
+  color: #8a9a94;
+}
+
+.elder-form :deep(.el-form-item.is-error .el-input__wrapper) {
+  box-shadow: 0 0 0 2px #ff3b30 inset;
+}
+
+.elder-form :deep(.el-form-item__error) {
+  position: static;
+  padding-top: 8px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.pwd-toggle {
+  padding: 6px 4px;
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--app-primary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.demo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.demo-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 17px;
+  text-align: left;
+  color: #1c2b28;
+  background: var(--app-primary-soft);
+  border: 1px solid rgba(15, 118, 110, 0.16);
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.demo-item:hover {
+  border-color: var(--app-primary);
+}
+
+.demo-item code {
+  margin: 0;
+  font-size: 16px;
 }
 </style>

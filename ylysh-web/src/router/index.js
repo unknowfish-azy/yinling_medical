@@ -11,6 +11,13 @@ const routes = [
     meta: { title: '家属端登录', standalone: true }
   },
   {
+    // 隐私协议独立页：未登录也可查看，登录页与账号设置均指向这里
+    path: '/privacy',
+    name: 'PrivacyPolicy',
+    component: () => import('../views/PrivacyPolicyView.vue'),
+    meta: { title: '隐私协议', standalone: true }
+  },
+  {
     path: '/elder-login',
     name: 'ElderLogin',
     component: () => import('../views/ElderLoginView.vue'),

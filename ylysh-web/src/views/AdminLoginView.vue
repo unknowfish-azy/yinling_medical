@@ -6,6 +6,7 @@ import { adminLogin } from '../api/admin'
 import { setAdminAuth } from '../utils/auth'
 import { playEntryTransition } from '../composables/entryTransition'
 import AuthShell from '../components/AuthShell.vue'
+import { DEMO_MODE } from '../config'
 
 const router = useRouter()
 const formRef = ref(null)
@@ -59,13 +60,10 @@ function useDemo() {
     subtitle="账号治理、分级权限与全量审计留痕，让社区协作安全、可追溯。"
     :features="['账号与角色分级治理', '敏感操作全量审计', '数据库迁移与系统观测']"
   >
-    <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        title="管理员仅可管理社区账号、查看审计与系统概览，不能查看老人用药数据"
-        class="notice"
-      />
+    <div class="notice" role="note">
+        <span class="notice-badge">权限边界</span>
+        <span>管理员仅可管理社区账号、查看审计与系统概览，不能查看老人用药数据。</span>
+      </div>
 
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top">
         <el-form-item label="管理员账号" prop="username">
@@ -86,8 +84,8 @@ function useDemo() {
         </el-button>
       </el-form>
 
-      <div class="demo">
-        <div class="demo-title">演示账号（开发环境）</div>
+      <div v-if="DEMO_MODE" class="demo">
+        <div class="demo-title">演示账号（仅演示环境展示）</div>
         <button type="button" class="demo-btn" @click="useDemo">管理员 admin · 密码 123456</button>
       </div>
 
@@ -101,7 +99,27 @@ function useDemo() {
 
 <style scoped>
 .notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   margin-bottom: 16px;
+  padding: 11px 13px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: #0b4a6f;
+  background: #e8f4fd;
+  border: 1px solid #b9dcf5;
+  border-radius: 10px;
+}
+
+.notice-badge {
+  flex: none;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #0b63a3;
+  background: rgba(11, 99, 163, 0.12);
+  border-radius: 999px;
 }
 
 .submit {

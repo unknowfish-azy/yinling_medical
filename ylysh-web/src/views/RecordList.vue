@@ -394,7 +394,7 @@ watch(activeElderId, () => {
       <div>
         <h2>用药记录列表</h2>
         <p class="sub">
-          数据来自后端 /api/record/list，仅包含当前账号绑定老人的记录，按语音生成时间倒序。
+          实时同步当前账号绑定老人的服药记录，按记录生成时间倒序。
         </p>
       </div>
       <el-button :loading="loading" @click="loadRecords">刷新</el-button>

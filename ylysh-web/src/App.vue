@@ -34,7 +34,10 @@ import {
   Warning
 } from '@element-plus/icons-vue'
 import { USE_MOCK } from './config'
-import { clearAuth, getToken, getUser } from './utils/auth'
+import { clearAuth, getToken, getUser, setAuth } from './utils/auth'
+import { consentPrivacy, getMe } from './api/auth'
+import PrivacyConsentDialog from './components/PrivacyConsentDialog.vue'
+import { PRIVACY_VERSION } from './constants/privacyPolicy'
 import { mix, resolvePageTheme } from './utils/pageTheme'
 import { clearRobotStorage } from './utils/robotStorage'
 import { getFamilyContext } from './api/family'
@@ -110,7 +113,7 @@ const themeVars = computed(() => {
   }
 })
 const nickname = computed(() => getUser()?.nickname || getUser()?.username || '家属')
-const { elders, activeElder, setActiveElder, refreshElders } = useElderStore()
+const { elders, activeElder, setActiveElder, refreshElders, ensureEldersLoaded } = useElderStore()
 const avatarText = computed(() => (nickname.value || '家').slice(0, 1))
 
 const todayText = new Date().toLocaleDateString('zh-CN', {
@@ -452,7 +455,9 @@ function closeMenu() {
 }
 
 function toggleActiveGroup() {
-  openGroupKey.value = openGroupKey.value ? '' : activeGroupKey.value
+  // 已经打开的是当前页所在分组才收起；打开的是别的分组时直接切到当前页分组，
+  // 避免「第一次点击只关掉抽屉、第二次才打开」的两步操作
+  openGroupKey.value = openGroupKey.value === activeGroupKey.value ? '' : activeGroupKey.value
   scheduleGlowSync()
 }
 
@@ -775,7 +780,70 @@ function logout() {
   router.replace('/login')
 }
 
+// 隐私协议门禁：已登录但未同意的会话（含历史 token）同样阻断
+const consentVisible = ref(false)
+const consentUser = ref(null)
+
+async function checkPrivacyConsent() {
+  if (!getToken() || route.meta.standalone) {
+    consentVisible.value = false
+    return
+  }
+  let user = getUser()
+  // 旧版本缓存的用户对象没有 privacyConsented 字段，向服务端补一次
+  if (!user || typeof user.privacyConsented === 'undefined') {
+    try {
+      const result = await getMe()
+      const payload = result?.data || {}
+      if (payload.user) {
+        setAuth({ user: payload.user, elders: payload.elders })
+        user = payload.user
+      }
+    } catch {
+      return
+    }
+  }
+  consentUser.value = user
+  consentVisible.value = user?.privacyConsented === false
+}
+
+async function agreePrivacyConsent() {
+  try {
+    const result = await consentPrivacy(PRIVACY_VERSION)
+    if (result?.code !== 0) {
+      ElMessage.error(result?.message || '提交隐私协议同意失败')
+      return
+    }
+    const user = { ...(consentUser.value || {}), ...(result.data || {}), privacyConsented: true }
+    setAuth({ user })
+    consentUser.value = user
+    consentVisible.value = false
+  } catch {
+    // 请求拦截器已统一提示
+  }
+}
+
+function declinePrivacyConsent() {
+  consentVisible.value = false
+  consentUser.value = null
+  clearAuth()
+  ElMessage.warning('未同意隐私协议，无法进入系统')
+  router.replace('/login')
+}
+
+watch(
+  () => route.path,
+  () => {
+    checkPrivacyConsent()
+  },
+  { immediate: true }
+)
+
 function handleUserCommand(command) {
+  if (command === 'privacy') {
+    router.push('/privacy')
+    return
+  }
   if (command === 'logout') {
     logout()
     return
@@ -847,6 +915,8 @@ onMounted(() => {
   // 首次进入也记一次，抽屉里的「最近使用」不会是空的
   rememberVisit(route.path)
   refreshElders()
+  // 登录后立即拉一次绑定老人：不依赖用户先访问 /elders，首页与顶栏才能显示正确对象
+  ensureEldersLoaded()
   refreshNotify()
   notifyTimer = window.setInterval(refreshNotify, 30000)
   window.addEventListener('beforeinstallprompt', handleBeforeInstall)
@@ -1183,7 +1253,8 @@ onBeforeUnmount(() => {
                 <el-dropdown-item command="text-size">
                   字体大小：{{ textSizeLabel }}（点击切换）
                 </el-dropdown-item>
-                <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+                <el-dropdown-item command="privacy" divided>隐私协议</el-dropdown-item>
+                <el-dropdown-item command="logout">退出登录</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -1329,6 +1400,13 @@ onBeforeUnmount(() => {
     :pages="allMenuItems"
     :elders="elders"
     @select="handlePaletteSelect"
+  />
+
+  <!-- 隐私协议门禁：覆盖在全部主界面之上，未同意前不可操作 -->
+  <PrivacyConsentDialog
+    v-model="consentVisible"
+    @agree="agreePrivacyConsent"
+    @decline="declinePrivacyConsent"
   />
 </template>
 

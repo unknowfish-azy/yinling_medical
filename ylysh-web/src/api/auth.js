@@ -1,4 +1,11 @@
 import request from './request'
+import { PRIVACY_VERSION } from '../constants/privacyPolicy'
+
+/** 记录隐私协议同意，返回更新后的用户信息 */
+export async function consentPrivacy(version = PRIVACY_VERSION) {
+  const response = await request.post('/api/auth/privacy-consent', { version })
+  return response.data
+}
 
 /** 家属端登录，返回 { token, user, elders } */
 export async function login(username, password) {

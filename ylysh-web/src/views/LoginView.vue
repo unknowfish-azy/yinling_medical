@@ -2,10 +2,13 @@
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { login, register } from '../api/auth'
-import { setAuth } from '../utils/auth'
+import { consentPrivacy, login, register } from '../api/auth'
+import { clearAuth, setAuth } from '../utils/auth'
 import { playEntryTransition } from '../composables/entryTransition'
 import AuthShell from '../components/AuthShell.vue'
+import PrivacyConsentDialog from '../components/PrivacyConsentDialog.vue'
+import { PRIVACY_VERSION } from '../constants/privacyPolicy'
+import { DEMO_MODE } from '../config'
 
 const router = useRouter()
 const route = useRoute()
@@ -16,22 +19,69 @@ const loginFormRef = ref(null)
 const registerFormRef = ref(null)
 
 const loginForm = reactive({ username: '', password: '' })
-const registerForm = reactive({ username: '', password: '', nickname: '' })
+const registerForm = reactive({ username: '', password: '', confirmPassword: '', nickname: '' })
 
+const forgotVisible = ref(false)
+
+// 首次登录后的隐私协议门禁：未同意不进入主界面
+const consentVisible = ref(false)
+const consentDeclined = ref(false)
+const pendingPayload = ref(null)
+
+const REMEMBER_KEY = 'ylysh-remember-account'
+const rememberAccount = ref(false)
+try {
+  const saved = localStorage.getItem(REMEMBER_KEY)
+  if (saved) {
+    rememberAccount.value = true
+    loginForm.username = saved
+  }
+} catch {
+  // 隐私模式读不到记住账号，不影响登录
+}
+
+// 同时挂 change：输入时立即重新校验并清除错误，不必等失焦
 const loginRules = {
-  username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+  username: [{ required: true, message: '请输入账号', trigger: ['blur', 'change'] }],
+  password: [{ required: true, message: '请输入密码', trigger: ['blur', 'change'] }]
+}
+
+function confirmPasswordRule(rule, value, callback) {
+  if (!value) return callback(new Error('请再次输入密码'))
+  if (value !== registerForm.password) return callback(new Error('两次输入的密码不一致'))
+  callback()
 }
 
 const registerRules = {
   username: [
-    { required: true, message: '请输入账号', trigger: 'blur' },
-    { min: 3, message: '账号至少 3 个字符', trigger: 'blur' }
+    { required: true, message: '请输入账号', trigger: ['blur', 'change'] },
+    { min: 3, message: '账号至少 3 个字符', trigger: ['blur', 'change'] }
   ],
   password: [
-    { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '密码至少 6 位', trigger: 'blur' }
-  ]
+    { required: true, message: '请输入密码', trigger: ['blur', 'change'] },
+    { min: 6, message: '密码至少 6 位', trigger: ['blur', 'change'] }
+  ],
+  confirmPassword: [{ validator: confirmPasswordRule, trigger: ['blur', 'change'] }]
+}
+
+function clearField(formRef, field) {
+  formRef.value?.clearValidate?.(field)
+}
+
+function openForgot() {
+  forgotVisible.value = true
+}
+
+function rememberLoginName(username) {
+  try {
+    if (rememberAccount.value && username) {
+      localStorage.setItem(REMEMBER_KEY, username)
+    } else {
+      localStorage.removeItem(REMEMBER_KEY)
+    }
+  } catch {
+    // 写不进去只影响下次是否带出账号
+  }
 }
 
 async function afterLogin(data) {
@@ -41,6 +91,17 @@ async function afterLogin(data) {
   }
   const payload = data.data || {}
   setAuth(payload)
+  if (payload.user?.privacyConsented === false) {
+    pendingPayload.value = payload
+    consentDeclined.value = false
+    consentVisible.value = true
+    return true
+  }
+  await enterHome(payload)
+  return true
+}
+
+async function enterHome(payload) {
   // 欢迎语放进转场遮罩里，既避免了 toast 被遮罩挡住，也少一次重复提示
   await playEntryTransition(() => router.replace(route.query.redirect || '/home'), {
     variant: 'simple',
@@ -49,7 +110,35 @@ async function afterLogin(data) {
     hint: '正在载入用药计划与今日提醒',
     accent: 'teal'
   })
-  return true
+}
+
+async function agreePrivacy() {
+  try {
+    const result = await consentPrivacy(PRIVACY_VERSION)
+    if (result?.code !== 0) {
+      ElMessage.error(result?.message || '提交隐私协议同意失败')
+      return
+    }
+    const payload = pendingPayload.value || {}
+    const user = { ...(payload.user || {}), ...(result.data || {}), privacyConsented: true }
+    // 只更新用户信息，token 与老人列表保持不变
+    setAuth({ user })
+    consentVisible.value = false
+    consentDeclined.value = false
+    pendingPayload.value = null
+    await enterHome({ ...payload, user })
+  } catch {
+    // 请求拦截器已提示具体原因
+  }
+}
+
+function declinePrivacy() {
+  consentVisible.value = false
+  consentDeclined.value = true
+  pendingPayload.value = null
+  // 不同意即清除登录态，避免带着 token 直接访问主界面
+  clearAuth()
+  ElMessage.warning('未同意隐私协议，无法进入系统')
 }
 
 async function submitLogin() {
@@ -61,7 +150,9 @@ async function submitLogin() {
   }
   loading.value = true
   try {
-    await afterLogin(await login(loginForm.username.trim(), loginForm.password))
+    const username = loginForm.username.trim()
+    const ok = await afterLogin(await login(username, loginForm.password))
+    if (ok) rememberLoginName(username)
   } catch {
     // 网络/服务异常已由 request 拦截器统一提示
   } finally {
@@ -101,11 +192,27 @@ async function submitRegister() {
     subtitle="家人、社区与 AI 一起守护老人用药，漏服第一时间提醒，异常自动升级。"
     :features="['语音确认与否定词拦截', '漏服预警自动通知家属', '家庭协作与就诊报告']"
   >
+    <el-alert
+        v-if="consentDeclined"
+        class="consent-declined"
+        type="warning"
+        show-icon
+        :closable="false"
+        title="未同意隐私协议，无法进入系统"
+        description="如需继续使用，请重新登录并在弹窗中点击“同意并继续”。"
+      />
+
     <el-tabs v-model="mode" class="tabs">
         <el-tab-pane label="登录" name="login">
           <el-form ref="loginFormRef" :model="loginForm" :rules="loginRules" label-position="top">
             <el-form-item label="账号" prop="username">
-              <el-input v-model="loginForm.username" placeholder="请输入账号" size="large" clearable />
+              <el-input
+                v-model="loginForm.username"
+                placeholder="请输入账号"
+                size="large"
+                clearable
+                @input="clearField(loginFormRef, 'username')"
+              />
             </el-form-item>
             <el-form-item label="密码" prop="password">
               <el-input
@@ -114,9 +221,14 @@ async function submitRegister() {
                 placeholder="请输入密码"
                 size="large"
                 show-password
+                @input="clearField(loginFormRef, 'password')"
                 @keyup.enter="submitLogin"
               />
             </el-form-item>
+            <div class="field-row">
+              <el-checkbox v-model="rememberAccount" size="small">记住账号</el-checkbox>
+              <button type="button" class="text-link" @click="openForgot">忘记密码？</button>
+            </div>
             <el-button type="primary" size="large" class="submit" :loading="loading" @click="submitLogin">
               登 录
             </el-button>
@@ -126,7 +238,13 @@ async function submitRegister() {
         <el-tab-pane label="注册" name="register">
           <el-form ref="registerFormRef" :model="registerForm" :rules="registerRules" label-position="top">
             <el-form-item label="账号" prop="username">
-              <el-input v-model="registerForm.username" placeholder="至少 3 个字符" size="large" clearable />
+              <el-input
+                v-model="registerForm.username"
+                placeholder="至少 3 个字符"
+                size="large"
+                clearable
+                @input="clearField(registerFormRef, 'username')"
+              />
             </el-form-item>
             <el-form-item label="密码" prop="password">
               <el-input
@@ -135,6 +253,17 @@ async function submitRegister() {
                 placeholder="至少 6 位"
                 size="large"
                 show-password
+                @input="clearField(registerFormRef, 'password')"
+              />
+            </el-form-item>
+            <el-form-item label="确认密码" prop="confirmPassword">
+              <el-input
+                v-model="registerForm.confirmPassword"
+                type="password"
+                placeholder="请再次输入密码"
+                size="large"
+                show-password
+                @input="clearField(registerFormRef, 'confirmPassword')"
               />
             </el-form-item>
             <el-form-item label="称呼（选填）" prop="nickname">
@@ -148,7 +277,7 @@ async function submitRegister() {
         </el-tab-pane>
       </el-tabs>
 
-      <div class="demo">
+      <div v-if="DEMO_MODE && mode === 'login'" class="demo">
         <span class="demo-label">演示账号</span>
         <div class="demo-row"><code>wang / 123456</code><span>（绑定王秀兰）</span></div>
         <div class="demo-row"><code>li / 123456</code><span>（绑定李建国）</span></div>
@@ -157,9 +286,27 @@ async function submitRegister() {
     <template #footer>
       <router-link to="/elder-login" class="elder-link">老人端登录入口 →</router-link>
       <router-link to="/community/login" class="elder-link">社区工作台入口 →</router-link>
-      <router-link to="/admin/login" class="elder-link">管理后台入口 →</router-link>
+      <router-link v-if="DEMO_MODE" to="/admin/login" class="elder-link">管理后台入口 →</router-link>
+      <router-link to="/privacy" class="elder-link privacy-entry">隐私协议</router-link>
     </template>
+
+    <el-dialog v-model="forgotVisible" title="找回密码" width="440px" append-to-body>
+      <div class="agreement-body">
+        <p>为避免健康数据被冒领，密码重置需由家庭主联系人确认身份后操作。</p>
+        <p>请联系家庭主联系人或社区工作台管理员，在「家庭协作」中为你重置登录密码。</p>
+        <p v-if="DEMO_MODE">演示环境可直接使用下方演示账号体验。</p>
+      </div>
+      <template #footer>
+        <el-button type="primary" @click="forgotVisible = false">我知道了</el-button>
+      </template>
+    </el-dialog>
   </AuthShell>
+
+  <PrivacyConsentDialog
+    v-model="consentVisible"
+    @agree="agreePrivacy"
+    @decline="declinePrivacy"
+  />
 </template>
 
 <style scoped>
@@ -169,7 +316,49 @@ async function submitRegister() {
 
 .submit {
   width: 100%;
-  margin-top: 4px;
+  margin-top: 10px;
+}
+
+.consent-declined {
+  margin-bottom: 12px;
+}
+
+/* 错误态：输入框红框 + 提示文案留出稳定行高，避免提交后整页跳动 */
+:deep(.el-form-item.is-error .el-input__wrapper) {
+  box-shadow: 0 0 0 1px #ff3b30 inset;
+}
+
+:deep(.el-form-item__error) {
+  position: static;
+  padding-top: 6px;
+  line-height: 1.4;
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -4px 0 10px;
+}
+
+.text-link {
+  padding: 0;
+  font-size: 12px;
+  color: #007aff;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.text-link:hover {
+  text-decoration: underline;
+}
+
+.agreement-body p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #3a3a3c;
 }
 
 .tip {

@@ -169,6 +169,23 @@ function go(path) {
   router.push(path)
 }
 
+/** 「去处理」按当前真实待办跳转：呼救优先，其次漏服记录，最后才是预警页 */
+function goAttention() {
+  if (sosCount.value > 0) {
+    go('/emergency')
+    return
+  }
+  if (severeCount.value > 0) {
+    go('/records?status=7')
+    return
+  }
+  if (pendingCount.value > 0) {
+    go('/care')
+    return
+  }
+  go('/alerts')
+}
+
 let controller = null
 let refreshTimer = null
 let debounceTimer = null
@@ -241,7 +258,7 @@ onBeforeUnmount(() => {
     <section class="ctx-block">
       <header class="ctx-head">
         <span>待关注</span>
-        <button type="button" class="ctx-more" @click="go('/alerts')">去处理</button>
+        <button type="button" class="ctx-more" @click="goAttention">去处理</button>
       </header>
       <button type="button" class="alert-row" @click="go('/emergency')">
         <span class="alert-dot danger"></span>

@@ -111,17 +111,17 @@ public class RecordController {
 
         LambdaQueryWrapper<VoiceRecord> scope = Wrappers.<VoiceRecord>lambdaQuery()
                 .in(VoiceRecord::getElderId, elderIds)
-                .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_ALERT);
+                .in(VoiceRecord::getStatus, VoiceRecord.STATUS_ALERT, VoiceRecord.STATUS_SEVERE);
         long total = voiceRecordService.count(scope);
         // 涉及老人数：按 elder_id 去重统计，避免只统计当前页
         long elderCount = voiceRecordService.listMaps(Wrappers.<VoiceRecord>query()
                 .select("DISTINCT elder_id")
                 .in("elder_id", elderIds)
-                .eq("status", VoiceRecord.STATUS_ALERT)).size();
+                .in("status", VoiceRecord.STATUS_ALERT, VoiceRecord.STATUS_SEVERE)).size();
 
         List<VoiceRecord> records = voiceRecordService.list(Wrappers.<VoiceRecord>lambdaQuery()
                 .in(VoiceRecord::getElderId, elderIds)
-                .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_ALERT)
+                .in(VoiceRecord::getStatus, VoiceRecord.STATUS_ALERT, VoiceRecord.STATUS_SEVERE)
                 .orderByDesc(VoiceRecord::getCreatedAt)
                 .last("LIMIT " + safeSize + " OFFSET " + (long) (safePage - 1) * safeSize));
 
@@ -136,7 +136,8 @@ public class RecordController {
             item.put("time", r.getCreatedAt() == null ? null : r.getCreatedAt().format(TIME_FORMATTER));
             item.put("asrText", r.getAsrText());
             item.put("status", r.getStatus());
-            item.put("statusDesc", "需关注");
+            item.put("statusDesc", r.getStatus() != null && r.getStatus() == VoiceRecord.STATUS_SEVERE
+                    ? "严重漏服" : "需关注");
             return item;
         }).collect(Collectors.toList());
 

@@ -4,6 +4,12 @@
  */
 export const USE_MOCK = false
 
+/**
+ * 演示模式：控制登录页是否展示演示账号、一键填充与管理后台入口。
+ * 正式环境打包时设置 VITE_DEMO_MODE=false 即可隐藏，无需改代码。
+ */
+export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE !== 'false'
+
 // 接口前缀。开发环境由 vite.config.js 的 proxy 把 /backend 转发到 http://localhost:8080，
 // 因此实际请求仍是 http://localhost:8080/api/medication-plan/list 等地址。
 // 打包部署时若前后端同域，可保持为空字符串 ''；若跨域部署，改成后端的完整地址。

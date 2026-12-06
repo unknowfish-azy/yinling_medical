@@ -178,7 +178,7 @@ useIosRefresh(() => {
     <div class="page-header">
       <div>
         <h2>异常预警监控</h2>
-        <p class="sub">数据来自后端 /api/record/alerts，按时间倒序分页展示，状态为「需关注」的记录会标红提示。</p>
+        <p class="sub">按时间倒序展示需关注的用药异常，状态为「需关注」的记录会标红提示。</p>
       </div>
       <el-button :loading="loading" @click="handleRefresh">刷新</el-button>
     </div>

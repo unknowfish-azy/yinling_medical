@@ -192,6 +192,10 @@ async function loadTodayCare() {
 }
 
 /** 记录状态口径与记录列表页一致；没有记录时按提醒时间判断「未到点 / 待确认」 */
+// 提醒窗口：计划时间前 30 分钟内才进入「待确认」，更早统一显示「未到点」，
+// 与后端提醒/超时口径一致，避免同屏出现两个判定标准
+const REMIND_WINDOW_MIN = 30
+
 function planStatusMeta(plan) {
   const record = todayRecordMap.value[`plan-${plan.id}`] || null
   const status = record ? Number(record.status) : null
@@ -204,8 +208,10 @@ function planStatusMeta(plan) {
   const [hour, minute] = String(plan.remindTime || '').split(':').map(Number)
   if (Number.isNaN(hour)) return { label: '待确认', tone: 'pending' }
   const now = new Date()
-  const due = now.getHours() > hour || (now.getHours() === hour && now.getMinutes() >= (minute || 0))
-  return due ? { label: '待确认', tone: 'pending' } : { label: '未到点', tone: 'wait' }
+  const planMinutes = hour * 60 + (Number.isNaN(minute) ? 0 : minute)
+  const nowMinutes = now.getHours() * 60 + now.getMinutes()
+  if (nowMinutes < planMinutes - REMIND_WINDOW_MIN) return { label: '未到点', tone: 'wait' }
+  return { label: '待确认', tone: 'pending' }
 }
 
 const timelineItems = computed(() =>
@@ -896,7 +902,7 @@ onBeforeUnmount(() => {
                 </span>
               </span>
               <span class="entry-label">全部入口</span>
-              <span class="entry-desc">展开 {{ ENTRIES.length }} 个页面</span>
+              <span class="entry-desc">展开剩余 {{ ENTRIES.length - visibleEntries.length }} 个入口</span>
             </button>
           </div>
         </div>
