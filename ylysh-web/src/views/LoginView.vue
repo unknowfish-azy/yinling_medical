@@ -136,9 +136,9 @@ function declinePrivacy() {
   consentVisible.value = false
   consentDeclined.value = true
   pendingPayload.value = null
-  // 不同意即清除登录态，避免带着 token 直接访问主界面
+  // 不同意即清除登录态，避免带着 token 直接访问主界面；
+  // 页面上的警示条已足够，不再额外弹 toast，避免重复提示
   clearAuth()
-  ElMessage.warning('未同意隐私协议，无法进入系统')
 }
 
 async function submitLogin() {
@@ -359,6 +359,17 @@ async function submitRegister() {
   font-size: 13px;
   line-height: 1.8;
   color: #3a3a3c;
+}
+
+/* iOS Safari 在输入框字号小于 16px 时会自动放大页面，移动端统一按 16px 渲染 */
+@media (max-width: 640px) {
+  :deep(.el-input__inner) {
+    font-size: 16px;
+  }
+
+  :deep(.el-form-item__label) {
+    font-size: 14px;
+  }
 }
 
 .tip {
