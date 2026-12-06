@@ -99,7 +99,7 @@ describe('家属端外壳', () => {
 
     await railItems[2].trigger('click')
     await nextTick()
-    expect(wrapper.findAll('.side-menu .el-menu-item')).toHaveLength(7)
+    expect(wrapper.findAll('.side-menu .el-menu-item')).toHaveLength(8)
     wrapper.unmount()
   })
 

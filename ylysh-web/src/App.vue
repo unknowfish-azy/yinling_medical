@@ -6,6 +6,7 @@ import {
   AlarmClock,
   ArrowDown,
   Bell,
+  Camera,
   ChatDotRound,
   Collection,
   DataAnalysis,
@@ -165,6 +166,7 @@ const menuGroups = [
     items: [
       { path: '/plan', label: '用药计划管理', icon: AlarmClock },
       { path: '/plan/safety', label: '在服用药安全', icon: Warning },
+      { path: '/plan/ocr', label: '药品识别确认', icon: Camera },
       { path: '/records', label: '用药记录列表', icon: List },
       { path: '/remind', label: '提醒与关怀', icon: Bell },
       { path: '/health-track', label: '健康跟踪', icon: TrendCharts },

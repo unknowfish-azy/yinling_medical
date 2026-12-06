@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | 后端应用 | `1.0.0-SNAPSHOT` | `pom.xml` | JDK 17、MySQL 8、Flyway | 源码可构建，HEAD 未发布 |
 | 前端应用 | `1.0.0` | `ylysh-web/package.json` | Node 20、后端 API | 生产 dist `15d7e71b…` |
-| 数据库迁移 | 仓库 `V32`；生产 `31` | `src/main/resources/db/migration` | MySQL 8 | **不一致，V32 未部署** |
+| 数据库迁移 | 仓库 `V36`；生产 `31` | `src/main/resources/db/migration` | MySQL 8 | **不一致，V32～V36 未部署** |
 | 数据库权限 | 运行账号 `ALL`；目标仅 DML | `scripts/db-least-privilege.sql` | MySQL 8 | 脚本就绪，生产待变更窗口 |
 | 智能体提示词 | `2026-12-04.1` | `AgentPrompt.VERSION` | LLM API | 已实现 |
 | 意图规划 | `1.18` | `AgentIntentPlanner.VERSION` | 规则 + LLM | 已实现 |
@@ -24,6 +24,7 @@
 | 风险模型 | 特征集 `v2-15d`，覆盖 `11/15` | `risk-model-card.md` | 行为/设备/照片/健康数据 | 未达 15 维 |
 | OCR 结构化 | `1.0` | `OcrStructureService.VERSION` | 华为通用 OCR | 五类分类器 + UNKNOWN 降级 |
 | OCR 分类器集 | `DRUG_BOX / ID_CARD / RECEIPT / LAB_REPORT / DOCUMENT` | `service/ocr/classifier` | OCR 结构化 | 已实现，真实药盒集待补 |
+| OCR 字段确认 | 阈值 `0.90 / 0.75`，V36 双表 | `service/ocr/OcrRecognitionService.java`、`OcrConfirmView.vue` | OCR 结构化、药品主数据 | 已实现，V34 未部署 |
 | 流式协议 | `v1` | `AgentStreamProtocol.VERSION` | SSE | 已实现 |
 | MCP 示例服务 | `1.0` | `mcp-demo` | MCP 协议 | 已实现 |
 | 部署拓扑 | Docker Compose | `docker-compose.yml` | Docker 26.1.4 / Compose 2.27.1 | 生产实际使用 Compose |
@@ -77,11 +78,11 @@ KMS/Vault（目标，未接入）
 | 后端 JAR | `77053178…` | 最近生产 JAR SHA256 前缀；HEAD 需重新构建 |
 | 前端 dist | `15d7e71b…` | 最近生产构建哈希 |
 | 发布目录 | `/opt/yinling/releases/20261205-105500` | 生产验收记录 |
-| Flyway | 生产 `31`，仓库 `32` | V32 未部署，P0 阻断 |
+| Flyway | 生产 `31`，仓库 `36` | V32～V36 未部署，P0 阻断 |
 | 后端测试 | 862 通过 / 0 失败 / 2 跳过 | 2026-12-05 本地与 CI 口径 |
 | 前端测试 | 214 / 214 | 生产验收报告记录 |
 | 验收报告 | `docs/production-sync-acceptance-report-2026-12-05.md` | 生产同步验收 |
-| 未关闭项 | HTTPS、KMS、隐私、OCR 确认队列、V32、告警 | 见 `P0-GAP-MATRIX.md` |
+| 未关闭项 | HTTPS、KMS、隐私、OCR 真实药盒集、V32～V36、告警 | 见 `P0-GAP-MATRIX.md` |
 
 ## 五、P0 发布门禁
 
@@ -90,11 +91,11 @@ P0 基线发布必须同时满足：
 - [ ] `RELEASE_MANIFEST.md` 中 HEAD、JAR SHA256、前端 SHA256、Flyway 版本与实际一致
 - [ ] `P0-GAP-MATRIX.md` 无 `FAIL` 阻断项
 - [ ] 后端全量测试通过；前端测试与构建通过
-- [ ] 生产 Flyway 达到清单版本（目标 32）
+- [ ] 生产 Flyway 达到清单版本（目标 36，含 M-01/M-02）
 - [ ] HTTPS 生效，HTTP 自动跳转 HTTPS
 - [ ] 生产环境无明文 `JWT_SECRET/DB_PASSWORD/AGENT_LLM_API_KEY`
 - [ ] 隐私同意、撤回、删除用例通过
-- [ ] OCR 低置信度确认队列可用
+- [ ] OCR 低置信度确认队列可用（代码与单测已就绪，生产回归待补）
 - [ ] 备份恢复演练报告通过
 - [ ] 发布负责人、测试负责人、技术负责人签字
 

@@ -186,6 +186,11 @@ care:
   photo:
     match-threshold: ${CARE_PHOTO_MATCH:0.62}
     review-threshold: ${CARE_PHOTO_REVIEW:0.38}
+  # OCR 字段确认阈值：达到 auto-accept 的字段进入"可快速确认"，低于它的字段必须人工确认
+  ocr:
+    confidence:
+      auto-accept: ${CARE_OCR_CONFIDENCE_AUTO_ACCEPT:0.90}
+      review: ${CARE_OCR_CONFIDENCE_REVIEW:0.75}
   knowledge:
     semantic-min: ${CARE_KNOWLEDGE_SEMANTIC_MIN:0.35}
   # 智能体编排：工具下发与结果缓存

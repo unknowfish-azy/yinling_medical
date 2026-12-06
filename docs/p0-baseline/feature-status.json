@@ -8,7 +8,7 @@
     },
     {
       "status": "DOCUMENTED",
-      "count": 11
+      "count": 12
     },
     {
       "status": "IMPLEMENTED",
@@ -20,7 +20,7 @@
     },
     {
       "status": "PLANNED",
-      "count": 2
+      "count": 1
     }
   ],
   "features": [
@@ -249,18 +249,28 @@
     {
       "id": "F-011",
       "name": "OCR 低置信度人工确认",
-      "status": "PLANNED",
+      "status": "DOCUMENTED",
       "owner": "BE+FE",
-      "targetDate": "2026-12-14",
+      "targetDate": "已交付",
       "dependencies": [
         "F-010"
       ],
       "blockers": [
-        "待确认队列与前端交互尚未开发"
+        "真实药盒评测集未建立，逐字段准确率与低置信度召回待补测"
       ],
-      "code": [],
-      "tests": [],
-      "docs": [],
+      "code": [
+        "src/main/java/com/example/ylysh/service/ocr/OcrRecognitionService.java",
+        "src/main/java/com/example/ylysh/service/ocr/DrugStandardizationService.java",
+        "src/main/java/com/example/ylysh/controller/OcrRecognitionController.java"
+      ],
+      "tests": [
+        "src/test/java/com/example/ylysh/service/ocr/OcrRecognitionServiceTest.java",
+        "src/test/java/com/example/ylysh/service/ocr/DrugStandardizationServiceTest.java",
+        "src/test/java/com/example/ylysh/controller/OcrRecognitionControllerTest.java"
+      ],
+      "docs": [
+        "docs/api/ocr-field-confirmation-api-2026-12-06.md"
+      ],
       "acceptance": "低置信度字段 100% 入队；确认后可回写；不自动启用计划"
     },
     {

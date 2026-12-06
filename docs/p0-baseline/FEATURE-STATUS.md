@@ -3,7 +3,7 @@
 > 自动生成，请勿手工修改。源文件：`docs/p0-baseline/features.json`；生成脚本：`scripts/p0-feature-status.ps1`。
 
 - 生成时间：2026-12-05
-- 状态统计：BLOCKED: 1，DOCUMENTED: 11，IMPLEMENTED: 8，IN_PROGRESS: 3，PLANNED: 2
+- 状态统计：BLOCKED: 1，DOCUMENTED: 12，IMPLEMENTED: 8，IN_PROGRESS: 3，PLANNED: 1
 
 状态说明：`PLANNED` 未开发；`IN_PROGRESS` 开发中；`IMPLEMENTED` 代码存在；`UNIT_TESTED` 单测证据存在；`DOCUMENTED` 文档证据存在；`PRODUCTION_VERIFIED` 生产证据存在；`BLOCKED` 有阻断项。
 
@@ -19,7 +19,7 @@
 | F-008 | 智能体编排与工具调用 | **DOCUMENTED** | F-002；F-003；F-004；F-007；F-009 | - | `src/main/java/com/example/ylysh/agent/CareAgentService.java` | `src/test/java/com/example/ylysh/agent/AgentIntentRoutingTest.java` | `docs/agent-evaluation-2026-12-03.md` | 越界问题拒答；写操作二次确认；LLM 异常可降级 |
 | F-009 | 知识库与证据分级 | **DOCUMENTED** | - | 知识条目数口径未统一（历史出现 172/202） | `src/main/java/com/example/ylysh/service/CareKnowledgeService.java`<br>`src/main/java/com/example/ylysh/service/knowledge/KnowledgeEvidenceGrade.java` | `src/test/java/com/example/ylysh/service/knowledge/KnowledgeEvidenceGradeTest.java` | `docs/optimization/full-optimization-implementation-plan-2026-12-05.md` | C 级证据不得支撑补服/加减量；引用可追溯；未命中主动澄清 |
 | F-010 | OCR 结构化与分类器 | **DOCUMENTED** | - | 真实药盒评测集未建立 | `src/main/java/com/example/ylysh/service/ocr/OcrStructureService.java` | `src/test/java/com/example/ylysh/service/ocr/classifier/OcrClassifierRegistryTest.java` | `docs/api/ocr-structured-api-2026-12-05.md` | 既有类型字段不回退；未知类型保留原文；分类器异常降级 |
-| F-011 | OCR 低置信度人工确认 | **PLANNED** | F-010 | 待确认队列与前端交互尚未开发 | - | - | - | 低置信度字段 100% 入队；确认后可回写；不自动启用计划 |
+| F-011 | OCR 低置信度人工确认 | **DOCUMENTED** | F-010 | 真实药盒评测集未建立，逐字段准确率与低置信度召回待补测 | `src/main/java/com/example/ylysh/service/ocr/OcrRecognitionService.java`<br>`src/main/java/com/example/ylysh/service/ocr/DrugStandardizationService.java`<br>`src/main/java/com/example/ylysh/controller/OcrRecognitionController.java` | `src/test/java/com/example/ylysh/service/ocr/OcrRecognitionServiceTest.java`<br>`src/test/java/com/example/ylysh/service/ocr/DrugStandardizationServiceTest.java`<br>`src/test/java/com/example/ylysh/controller/OcrRecognitionControllerTest.java` | `docs/api/ocr-field-confirmation-api-2026-12-06.md` | 低置信度字段 100% 入队；确认后可回写；不自动启用计划 |
 | F-012 | 语音与通话记录 | **DOCUMENTED** | F-001 | 生产 cloudAsr=false，文档需明确浏览器降级 | `src/main/java/com/example/ylysh/agent/VoiceCommandService.java` | `src/test/java/com/example/ylysh/agent/VoiceCommandServiceTest.java` | `docs/agent-evaluation-2026-12-03.md` | 云 ASR 未配置时浏览器识别可用；记录可追溯 |
 | F-013 | SOS 与紧急事件 | **IMPLEMENTED** | F-008 | - | `src/main/java/com/example/ylysh/service/AgentEmergencyService.java` | - | - | 明确急症描述触发 SOS；科普语境不误触发 |
 | F-014 | 社区工单与协同 | **IMPLEMENTED** | F-008；F-015 | - | `src/main/java/com/example/ylysh/service/AgentCareTaskService.java` | - | - | 写操作需二次确认；工单状态可追踪 |

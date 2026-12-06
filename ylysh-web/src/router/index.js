@@ -110,6 +110,13 @@ const routes = [
     meta: { title: '在服用药安全' }
   },
   {
+    // 拍照识别落库后逐字段人工确认，确认结果才允许用于创建用药计划
+    path: '/plan/ocr',
+    name: 'OcrConfirm',
+    component: () => import('../views/OcrConfirmView.vue'),
+    meta: { title: '药品识别确认' }
+  },
+  {
     path: '/records',
     name: 'RecordList',
     component: () => import('../views/RecordList.vue'),
