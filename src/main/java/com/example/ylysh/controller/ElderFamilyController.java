@@ -2,6 +2,7 @@ package com.example.ylysh.controller;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
+import com.example.ylysh.common.TextEncodingUtils;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.FamilyElder;
 import com.example.ylysh.entity.FamilyUser;
@@ -53,14 +54,12 @@ public class ElderFamilyController {
             if (user == null) {
                 continue;
             }
-            String nickname = (user.getNickname() == null || user.getNickname().isBlank())
-                    ? user.getUsername()
-                    : user.getNickname();
+            String nickname = TextEncodingUtils.sanitize(user.getNickname(), user.getUsername());
 
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", user.getId());
             item.put("nickname", nickname);
-            item.put("relation", binding.getRelation());
+            item.put("relation", TextEncodingUtils.sanitize(binding.getRelation(), "家属"));
             item.put("avatarText", nickname.substring(0, 1));
             // 老人端点击家属头像可直接拨号，因此返回完整号码；展示时由前端决定是否脱敏
             item.put("phone", user.getPhone() == null ? "" : user.getPhone());

@@ -340,10 +340,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .sos-bar {
-  /* 呼救条必须高于所有悬浮元素（数字人 1900、业务浮层），
-     且自身可点击：position 不能省，否则 z-index 不生效 */
+  /* 高于数字人（1900）与业务浮层，但必须低于 Element Plus 弹窗（2000+），
+     否则会盖住确认框底部按钮；position 不能省，否则 z-index 不生效 */
   position: relative;
-  z-index: 3000;
+  z-index: 1980;
   display: flex;
   align-items: center;
   gap: 12px;

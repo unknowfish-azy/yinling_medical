@@ -682,6 +682,8 @@ body::before {
 }
 
 .el-message {
+  /* P0-4：默认 top 20px 会压住社区工作台顶部搜索与建单按钮，统一下移到顶栏下方 */
+  top: 76px !important;
   border-radius: 14px;
   border-color: var(--app-border);
   box-shadow: var(--app-shadow-md);

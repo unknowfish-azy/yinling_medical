@@ -25,6 +25,18 @@ const registerForm = reactive({ username: '', password: '', confirmPassword: '',
 
 const forgotVisible = ref(false)
 
+// P0-6：健康数据属于敏感个人信息，登录/注册前必须显式勾选协议
+const agreed = ref(false)
+const agreementTouched = ref(false)
+const agreementVisible = ref(false)
+
+function ensureAgreed() {
+  if (agreed.value) return true
+  agreementTouched.value = true
+  ElMessage.warning('请先阅读并勾选《用户协议》与《隐私政策》')
+  return false
+}
+
 // 首次登录后的隐私协议门禁：未同意不进入主界面
 const consentVisible = ref(false)
 const consentDeclined = ref(false)
@@ -149,6 +161,7 @@ function declinePrivacy() {
 
 async function submitLogin() {
   if (loading.value || !loginFormRef.value) return
+  if (!ensureAgreed()) return
   try {
     await loginFormRef.value.validate()
   } catch {
@@ -168,6 +181,7 @@ async function submitLogin() {
 
 async function submitRegister() {
   if (loading.value || !registerFormRef.value) return
+  if (!ensureAgreed()) return
   try {
     await registerFormRef.value.validate()
   } catch {
@@ -235,6 +249,17 @@ async function submitRegister() {
               <el-checkbox v-model="rememberAccount" size="small">记住账号</el-checkbox>
               <button type="button" class="text-link" @click="openForgot">忘记密码？</button>
             </div>
+            <el-checkbox
+              v-model="agreed"
+              class="agreement-check"
+              :class="{ 'is-alert': agreementTouched && !agreed }"
+              @change="agreementTouched = false"
+            >
+              我已阅读并同意
+              <button type="button" class="text-link" @click.stop.prevent="agreementVisible = true">《用户协议》</button>
+              与
+              <router-link to="/privacy" class="text-link" @click.stop>《隐私政策》</router-link>
+            </el-checkbox>
             <el-button type="primary" size="large" class="submit" :loading="loading" @click="submitLogin">
               登 录
             </el-button>
@@ -275,6 +300,17 @@ async function submitRegister() {
             <el-form-item label="称呼（选填）" prop="nickname">
               <el-input v-model="registerForm.nickname" placeholder="如 大女儿" size="large" clearable />
             </el-form-item>
+            <el-checkbox
+              v-model="agreed"
+              class="agreement-check"
+              :class="{ 'is-alert': agreementTouched && !agreed }"
+              @change="agreementTouched = false"
+            >
+              我已阅读并同意
+              <button type="button" class="text-link" @click.stop.prevent="agreementVisible = true">《用户协议》</button>
+              与
+              <router-link to="/privacy" class="text-link" @click.stop>《隐私政策》</router-link>
+            </el-checkbox>
             <el-button type="primary" size="large" class="submit" :loading="loading" @click="submitRegister">
               注 册 并 登 录
             </el-button>
@@ -295,6 +331,22 @@ async function submitRegister() {
       <router-link v-if="DEMO_MODE" to="/admin/login" class="elder-link">管理后台入口 →</router-link>
       <router-link to="/privacy" class="elder-link privacy-entry">隐私协议</router-link>
     </template>
+
+    <el-dialog v-model="agreementVisible" title="用户协议（摘要）" width="520px" append-to-body>
+      <div class="agreement-body">
+        <p>1. 本服务用于家庭与社区协同照护老人的用药提醒、健康记录与异常预警，不替代医生的诊断与处方。</p>
+        <p>2. 为提供提醒与预警能力，系统会处理老人姓名、用药计划、服药记录、体征与位置等敏感个人信息，处理范围以《隐私政策》为准。</p>
+        <p>3. 你需确保已获得被照护老人或其监护人的授权，不得将账号转借他人使用。</p>
+        <p>4. 出现紧急情况请优先拨打 120，系统通知存在网络延迟，不作为急救通道。</p>
+        <p>5. 完整条款以正式发布的《用户协议》为准，如有疑问可联系社区工作人员。</p>
+      </div>
+      <template #footer>
+        <el-button @click="agreementVisible = false">关闭</el-button>
+        <el-button type="primary" @click="agreed = true; agreementTouched = false; agreementVisible = false">
+          我已阅读并同意
+        </el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="forgotVisible" title="找回密码" width="440px" append-to-body>
       <div class="agreement-body">
@@ -345,6 +397,23 @@ async function submitRegister() {
   align-items: center;
   justify-content: space-between;
   margin: -4px 0 10px;
+}
+
+/* P0-6：协议勾选必须默认未选中，未勾选时用红框突出，且不挤压提交按钮 */
+.agreement-check {
+  display: flex;
+  align-items: flex-start;
+  margin: 2px 0 2px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgba(60, 60, 67, 0.72);
+  white-space: normal;
+}
+
+.agreement-check.is-alert {
+  padding: 6px 8px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #ff3b30 inset;
 }
 
 .text-link {

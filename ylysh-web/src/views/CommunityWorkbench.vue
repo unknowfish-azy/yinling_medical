@@ -149,6 +149,10 @@ const notifyVisible = ref(false)
 const notifications = ref([])
 const unreadCount = ref(0)
 const notifyLoading = ref(false)
+// P0-3：消息列表按需加载，避免一次性渲染过多节点导致抽屉卡顿
+const NOTIFY_PAGE_SIZE = 20
+const NOTIFY_MAX = 100
+const notifyLimit = ref(NOTIFY_PAGE_SIZE)
 
 // 升级上报
 const escalateVisible = ref(false)
@@ -880,7 +884,7 @@ async function loadNotifications() {
   notifyLoading.value = true
   try {
     const [list, count] = await Promise.all([
-      getCommunityNotifications({ unreadOnly: false, limit: 40 }),
+      getCommunityNotifications({ unreadOnly: false, limit: notifyLimit.value }),
       getCommunityUnreadCount()
     ])
     notifications.value = list
@@ -893,8 +897,16 @@ async function loadNotifications() {
 }
 
 async function openNotifications() {
+  // P0-3：每次打开从第一页开始，避免上次的加载深度影响首次展开速度
+  notifyLimit.value = NOTIFY_PAGE_SIZE
   notifyVisible.value = true
   await loadNotifications()
+}
+
+function loadMoreNotifications() {
+  if (notifyLoading.value || notifyLimit.value >= NOTIFY_MAX) return
+  notifyLimit.value = Math.min(notifyLimit.value + NOTIFY_PAGE_SIZE, NOTIFY_MAX)
+  loadNotifications()
 }
 
 async function markNotification(item) {
@@ -3480,7 +3492,7 @@ onBeforeUnmount(() => {
     <el-drawer
       v-model="careVisible"
       title="现场跟进"
-      size="480px"
+      size="min(480px, 92vw)"
       class="care-drawer"
       @closed="onCareClosed"
     >
@@ -3605,7 +3617,8 @@ onBeforeUnmount(() => {
       </el-tabs>
     </el-drawer>
 
-    <el-drawer v-model="notifyVisible" title="消息中心" size="420px">
+    <!-- P0-4：固定宽度会在大屏/窄屏下被裁切，改用响应式宽度；P0-3：列表分页加载 -->
+    <el-drawer v-model="notifyVisible" title="消息中心" size="min(420px, 92vw)" class="notify-drawer">
       <div class="notify-head">
         <span class="muted">未读 {{ unreadCount }} 条</span>
         <el-button link type="primary" size="small" :disabled="!unreadCount" @click="markAllNotifications">
@@ -3625,6 +3638,9 @@ onBeforeUnmount(() => {
           <div class="notify-time">{{ item.createdAt }}</div>
         </div>
         <div v-if="!notifications.length && !notifyLoading" class="muted notify-empty">暂无消息</div>
+        <div v-if="notifications.length >= notifyLimit && notifyLimit < 100" class="notify-more">
+          <el-button link type="primary" size="small" @click="loadMoreNotifications">加载更多</el-button>
+        </div>
       </div>
     </el-drawer>
 
@@ -4550,6 +4566,30 @@ onBeforeUnmount(() => {
 
 .notify-badge {
   margin-right: 4px;
+}
+
+/* P0-4：抽屉/弹窗统一改为不透明底并限制最大宽度。
+   原先背景取的是 84% 透明度的 --app-surface，头部会透出底层的搜索框与建单按钮。 */
+:deep(.el-drawer),
+:deep(.el-dialog) {
+  max-width: 92vw;
+  background: #ffffff;
+}
+
+:deep(.el-drawer__header),
+:deep(.el-dialog__header) {
+  background: #ffffff;
+}
+
+/* 弹窗正文超高时内部滚动，避免时间线等内容溢出白色卡片压到遮罩上 */
+:deep(.el-dialog__body) {
+  max-height: 68vh;
+  overflow-y: auto;
+}
+
+.notify-more {
+  padding: 12px 0;
+  text-align: center;
 }
 
 .notify-head {

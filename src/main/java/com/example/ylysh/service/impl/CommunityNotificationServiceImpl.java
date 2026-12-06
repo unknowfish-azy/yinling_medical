@@ -35,9 +35,15 @@ public class CommunityNotificationServiceImpl
         }
         try {
             LocalDateTime now = LocalDateTime.now();
-            List<CommunityNotification> messages = userIds.stream()
+            List<Long> targets = userIds.stream()
                     .filter(java.util.Objects::nonNull)
                     .distinct()
+                    .collect(Collectors.toList());
+            targets = skipDuplicatedUnread(targets, type, orderId);
+            if (targets.isEmpty()) {
+                return;
+            }
+            List<CommunityNotification> messages = targets.stream()
                     .map(userId -> {
                         CommunityNotification message = new CommunityNotification();
                         message.setUserId(userId);
@@ -57,6 +63,28 @@ public class CommunityNotificationServiceImpl
             // 消息落库失败不影响工单与设备主流程
             log.warn("社区站内消息写入失败：{}", e.getMessage());
         }
+    }
+
+    /**
+     * P0-3：同一工单同一类型若已有未读消息，就不再给对应用户重复投递。
+     * 这样即使定时任务重复触发，消息中心也不会被同类通知刷成几千条。
+     */
+    private List<Long> skipDuplicatedUnread(List<Long> userIds, String type, Long orderId) {
+        if (orderId == null) {
+            return userIds;
+        }
+        List<CommunityNotification> unread = list(Wrappers.<CommunityNotification>lambdaQuery()
+                .in(CommunityNotification::getUserId, userIds)
+                .eq(CommunityNotification::getOrderId, orderId)
+                .eq(CommunityNotification::getType, type == null ? "system" : type)
+                .eq(CommunityNotification::getReadFlag, 0));
+        if (unread.isEmpty()) {
+            return userIds;
+        }
+        java.util.Set<Long> pending = unread.stream()
+                .map(CommunityNotification::getUserId)
+                .collect(Collectors.toSet());
+        return userIds.stream().filter(userId -> !pending.contains(userId)).collect(Collectors.toList());
     }
 
     @Override

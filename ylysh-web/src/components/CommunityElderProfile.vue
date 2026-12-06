@@ -207,10 +207,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <!-- P0-4：760px 固定宽度在窄视口会把右侧图表/预测列裁掉，改为响应式宽度 -->
   <el-drawer
     :model-value="visible"
-    size="760px"
+    size="min(760px, 94vw)"
     :with-header="false"
+    class="elder-profile-drawer"
     destroy-on-close
     @update:model-value="emit('update:visible', $event)"
   >
@@ -483,9 +485,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* P0-4：档案抽屉必须是不透明底，否则头部会透出底层的搜索框与建单按钮 */
+:deep(.el-drawer) {
+  background: #ffffff;
+}
+
 .profile {
   padding: 4px 4px 24px;
   color: var(--app-text);
+  overflow-x: hidden;
 }
 
 .profile-head {

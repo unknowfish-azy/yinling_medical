@@ -51,6 +51,16 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
     /** 超时重派后的二次处理时限（分钟） */
     private static final int REDISPATCH_MINUTES = 30;
 
+    /**
+     * 自动升级重派的最大层级：normal → street → emergency。
+     * <p>
+     * P0-3：巡检每 60 秒跑一次，原实现只要工单仍未完成就会每 30 分钟重派一次并给全社区发消息，
+     * 单张工单一天可产生上百条重复站内信。到达 emergency 后不再自动重派，交由人工介入。
+     */
+    private static final String ESCALATE_NORMAL = "normal";
+    private static final String ESCALATE_STREET = "street";
+    private static final String ESCALATE_EMERGENCY = "emergency";
+
     private static final DateTimeFormatter DAY_FORMATTER = DateTimeFormatter.BASIC_ISO_DATE;
 
     private final CommunityUserService communityUserService;
@@ -108,7 +118,14 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
                 .eq(status != null && !dueSoon && status != CommunityWorkOrder.STATUS_OVERDUE, CommunityWorkOrder::getStatus, status)
                 .ne(status != null && (status == CommunityWorkOrder.STATUS_OVERDUE || dueSoon),
                         CommunityWorkOrder::getStatus, CommunityWorkOrder.STATUS_DONE)
-                .lt(status != null && status == CommunityWorkOrder.STATUS_OVERDUE, CommunityWorkOrder::getDeadline, now)
+                // P0-5：筛选口径与看板分项一致——超时 = 状态已超时或已过 SLA；待接单/处理中不含已超时
+                .and(status != null && status == CommunityWorkOrder.STATUS_OVERDUE, w -> w
+                        .eq(CommunityWorkOrder::getStatus, CommunityWorkOrder.STATUS_OVERDUE)
+                        .or().lt(CommunityWorkOrder::getDeadline, now))
+                .and(status != null && (status == CommunityWorkOrder.STATUS_PENDING
+                        || status == CommunityWorkOrder.STATUS_PROCESSING), w -> w
+                        .isNull(CommunityWorkOrder::getDeadline)
+                        .or().ge(CommunityWorkOrder::getDeadline, now))
                 // 临期：尚未超时但 1 小时内到期，与今日工作台「1 小时内临期」口径一致
                 .gt(dueSoon, CommunityWorkOrder::getDeadline, now)
                 .le(dueSoon, CommunityWorkOrder::getDeadline, now.plusHours(1))
@@ -151,7 +168,14 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
                 .eq(status != null && !dueSoon && status != CommunityWorkOrder.STATUS_OVERDUE, CommunityWorkOrder::getStatus, status)
                 .ne(status != null && (status == CommunityWorkOrder.STATUS_OVERDUE || dueSoon),
                         CommunityWorkOrder::getStatus, CommunityWorkOrder.STATUS_DONE)
-                .lt(status != null && status == CommunityWorkOrder.STATUS_OVERDUE, CommunityWorkOrder::getDeadline, queryNow)
+                // P0-5：与列表、看板共用同一套互斥口径
+                .and(status != null && status == CommunityWorkOrder.STATUS_OVERDUE, w -> w
+                        .eq(CommunityWorkOrder::getStatus, CommunityWorkOrder.STATUS_OVERDUE)
+                        .or().lt(CommunityWorkOrder::getDeadline, queryNow))
+                .and(status != null && (status == CommunityWorkOrder.STATUS_PENDING
+                        || status == CommunityWorkOrder.STATUS_PROCESSING), w -> w
+                        .isNull(CommunityWorkOrder::getDeadline)
+                        .or().ge(CommunityWorkOrder::getDeadline, queryNow))
                 .gt(dueSoon, CommunityWorkOrder::getDeadline, queryNow)
                 .le(dueSoon, CommunityWorkOrder::getDeadline, queryNow.plusHours(1))
                 .eq(onlyMine && viewerId != null, CommunityWorkOrder::getAssigneeId, viewerId)
@@ -477,13 +501,18 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
                 : list(Wrappers.<CommunityWorkOrder>lambdaQuery()
                         .in(CommunityWorkOrder::getElderId, elderIds));
 
-        long pending = orders.stream().filter(o -> Integer.valueOf(CommunityWorkOrder.STATUS_PENDING).equals(o.getStatus())).count();
-        long processing = orders.stream().filter(o -> Integer.valueOf(CommunityWorkOrder.STATUS_PROCESSING).equals(o.getStatus())).count();
-        long done = orders.stream().filter(o -> Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(o.getStatus())).count();
-        long overdue = orders.stream()
-                .filter(o -> !Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(o.getStatus()))
-                .filter(o -> o.getDeadline() != null && o.getDeadline().isBefore(now))
+        // P0-5：四个分项必须互斥，否则「全部」与分项之和会对不上（曾出现 33 单但分项合计 36）。
+        // 口径：已超时 = 未完成且（状态已是超时 或 已过 SLA 时限），其余按状态归入待接单/处理中/已完成。
+        long overdue = orders.stream().filter(o -> isOverdue(o, now)).count();
+        long pending = orders.stream()
+                .filter(o -> Integer.valueOf(CommunityWorkOrder.STATUS_PENDING).equals(o.getStatus()))
+                .filter(o -> !isOverdue(o, now))
                 .count();
+        long processing = orders.stream()
+                .filter(o -> Integer.valueOf(CommunityWorkOrder.STATUS_PROCESSING).equals(o.getStatus()))
+                .filter(o -> !isOverdue(o, now))
+                .count();
+        long done = orders.stream().filter(o -> Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(o.getStatus())).count();
         long todayNew = orders.stream()
                 .filter(o -> o.getCreateTime() != null && !o.getCreateTime().isBefore(todayStart)).count();
         long todayDone = orders.stream()
@@ -634,6 +663,10 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
 
         int count = 0;
         for (CommunityWorkOrder order : orders) {
+            // 已升级到最高层级仍无人处置：停止自动重派，避免无限循环刷屏与消息堆积
+            if (ESCALATE_EMERGENCY.equals(order.getEscalateLevel())) {
+                continue;
+            }
             CommunityUser assignee = pickAssignee(order.getSource(), order.getAssigneeId(),
                     communityByElder.get(order.getElderId()), onDuty, load);
             if (assignee == null) {
@@ -648,6 +681,12 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
                 patch.setContent((order.getContent() == null ? "" : order.getContent())
                         + "｜SLA超时，已自动升级重派");
             }
+            // P0-5：重派同时推进升级状态，否则工单列表永远显示「常规处理」
+            String nextLevel = ESCALATE_STREET.equals(order.getEscalateLevel())
+                    ? ESCALATE_EMERGENCY : ESCALATE_STREET;
+            patch.setEscalateLevel(nextLevel);
+            patch.setEscalateReason("SLA 超时未接单，系统自动升级重派");
+            patch.setEscalateTime(now);
             patch.setAssigneeId(assignee.getId());
             patch.setAssigneeName(assignee.getRealName());
             patch.setAssigneeRole(assignee.getRole());
@@ -703,7 +742,8 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
         long remainingSeconds = order.getDeadline() == null ? 0
                 : Duration.between(now, order.getDeadline()).getSeconds();
         boolean finished = Integer.valueOf(CommunityWorkOrder.STATUS_DONE).equals(order.getStatus());
-        boolean overdue = !finished && remainingSeconds < 0;
+        // P0-5：与看板统计同一口径，避免「统计 3 条超时、列表却 5 条标红」的自相矛盾
+        boolean overdue = isOverdue(order, now);
         boolean mine = viewerId != null && viewerId.equals(order.getAssigneeId());
         // 处置能力与后端 canOperate 保持同一口径：未派单、本人、社区管理员
         boolean operable = !finished && (order.getAssigneeId() == null || mine || viewerAdmin);
@@ -743,7 +783,9 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
         item.put("remainingSeconds", remainingSeconds);
         item.put("overdue", overdue);
         item.put("mine", mine);
-        item.put("canAccept", operable && !Integer.valueOf(CommunityWorkOrder.STATUS_PROCESSING).equals(order.getStatus()));
+        // P0-5：已经接过的工单不再出现「接单」按钮，避免超时列表里重复接单
+        item.put("canAccept", operable && order.getAcceptTime() == null
+                && !Integer.valueOf(CommunityWorkOrder.STATUS_PROCESSING).equals(order.getStatus()));
         item.put("canFinish", operable);
         item.put("canEscalate", operable);
         item.put("canTransfer", operable);
@@ -994,6 +1036,20 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
 
     private double round(double value) {
         return Math.round(value * 10) / 10.0;
+    }
+
+    /**
+     * 统一的「已超时」判定：未完成，且状态已是超时或已过 SLA 时限。
+     * 看板统计、列表徽标、状态筛选三处必须共用，否则同一张单会同时出现在两个分项里。
+     */
+    private boolean isOverdue(CommunityWorkOrder order, LocalDateTime now) {
+        if (order == null || CommunityWorkOrder.isTerminal(order.getStatus())) {
+            return false;
+        }
+        if (Integer.valueOf(CommunityWorkOrder.STATUS_OVERDUE).equals(order.getStatus())) {
+            return true;
+        }
+        return order.getDeadline() != null && order.getDeadline().isBefore(now);
     }
 
     private String statusLabel(Integer status) {

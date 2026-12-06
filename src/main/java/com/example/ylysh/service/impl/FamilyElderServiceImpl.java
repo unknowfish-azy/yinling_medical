@@ -2,6 +2,7 @@ package com.example.ylysh.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.example.ylysh.common.TextEncodingUtils;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.FamilyElder;
 import com.example.ylysh.entity.FamilyUser;
@@ -195,7 +196,7 @@ public class FamilyElderServiceImpl extends ServiceImpl<FamilyElderMapper, Famil
             item.put("userId", binding.getUserId());
             item.put("nickname", user == null ? "家属" : displayName(user));
             item.put("phone", user == null ? "" : maskPhone(user.getPhone()));
-            item.put("relation", binding.getRelation());
+            item.put("relation", TextEncodingUtils.sanitize(binding.getRelation(), "家属"));
             item.put("role", binding.getRole());
             item.put("status", binding.getStatus());
             item.put("priority", binding.getPriority());
@@ -359,11 +360,12 @@ public class FamilyElderServiceImpl extends ServiceImpl<FamilyElderMapper, Famil
     }
 
     private String normalizeRelation(String relation) {
-        return StringUtils.hasText(relation) ? relation.trim() : "家属";
+        // 绑定/邀请入口统一做编码兜底：??、？？、替换符等脏值回退为「家属」
+        return TextEncodingUtils.sanitize(relation, "家属");
     }
 
     private String displayName(FamilyUser user) {
-        return StringUtils.hasText(user.getNickname()) ? user.getNickname() : user.getUsername();
+        return TextEncodingUtils.sanitize(user.getNickname(), user.getUsername());
     }
 
     private String maskPhone(String phone) {

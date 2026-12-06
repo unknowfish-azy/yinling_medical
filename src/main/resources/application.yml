@@ -1,5 +1,11 @@
 server:
   port: 8080
+  # 请求/响应统一 UTF-8，避免中文在容器或代理链路被按 ISO-8859-1 解析
+  servlet:
+    encoding:
+      charset: UTF-8
+      enabled: true
+      force: true
   # 反向代理后保留原始协议与主机，便于审计日志记录真实来源
   forward-headers-strategy: framework
 
@@ -9,6 +15,10 @@ spring:
   profiles:
     # 本地/阿里云开发用 dev，华为云部署时改为 prod
     active: dev
+  datasource:
+    hikari:
+      # 兜底连接字符集：即使部署时 DB_URL 漏写参数，也按 utf8mb4 建连
+      connection-init-sql: SET NAMES utf8mb4
   servlet:
     multipart:
       max-file-size: 20MB
@@ -24,6 +34,8 @@ spring:
   flyway:
     # 结构变更统一走 classpath:db/migration，启动时自动执行未应用的版本
     enabled: true
+    # 迁移脚本含中文注释与脏数据修复正则，固定 UTF-8 读取
+    encoding: UTF-8
     locations: classpath:db/migration
     # 已存在的库（含演示数据）自动建立基线，从 V2 开始增量升级，不重复建表
     baseline-on-migrate: true

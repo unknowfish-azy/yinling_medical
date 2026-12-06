@@ -310,6 +310,8 @@ const verifyLoading = ref(false)
 
 // SOS 紧急呼叫
 const sosSending = ref(false)
+// SOS 确认框打开期间暂停到点提醒，避免全屏提醒层重新盖住确认框
+const sosConfirming = ref(false)
 const lastSosAt = ref('')
 // 离线兜底：断网时优先引导直接拨号，同时把呼救记录在本机，联网后自动补发
 const offlineSosOpen = ref(false)
@@ -331,6 +333,8 @@ let recorder = null
 const SpeechRecognition =
   typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : null
 const speechSupported = Boolean(SpeechRecognition)
+// P0-1：浏览器只在安全上下文（HTTPS/localhost）开放麦克风，HTTP 下需明确告知家属改用 HTTPS
+const insecureContext = typeof window !== 'undefined' && !window.isSecureContext
 const SPEECH_CONFIRM_PATTERN = /(吃|服)(药|用)?(了|过|完|啦)/
 const speechListening = ref(false)
 const speechHint = ref('可直接说「我吃药了」，听到后自动打卡')
@@ -778,7 +782,8 @@ async function handleOffline() {
 
 /** 到点全屏强提醒：有未确认提醒且不在稍后提醒窗口内时自动弹出 */
 function maybeOpenReminder() {
-  if (!pendingId.value || confirmed.value || remindOpen.value) return
+  // 全屏提醒层级高于页面内容，不能在 SOS 确认框打开时重新弹出，否则会遮住确认按钮
+  if (!pendingId.value || confirmed.value || remindOpen.value || sosConfirming.value) return
   if (suppressRemindOnce) {
     suppressRemindOnce = false
     return
@@ -1523,17 +1528,27 @@ async function flushOfflineSosQueue() {
 
 /** SOS 紧急呼叫：二次确认后调用后端 /api/emergency/sos；断网时直接给出拨号兜底 */
 async function sendSos() {
-  if (sosSending.value) return
-  // 全屏提醒层会盖住确认框，呼救前先收起
+  if (sosSending.value || sosConfirming.value) return
+  // 全屏提醒层会盖住确认框，呼救前先收起，并暂停轮询重新弹出
   remindOpen.value = false
+  sosConfirming.value = true
+  // P0-2：弹窗期间给 body 打标记，把底部打卡区隐藏并把确认框提到最顶层，
+  // 避免黄色「一键打卡」圆钮与底部栏盖住弹窗正文和「取消」按钮
+  document.body.classList.add('sos-confirm-open')
   try {
     await ElMessageBox.confirm('确认要呼叫家属吗？确认后会立即通知家人。', '紧急呼救', {
       confirmButtonText: '立即呼救',
       cancelButtonText: '取消',
-      type: 'warning'
+      type: 'warning',
+      customClass: 'sos-confirm-box',
+      closeOnClickModal: false,
+      distinguishCancelAndClose: true
     })
   } catch (error) {
     return
+  } finally {
+    sosConfirming.value = false
+    document.body.classList.remove('sos-confirm-open')
   }
 
   sosSending.value = true
@@ -1992,6 +2007,10 @@ onBeforeUnmount(() => {
             </button>
             <p class="speech-tip">{{ speechHint }}</p>
           </div>
+
+          <p v-if="insecureContext && !confirmed" class="speech-tip insecure-tip">
+            当前页面不是 HTTPS 安全连接，浏览器会禁用麦克风录音。请让家属用 HTTPS 域名打开，或直接点下方「我已吃药（直接确认）」。
+          </p>
 
           <p class="talk-hint">
             {{ holding ? '正在听您说话，请说“我吃药了”' : '点一下下面的大按钮，说“我吃药了”' }}
@@ -2972,6 +2991,19 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
+/* P0-1：HTTP 下麦克风被浏览器禁用时的醒目提示（字号按老人端放大） */
+.insecure-tip {
+  max-width: 420px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  font-size: 17px;
+  line-height: 1.65;
+  color: #7c2d12;
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  border-radius: 14px;
+}
+
 .talk-hint {
   margin: 0 0 18px;
   font-size: 20px;
@@ -3102,6 +3134,18 @@ onBeforeUnmount(() => {
   color: #000000;
   background: #ffffff;
   border: 2px solid #000000;
+}
+
+/* 矮屏 / 窄屏：缩小打卡按钮，避免「直接确认」与 SOS 区域被挤出首屏 */
+@media (max-height: 720px), (max-width: 380px) {
+  .talk-btn {
+    width: 200px;
+    height: 200px;
+  }
+
+  .talk-title {
+    font-size: 26px;
+  }
 }
 
 .fallback-zone {
@@ -3644,11 +3688,12 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-/* 到点全屏强提醒 */
+/* 到点全屏强提醒：高于数字人(1900)，但必须低于 Element Plus 弹窗(2000+)，
+   否则 SOS 确认框会被提醒面板上的「现在打卡」按钮遮住 */
 .remind-mask {
   position: fixed;
   inset: 0;
-  z-index: 3000;
+  z-index: 1950;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3659,6 +3704,8 @@ onBeforeUnmount(() => {
 .remind-panel {
   width: 100%;
   max-width: 420px;
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   padding: 30px 24px 24px;
   text-align: center;
   color: #102724;
@@ -4108,5 +4155,43 @@ onBeforeUnmount(() => {
 .elder-page.contrast .nurse-card {
   color: #000000;
   border: 2px solid #000000;
+}
+</style>
+
+<style>
+/* SOS 确认框 append-to-body：层级沿用 Element Plus 的 2000+ 基线，
+   这里只处理窄屏 / 矮屏适配，保证底部「取消 / 立即呼救」始终可点 */
+/* P0-2：SOS 确认框必须是全页最高层级，且弹窗期间隐藏底部打卡区 */
+body.sos-confirm-open .el-overlay-message-box {
+  z-index: 6000 !important;
+}
+
+body.sos-confirm-open .talk-zone,
+body.sos-confirm-open .sos-zone {
+  visibility: hidden;
+}
+
+.sos-confirm-box {
+  width: min(440px, calc(100vw - 32px)) !important;
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+}
+
+.sos-confirm-box .el-message-box__content {
+  overflow-y: auto;
+  max-height: calc(100vh - 200px);
+}
+
+.sos-confirm-box .el-message-box__btns {
+  flex-shrink: 0;
+}
+
+@media (max-width: 380px) {
+  .sos-confirm-box .el-message-box__btns {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 8px;
+  }
 }
 </style>
