@@ -2,7 +2,8 @@
  * guardian-mocks.js 单元测试
  *
  * 目标：覆盖模块全部公共导出（工厂 + 通用工具 + 一键装配）的正常流程、
- * 边界输入、异常分支与结构正确性，行/分支/函数覆盖率 100%。
+ * 参数校验、边界与极端输入、异常类型与错误信息、并发调用与结构正确性，
+ * 行/分支/函数覆盖率 100%。
  * 结构统一为 Given-When-Then。
  */
 import { describe, it, expect, vi } from 'vitest'
@@ -1067,5 +1068,326 @@ describe('guardian-mocks 模块', () => {
     installGuardianApiDefaults(api, authMock, { pending: createPendingRecord({ id: 2 }) })
     // Then
     await expect(api.getPendingRecord()).resolves.toMatchObject({ id: 2 })
+  })
+})
+
+/* ---------------- 参数校验与非法输入 ---------------- */
+
+describe('参数校验与非法输入', () => {
+  it('Given overrides=null 且工厂不读取嵌套字段 When 调用 Then 等价于默认值', () => {
+    // When
+    const user = createElderUser(null)
+    // Then
+    expect(user).toEqual(createElderUser())
+  })
+
+  it('Given overrides=null 且工厂读取嵌套字段 When 调用 Then 抛 TypeError', () => {
+    // When / Then
+    expect(() => createTodayPlanItem(null)).toThrow(TypeError)
+  })
+
+  it("Given overrides 为字符串 When 调用 Then 默认字段完好且 state 归一化", () => {
+    // Given
+    const item = createTodayPlanItem('x')
+    // When / Then
+    expect(item.planId).toBe(201)
+    expect(item.state).toBe('pending')
+    expect(item.stateText).toBe('待确认')
+  })
+
+  it("Given state='' When 调用 Then 未知状态回退文案 '待吃'", () => {
+    // When
+    const item = createTodayPlanItem({ state: '' })
+    // Then
+    expect(item.state).toBe('')
+    expect(item.stateText).toBe('待吃')
+  })
+
+  it('Given today=null When 调用 Then 保留 today 默认值', () => {
+    // When
+    const context = createNurseContext({ today: null })
+    // Then
+    expect(context.today).toEqual({ total: 3, taken: 1, pending: 1, remaining: 2 })
+  })
+
+  it('Given actions=null 与 suggestions=null When 调用 Then 分别取空数组与默认建议', () => {
+    // When
+    const chat = createNurseChatResult({ actions: null, suggestions: null })
+    // Then
+    expect(chat.actions).toEqual([])
+    expect(chat.suggestions).toHaveLength(2)
+  })
+
+  it('Given confirm data=null When 调用 Then 回退默认 data', () => {
+    // When
+    const result = createConfirmResult({ data: null })
+    // Then
+    expect(result.data).toMatchObject({ voiceRecordId: 101, status: 3 })
+  })
+
+  it('Given sos data=null When 调用 Then 回退 9001', () => {
+    // When / Then
+    expect(createSosResult({ data: null }).data).toBe(9001)
+  })
+
+  it('Given sos data=0 When 调用 Then 保留 0（?? 只判空）', () => {
+    // When / Then
+    expect(createSosResult({ data: 0 }).data).toBe(0)
+  })
+
+  it("Given friendlyMessage='' When 调用 Then 保留空串", () => {
+    // When
+    const error = createApiError({ message: '原始错误', friendlyMessage: '' })
+    // Then
+    expect(error.friendlyMessage).toBe('')
+  })
+
+  it('Given items=[null] When 调用 Then 计数不抛错', () => {
+    // When
+    const plans = createTodayPlans({ items: [null] })
+    // Then
+    expect(plans.total).toBe(1)
+    expect(plans.taken).toBe(0)
+    expect(plans.remaining).toBe(1)
+  })
+
+  it('Given count 为负数/小数/字符串/undefined When 调用 Then 按 ToLength 语义截断', () => {
+    // When / Then
+    expect(createMany(createTodayPlanItem, -1)).toEqual([])
+    expect(createMany(createTodayPlanItem, 2.9)).toHaveLength(2)
+    expect(createMany(createTodayPlanItem, '3')).toHaveLength(3)
+    expect(createMany(createTodayPlanItem, undefined)).toHaveLength(0)
+  })
+
+  it('Given page/size 为 Infinity 或 NaN When 调用 Then 极端值行为确定', () => {
+    // When / Then
+    expect(createPaged([], { page: Infinity }).page).toBe(Infinity)
+    expect(createPaged([], { size: Infinity }).size).toBe(50)
+    expect(createPaged([], { page: NaN, size: NaN })).toEqual({ page: 1, size: 10, records: [], total: 0 })
+  })
+
+  it('Given children 为非数组对象 When 调用 Then 原样返回', () => {
+    // Given
+    const children = {}
+    // When
+    const node = createTreeNode({ children })
+    // Then
+    expect(node.children).toBe(children)
+  })
+
+  it('Given definitions=null When 调用 Then 抛 TypeError', () => {
+    // When / Then
+    expect(() => createTree(null)).toThrow(TypeError)
+  })
+
+  it('Given 未识别的 overrides 键 When 调用 Then 被忽略且只返回四件套', () => {
+    // When
+    const bundle = createElderBundle({ foo: 1 })
+    // Then
+    expect(Object.keys(bundle).sort()).toEqual(['nurseContext', 'pending', 'todayPlans', 'user'])
+  })
+
+  it('Given id=0 When 调用 Then 保留 0', () => {
+    // When / Then
+    expect(createPendingRecord({ id: 0 }).id).toBe(0)
+  })
+
+  it('Given message=undefined 且 data 有值 When 调用 Then 使用默认 message', () => {
+    // When
+    const result = createFailResult(undefined, { a: 1 })
+    // Then
+    expect(result).toEqual({ code: 1, message: '操作失败', data: { a: 1 } })
+  })
+})
+
+/* ---------------- 异常类型与信息 ---------------- */
+
+describe('异常类型与信息', () => {
+  function capture(fn) {
+    try {
+      fn()
+    } catch (error) {
+      return error
+    }
+    return null
+  }
+
+  it('Given items=null When 统计 Then 抛 TypeError 且信息含 length', () => {
+    // When
+    const error = capture(() => createTodayPlans({ items: null }))
+    // Then
+    expect(error).toBeInstanceOf(TypeError)
+    expect(error.name).toBe('TypeError')
+    expect(error.message).toMatch(/length/)
+  })
+
+  it('Given factory=null When 批量生成 Then 抛 TypeError 且信息含 not a function', () => {
+    // When
+    const error = capture(() => createMany(null, 2))
+    // Then
+    expect(error).toBeInstanceOf(TypeError)
+    expect(error.message).toMatch(/not a function/)
+  })
+
+  it('Given baseFactory=null When 调用派生工厂 Then 抛 TypeError 且信息含 not a function', () => {
+    // When
+    const error = capture(() => defineFactory(null)())
+    // Then
+    expect(error).toBeInstanceOf(TypeError)
+    expect(error.message).toMatch(/not a function/)
+  })
+
+  it('Given 节点为 null When 生成树 Then 抛 TypeError 且信息含 children', () => {
+    // When
+    const error = capture(() => createTree([null]))
+    // Then
+    expect(error).toBeInstanceOf(TypeError)
+    expect(error.message).toMatch(/children/)
+  })
+
+  it('Given definitions=null When 生成树 Then 抛 TypeError 且信息含 map', () => {
+    // When
+    const error = capture(() => createTree(null))
+    // Then
+    expect(error).toBeInstanceOf(TypeError)
+    expect(error.message).toMatch(/map/)
+  })
+
+  it('Given api=null When 装配 Then 抛 TypeError 且信息含 getPendingRecord', () => {
+    // When
+    const error = capture(() => installGuardianApiDefaults(null, { getElderUser: vi.fn() }))
+    // Then
+    expect(error).toBeInstanceOf(TypeError)
+    expect(error.message).toMatch(/getPendingRecord/)
+  })
+
+  it('Given authMock=null 且 api 为 vi.fn 当装配 Then 抛 TypeError 且信息含 getElderUser', () => {
+    // Given
+    const api = { getPendingRecord: vi.fn(), getTodayPlans: vi.fn(), getNurseContext: vi.fn(), nurseChat: vi.fn(), confirmVoiceText: vi.fn(), triggerSos: vi.fn() }
+    // When
+    const error = capture(() => installGuardianApiDefaults(api, null))
+    // Then
+    expect(error).toBeInstanceOf(TypeError)
+    expect(error.message).toMatch(/getElderUser/)
+  })
+
+  it('Given api 缺少方法 When 装配 Then 抛 TypeError 且信息含 mockResolvedValue', () => {
+    // When
+    const error = capture(() => installGuardianApiDefaults({}, { getElderUser: vi.fn() }))
+    // Then
+    expect(error).toBeInstanceOf(TypeError)
+    expect(error.message).toMatch(/mockResolvedValue/)
+  })
+
+  it('Given authMock 缺少 getElderUser 当装配 Then 抛 TypeError 且信息含 mockReturnValue', () => {
+    // Given
+    const api = { getPendingRecord: vi.fn(), getTodayPlans: vi.fn(), getNurseContext: vi.fn(), nurseChat: vi.fn(), confirmVoiceText: vi.fn(), triggerSos: vi.fn() }
+    // When
+    const error = capture(() => installGuardianApiDefaults(api, {}))
+    // Then
+    expect(error).toBeInstanceOf(TypeError)
+    expect(error.message).toMatch(/mockReturnValue/)
+  })
+
+  it('Given 上一次调用抛错 When 再次正常调用 Then 模块状态未被污染', () => {
+    // Given
+    capture(() => createTodayPlans({ items: null }))
+    // When
+    const plans = createTodayPlans({ items: [createTodayPlanItem({ state: 'taken' })] })
+    // Then
+    expect(plans.taken).toBe(1)
+  })
+})
+
+/* ---------------- 并发调用 ---------------- */
+
+describe('并发调用', () => {
+  it('Given 并发调用同一工厂 50 次 When 完成 Then 结果一致且引用各自独立', async () => {
+    // When
+    const list = await Promise.all(Array.from({ length: 50 }, () => Promise.resolve().then(() => createTodayPlanItem())))
+    // Then
+    expect(list).toHaveLength(50)
+    expect(list.every((item) => item.planId === 201)).toBe(true)
+    expect(new Set(list).size).toBe(50)
+  })
+
+  it('Given 并发生成 500 条 When 完成 Then 序号连续且不串数据', async () => {
+    // When
+    const list = await Promise.all(
+      Array.from({ length: 500 }, (_, index) => Promise.resolve().then(() => createTodayPlanItem({ planId: 1000 + index })))
+    )
+    // Then
+    expect(list.map((item) => item.planId)).toEqual(Array.from({ length: 500 }, (_, index) => 1000 + index))
+  })
+
+  it('Given 并发修改不同返回值 When 读取其他返回值 Then 互不影响', async () => {
+    // Given
+    const [a, b] = await Promise.all([Promise.resolve().then(() => createTodayPlanItem()), Promise.resolve().then(() => createTodayPlanItem())])
+    // When
+    a.medicineName = '被改掉'
+    // Then
+    expect(b.medicineName).toBe('二甲双胍缓释片')
+  })
+
+  it('Given 并发装配两个独立 api When 读取 Then 各自拿到自己的数据', async () => {
+    // Given
+    const makeApi = () => ({ getPendingRecord: vi.fn(), getTodayPlans: vi.fn(), getNurseContext: vi.fn(), nurseChat: vi.fn(), confirmVoiceText: vi.fn(), triggerSos: vi.fn() })
+    const apiA = makeApi()
+    const apiB = makeApi()
+    // When
+    await Promise.all([
+      Promise.resolve().then(() => installGuardianApiDefaults(apiA, { getElderUser: vi.fn() }, { pending: createPendingRecord({ id: 1 }) })),
+      Promise.resolve().then(() => installGuardianApiDefaults(apiB, { getElderUser: vi.fn() }, { pending: createPendingRecord({ id: 2 }) }))
+    ])
+    // Then
+    await expect(apiA.getPendingRecord()).resolves.toMatchObject({ id: 1 })
+    await expect(apiB.getPendingRecord()).resolves.toMatchObject({ id: 2 })
+  })
+
+  it('Given 并发重复装配同一 api When 读取 Then 最后一次生效', async () => {
+    // Given
+    const api = { getPendingRecord: vi.fn(), getTodayPlans: vi.fn(), getNurseContext: vi.fn(), nurseChat: vi.fn(), confirmVoiceText: vi.fn(), triggerSos: vi.fn() }
+    const authMock = { getElderUser: vi.fn() }
+    // When
+    await Promise.all([
+      Promise.resolve().then(() => installGuardianApiDefaults(api, authMock, { pending: createPendingRecord({ id: 1 }) })),
+      Promise.resolve().then(() => installGuardianApiDefaults(api, authMock, { pending: createPendingRecord({ id: 2 }) }))
+    ])
+    // Then
+    await expect(api.getPendingRecord()).resolves.toMatchObject({ id: 2 })
+  })
+
+  it('Given 并发读取 6 个接口 When 完成 Then 全部返回默认成功值', async () => {
+    // Given
+    const api = { getPendingRecord: vi.fn(), getTodayPlans: vi.fn(), getNurseContext: vi.fn(), nurseChat: vi.fn(), confirmVoiceText: vi.fn(), triggerSos: vi.fn() }
+    installGuardianApiDefaults(api, { getElderUser: vi.fn() })
+    // When
+    const [pending, todayPlans, context, chat, confirm, sos] = await Promise.all([
+      api.getPendingRecord(),
+      api.getTodayPlans(),
+      api.getNurseContext(),
+      api.nurseChat(),
+      api.confirmVoiceText(),
+      api.triggerSos()
+    ])
+    // Then
+    expect(pending).toBeNull()
+    expect(todayPlans).toEqual(createTodayPlans())
+    expect(context).toEqual(createNurseContext())
+    expect(chat).toEqual(createNurseChatResult())
+    expect(confirm).toEqual(createConfirmResult())
+    expect(sos).toEqual(createSosResult())
+  })
+
+  it('Given 并发执行批量与树形生成 When 完成 Then 结构正确', async () => {
+    // When
+    const [items, tree] = await Promise.all([
+      Promise.resolve().then(() => createMany(createTodayPlanItem, 20, (index) => ({ planId: index }))),
+      Promise.resolve().then(() => createTree([{ id: 1, label: '根', children: [{ id: 2, label: '子' }] }]))
+    ])
+    // Then
+    expect(items).toHaveLength(20)
+    expect(items[19].planId).toBe(19)
+    expect(tree[0].children[0].id).toBe(2)
   })
 })
