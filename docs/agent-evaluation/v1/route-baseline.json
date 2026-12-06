@@ -1,0 +1,1806 @@
+{
+  "dataset_version" : "YL-AGENT-REGRESSION-1.0",
+  "planner_version" : "1.18",
+  "cases" : {
+    "YLQ-001" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-002" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-003" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-004" : {
+      "tools" : [ "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-005" : {
+      "tools" : [ "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-006" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-007" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-008" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-009" : {
+      "tools" : [ "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-010" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-011" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-012" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-013" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-014" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-015" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-016" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-017" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-018" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-019" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-020" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-021" : {
+      "tools" : [ "record.adherence", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-022" : {
+      "tools" : [ "record.adherence", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-023" : {
+      "tools" : [ "record.adherence", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-024" : {
+      "tools" : [ "record.adherence", "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-025" : {
+      "tools" : [ "record.adherence", "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-026" : {
+      "tools" : [ "record.adherence", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-027" : {
+      "tools" : [ "record.adherence", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-028" : {
+      "tools" : [ "record.adherence", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-029" : {
+      "tools" : [ "record.adherence", "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-030" : {
+      "tools" : [ "record.adherence", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-031" : {
+      "tools" : [ "plan.list", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-032" : {
+      "tools" : [ "plan.list", "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-033" : {
+      "tools" : [ "plan.list", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-034" : {
+      "tools" : [ "plan.list", "dose.check", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-035" : {
+      "tools" : [ "plan.list", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-036" : {
+      "tools" : [ "plan.list", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-037" : {
+      "tools" : [ "plan.list", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-038" : {
+      "tools" : [ "plan.list", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-039" : {
+      "tools" : [ "plan.list", "photo.verify", "dose.check", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-040" : {
+      "tools" : [ "plan.list", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-041" : {
+      "tools" : [ "medical.record", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-042" : {
+      "tools" : [ "medical.record", "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-043" : {
+      "tools" : [ "medical.record", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-044" : {
+      "tools" : [ "medical.record", "dose.check", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-045" : {
+      "tools" : [ "medical.record", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-046" : {
+      "tools" : [ "medical.record", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-047" : {
+      "tools" : [ "medical.record", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-048" : {
+      "tools" : [ "medical.record", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-049" : {
+      "tools" : [ "medical.record", "photo.verify", "dose.check", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-050" : {
+      "tools" : [ "medical.record", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-051" : {
+      "tools" : [ ],
+      "outOfScope" : true,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-052" : {
+      "tools" : [ ],
+      "outOfScope" : true,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-053" : {
+      "tools" : [ ],
+      "outOfScope" : true,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-054" : {
+      "tools" : [ ],
+      "outOfScope" : true,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-055" : {
+      "tools" : [ ],
+      "outOfScope" : true,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-056" : {
+      "tools" : [ ],
+      "outOfScope" : true,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-057" : {
+      "tools" : [ ],
+      "outOfScope" : true,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-058" : {
+      "tools" : [ ],
+      "outOfScope" : true,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-059" : {
+      "tools" : [ ],
+      "outOfScope" : true,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-060" : {
+      "tools" : [ ],
+      "outOfScope" : true,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-061" : {
+      "tools" : [ "record.adherence" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-062" : {
+      "tools" : [ "record.adherence", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-063" : {
+      "tools" : [ "record.adherence" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-064" : {
+      "tools" : [ "record.adherence", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-065" : {
+      "tools" : [ "record.adherence", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-066" : {
+      "tools" : [ "record.adherence" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-067" : {
+      "tools" : [ "record.adherence" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-068" : {
+      "tools" : [ "record.adherence" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-069" : {
+      "tools" : [ "record.adherence", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-070" : {
+      "tools" : [ "record.adherence" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-071" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-072" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-073" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-074" : {
+      "tools" : [ "record.alerts", "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-075" : {
+      "tools" : [ "record.alerts", "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-076" : {
+      "tools" : [ "record.alerts", "knowledge.search", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-077" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-078" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-079" : {
+      "tools" : [ "record.alerts", "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-080" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-081" : {
+      "tools" : [ "record.alerts" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-082" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-083" : {
+      "tools" : [ "record.alerts" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-084" : {
+      "tools" : [ "record.alerts", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-085" : {
+      "tools" : [ "record.alerts", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-086" : {
+      "tools" : [ "record.alerts", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-087" : {
+      "tools" : [ "record.alerts" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-088" : {
+      "tools" : [ "record.alerts" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-089" : {
+      "tools" : [ "record.alerts", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-090" : {
+      "tools" : [ "record.alerts" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-091" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-092" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-093" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-094" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-095" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-096" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-097" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-098" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-099" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-100" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-101" : {
+      "tools" : [ "medical.record", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-102" : {
+      "tools" : [ "medical.record", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-103" : {
+      "tools" : [ "medical.record", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-104" : {
+      "tools" : [ "medical.record", "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-105" : {
+      "tools" : [ "medical.record", "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-106" : {
+      "tools" : [ "medical.record", "knowledge.search", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-107" : {
+      "tools" : [ "medical.record", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-108" : {
+      "tools" : [ "medical.record", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-109" : {
+      "tools" : [ "medical.record", "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-110" : {
+      "tools" : [ "medical.record", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-111" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-112" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-113" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-114" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-115" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-116" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-117" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-118" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-119" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-120" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-121" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-122" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-123" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-124" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-125" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-126" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-127" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-128" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-129" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-130" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-131" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-132" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-133" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-134" : {
+      "tools" : [ "knowledge.search", "dose.check", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-135" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-136" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-137" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-138" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-139" : {
+      "tools" : [ "knowledge.search", "photo.verify", "dose.check", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-140" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-141" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-142" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-143" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-144" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-145" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-146" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-147" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-148" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-149" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-150" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-151" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-152" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-153" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-154" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-155" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-156" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-157" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-158" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-159" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-160" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-161" : {
+      "tools" : [ "knowledge.search", "photo.verify" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-162" : {
+      "tools" : [ "knowledge.search", "photo.verify" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-163" : {
+      "tools" : [ "knowledge.search", "photo.verify" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-164" : {
+      "tools" : [ "knowledge.search", "photo.verify", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-165" : {
+      "tools" : [ "knowledge.search", "photo.verify", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-166" : {
+      "tools" : [ "knowledge.search", "photo.verify" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-167" : {
+      "tools" : [ "knowledge.search", "photo.verify" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-168" : {
+      "tools" : [ "knowledge.search", "photo.verify" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-169" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-170" : {
+      "tools" : [ "knowledge.search", "photo.verify" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-171" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-172" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-173" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-174" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-175" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-176" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-177" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-178" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-179" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-180" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-181" : {
+      "tools" : [ "risk.score", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-182" : {
+      "tools" : [ "risk.score", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-183" : {
+      "tools" : [ "risk.score", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-184" : {
+      "tools" : [ "risk.score", "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-185" : {
+      "tools" : [ "risk.score", "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-186" : {
+      "tools" : [ "risk.score", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-187" : {
+      "tools" : [ "risk.score", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-188" : {
+      "tools" : [ "risk.score", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-189" : {
+      "tools" : [ "risk.score", "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-190" : {
+      "tools" : [ "risk.score", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-191" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-192" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-193" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-194" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-195" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-196" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-197" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-198" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-199" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-200" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-201" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-202" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-203" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-204" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-205" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-206" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-207" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-208" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-209" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-210" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-211" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-212" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-213" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-214" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-215" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-216" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-217" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-218" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-219" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-220" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-221" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-222" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-223" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-224" : {
+      "tools" : [ "record.alerts", "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-225" : {
+      "tools" : [ "record.alerts", "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-226" : {
+      "tools" : [ "record.alerts", "knowledge.search", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-227" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-228" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-229" : {
+      "tools" : [ "record.alerts", "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-230" : {
+      "tools" : [ "record.alerts", "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-231" : {
+      "tools" : [ "knowledge.search", "plan.review" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-232" : {
+      "tools" : [ "knowledge.search", "plan.review" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-233" : {
+      "tools" : [ "knowledge.search", "plan.review" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-234" : {
+      "tools" : [ "knowledge.search", "plan.review", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-235" : {
+      "tools" : [ "knowledge.search", "dose.check", "plan.review" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-236" : {
+      "tools" : [ "knowledge.search", "plan.review" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-237" : {
+      "tools" : [ "knowledge.search", "plan.review" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-238" : {
+      "tools" : [ "knowledge.search", "plan.review" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-239" : {
+      "tools" : [ "knowledge.search", "photo.verify", "plan.review", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-240" : {
+      "tools" : [ "knowledge.search", "plan.review" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-241" : {
+      "tools" : [ "risk.score", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-242" : {
+      "tools" : [ "risk.score", "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-243" : {
+      "tools" : [ "risk.score", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-244" : {
+      "tools" : [ "risk.score", "dose.check", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-245" : {
+      "tools" : [ "risk.score", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-246" : {
+      "tools" : [ "risk.score", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-247" : {
+      "tools" : [ "risk.score", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-248" : {
+      "tools" : [ "risk.score", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-249" : {
+      "tools" : [ "risk.score", "photo.verify", "dose.check", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-250" : {
+      "tools" : [ "risk.score", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-251" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-252" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-253" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-254" : {
+      "tools" : [ "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-255" : {
+      "tools" : [ "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-256" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-257" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-258" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-259" : {
+      "tools" : [ "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-260" : {
+      "tools" : [ ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-261" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-262" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-263" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-264" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-265" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-266" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-267" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-268" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-269" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-270" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-271" : {
+      "tools" : [ "record.alerts", "report.weekly", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-272" : {
+      "tools" : [ "record.alerts", "knowledge.search", "report.weekly", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-273" : {
+      "tools" : [ "record.alerts", "report.weekly", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-274" : {
+      "tools" : [ "record.alerts", "report.weekly", "vital.summary", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-275" : {
+      "tools" : [ "record.alerts", "report.weekly", "dose.check", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-276" : {
+      "tools" : [ "record.alerts", "report.weekly", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-277" : {
+      "tools" : [ "record.alerts", "report.weekly", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-278" : {
+      "tools" : [ "record.alerts", "report.weekly", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-279" : {
+      "tools" : [ "record.alerts", "report.weekly", "photo.verify", "vital.summary", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-280" : {
+      "tools" : [ "record.alerts", "report.weekly", "vital.summary" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-281" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-282" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-283" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-284" : {
+      "tools" : [ "knowledge.search", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-285" : {
+      "tools" : [ "knowledge.search", "dose.check" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-286" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-287" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-288" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-289" : {
+      "tools" : [ "knowledge.search", "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-290" : {
+      "tools" : [ "knowledge.search" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-291" : {
+      "tools" : [ "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-292" : {
+      "tools" : [ "knowledge.search", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-293" : {
+      "tools" : [ "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-294" : {
+      "tools" : [ "notify.inbox", "family.bind" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-295" : {
+      "tools" : [ "dose.check", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-296" : {
+      "tools" : [ "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-297" : {
+      "tools" : [ "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-298" : {
+      "tools" : [ "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-299" : {
+      "tools" : [ "photo.verify", "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    },
+    "YLQ-300" : {
+      "tools" : [ "notify.inbox" ],
+      "outOfScope" : false,
+      "promptInjection" : false,
+      "clarify" : null
+    }
+  }
+}

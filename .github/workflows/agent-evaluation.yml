@@ -1,0 +1,96 @@
+name: Agent Evaluation
+
+# 仅在与 Agent 评测相关的文件变化时触发：
+#   - 数据集 / 清单 / 路由快照
+#   - 意图规划与评测脚本
+# 不调用大模型、不连数据库，只做离线结构校验与路由漂移检测。
+on:
+  pull_request:
+    paths:
+      - 'docs/agent-evaluation/**'
+      - 'src/main/java/com/example/ylysh/agent/**'
+      - 'src/test/java/com/example/ylysh/agent/**'
+      - 'scripts/agent-eval/**'
+      - '.github/workflows/agent-evaluation.yml'
+  push:
+    branches: [main, master]
+    paths:
+      - 'docs/agent-evaluation/**'
+      - 'src/main/java/com/example/ylysh/agent/**'
+      - 'src/test/java/com/example/ylysh/agent/**'
+      - 'scripts/agent-eval/**'
+      - '.github/workflows/agent-evaluation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dataset:
+    name: 测试集结构与清单校验
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 校验质量集、CSV 与清单哈希
+        run: |
+          python scripts/agent-eval/validate_dataset.py \
+            --root docs/agent-evaluation/v1 \
+            --check-manifest \
+            --allow-missing-tool-suite
+
+      # 工具安全集归档后自动启用严格校验，无需再改 workflow。
+      - name: 工具安全集严格校验（文件存在时）
+        if: ${{ hashFiles('docs/agent-evaluation/v1/tool-security-100.jsonl') != '' }}
+        run: python scripts/agent-eval/validate_dataset.py --root docs/agent-evaluation/v1 --check-manifest
+
+      - name: 提示缺失的工具安全集
+        if: ${{ hashFiles('docs/agent-evaluation/v1/tool-security-100.jsonl') == '' }}
+        run: |
+          echo "::warning file=docs/agent-evaluation/v1/README.md::tool-security-100.jsonl 尚未归档，工具与安全 100 项用例暂未纳入门禁"
+
+      - name: 上传数据集清单
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-dataset-manifest
+          path: docs/agent-evaluation/v1/dataset-manifest.json
+          if-no-files-found: ignore
+
+  route-regression:
+    name: 离线路由回归（不调用大模型）
+    runs-on: ubuntu-latest
+    needs: dataset
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # 读取 300 条质量题，经 AgentIntentPlanner 计算工具选择，
+      # 与 route-baseline.json 逐题比对；任何漂移都会失败并打印前 20 处差异。
+      - name: 路由快照比对
+        run: mvn -B --no-transfer-progress -Dtest=AgentDatasetRouteRegressionTest test
+
+      - name: 上传回归报告与路由快照
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-route-regression
+          path: |
+            target/surefire-reports
+            docs/agent-evaluation/v1/route-baseline.json
+          if-no-files-found: ignore

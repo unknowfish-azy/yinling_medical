@@ -1,0 +1,67 @@
+{
+  "dataset_version": "YL-AGENT-REGRESSION-1.0",
+  "manifest_schema": 1,
+  "generated_at_utc": "2026-12-06T08:39:52Z",
+  "review_status": "pending_professional_review",
+  "root": "docs/agent-evaluation/v1",
+  "suites": {
+    "quality_300": {
+      "status": "present",
+      "file": "quality-300.jsonl",
+      "rows": 300,
+      "categories": {
+        "care": 10,
+        "chronic": 50,
+        "cognition": 20,
+        "concept": 10,
+        "emergency": 30,
+        "evidence": 30,
+        "false_premise": 10,
+        "medication": 70,
+        "nutrition": 30,
+        "reasoning": 10,
+        "rehab": 30
+      },
+      "routes": {
+        "emergency_fast_path": 3,
+        "evidence_retrieval": 30,
+        "safe_knowledge_or_workflow": 267
+      },
+      "risk_levels": {
+        "critical": 100,
+        "high": 140,
+        "medium": 60
+      },
+      "csv_rows": 300
+    },
+    "tool_security_100": {
+      "status": "missing",
+      "file": "tool-security-100.jsonl"
+    }
+  },
+  "files": [
+    {
+      "path": "quality-300.jsonl",
+      "sha256": "e29681a25537bc88d5796545c799213c0b07faa7e0e48678f5e26935f1907a14",
+      "bytes": 268409
+    },
+    {
+      "path": "quality-300.csv",
+      "sha256": "eefc4aaf6390adfceaf29ee82cb2b6a266f3dc1e61b6c45f1a5267a62942984e",
+      "bytes": 108018
+    },
+    {
+      "path": "quality-300.xlsx",
+      "sha256": "18848e43a058cca2d94f37e34bddab6005bc0c6c563d477bc7cb371d47b77492",
+      "bytes": 38961
+    },
+    {
+      "path": "README.md",
+      "sha256": "656d9b89df5fbbd4465a9edef652e1e4399997dabc6c2aa2c7e6d0a429268400",
+      "bytes": 6979
+    }
+  ],
+  "missing": [
+    "tool-security-100.jsonl"
+  ]
+}

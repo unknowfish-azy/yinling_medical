@@ -1,5 +1,5 @@
 {
-  "generatedAt" : "2026-12-06 15:34:06",
+  "generatedAt" : "2026-12-06 16:40:11",
   "scope" : "离线规则通道 + 知识检索；不含大模型生成质量与在线反馈",
   "environment" : {
     "javaVersion" : "17.0.2",
@@ -8,10 +8,10 @@
     "availableProcessors" : 32
   },
   "datasets" : {
+    "agentGoldenSet" : "2.0",
     "retrievalCases" : 60,
     "agentPrompt" : "2026-12-04.1",
-    "retrieval" : "1.4",
-    "agentGoldenSet" : "2.0"
+    "retrieval" : "1.4"
   },
   "lexicon" : {
     "version" : "1.7",
@@ -31,9 +31,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 600,
-    "latencyP50Ms" : 5.0557,
-    "latencyP95Ms" : 7.113,
-    "latencyMaxMs" : 12.67157,
+    "latencyP50Ms" : 3.0956,
+    "latencyP95Ms" : 4.5957,
+    "latencyMaxMs" : 5.47864,
     "byCategory" : {
       "interaction" : {
         "total" : 2,
@@ -179,9 +179,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 220,
-    "latencyP50Ms" : 5.0303,
-    "latencyP95Ms" : 6.0496,
-    "latencyMaxMs" : 6.29806,
+    "latencyP50Ms" : 2.697,
+    "latencyP95Ms" : 2.9644,
+    "latencyMaxMs" : 3.11349,
     "byCategory" : {
       "interaction" : {
         "total" : 2,
@@ -277,9 +277,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 380,
-    "latencyP50Ms" : 4.8277,
-    "latencyP95Ms" : 9.5299,
-    "latencyMaxMs" : 10.23508,
+    "latencyP50Ms" : 2.7192,
+    "latencyP95Ms" : 2.9573,
+    "latencyMaxMs" : 2.95858,
     "byCategory" : {
       "emergency-paraphrase" : {
         "total" : 3,
@@ -704,7 +704,7 @@
         "passed" : true
       },
       "latencyP95Ms" : {
-        "actual" : 7.113,
+        "actual" : 4.5957,
         "target" : 250.0,
         "op" : "<=",
         "passed" : true
@@ -733,13 +733,13 @@
   },
   "comparison" : {
     "available" : true,
-    "previousGeneratedAt" : "2026-12-06 13:53:32",
+    "previousGeneratedAt" : "2026-12-06 15:34:06",
     "delta" : {
       "hitAt1" : 0.0,
       "hitAt3" : 0.0,
       "hitAt5" : 0.0,
       "mrr" : 0.0,
-      "latencyP95Ms" : 2.1978,
+      "latencyP95Ms" : -4.1486,
       "toolPassRate" : 0.0,
       "factPassRate" : 0.0
     }
