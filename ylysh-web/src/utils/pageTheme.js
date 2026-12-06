@@ -19,6 +19,7 @@ const GROUP_META = {
 // 每页一个主色：同组共享纹理，颜色区分页面，避免整站一片青绿。
 // 统一压深、降饱和，和暖白纸底放在一起更像医疗品牌，而不是后台模板。
 const PAGES = {
+  '/guardian': { group: 'overview', accent: '#0f8a7c' },
   '/home': { group: 'overview', accent: '#0f766e' },
   '/dashboard': { group: 'overview', accent: '#1d6fb8' },
   '/agent': { group: 'overview', accent: '#7c5cd6' },
@@ -49,6 +50,7 @@ const PAGES = {
   '/community-care': { group: 'people', accent: '#0f8a6a' },
   '/care': { group: 'people', accent: '#d64b7f' },
   '/caregiver': { group: 'people', accent: '#9a5cd6' },
+  '/guardian-modes': { group: 'people', accent: '#0f8a7c' },
   '/notify-settings': { group: 'people', accent: '#566761' },
   '/elders': { group: 'people', accent: '#0f766e' },
   '/audit': { group: 'people', accent: '#5b6b66' },

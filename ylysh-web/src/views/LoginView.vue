@@ -208,9 +208,9 @@ async function submitRegister() {
   <AuthShell
     portal="家属端"
     tone="ios"
-    title="每一次按时吃药，家里人都看得见"
-    subtitle="家人、社区与 AI 一起守护老人用药，漏服第一时间提醒，异常自动升级。"
-    :features="['语音确认与否定词拦截', '漏服预警自动通知家属', '家庭协作与就诊报告']"
+    title="让风险主动浮现，让干预协同发生"
+    subtitle="AI 多人群数字孪生主动守护平台：以老年多重用药安全为首个验证场景，老人、家属、社区与专业角色共用一张守护视图。"
+    :features="['数字孪生主动感知风险', '老年多重用药安全守护', '多角色协同任务闭环']"
   >
     <el-alert
         v-if="consentDeclined"

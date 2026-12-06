@@ -12,6 +12,7 @@ import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.HuaweiCloudService;
 import com.example.ylysh.service.IdempotencyService;
 import com.example.ylysh.service.VoiceRecordService;
+import com.example.ylysh.service.nurse.MedicationNegation;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -51,9 +52,7 @@ public class VoiceRecordController {
      */
     private static final Pattern CONFIRM_PATTERN = Pattern.compile("(吃|服)(药|用)?(了|过|完|啦)");
 
-    /** 否定/未服药说法：命中即不打卡，并生成家属预警 */
-    private static final List<String> NEGATION_KEYWORDS = List.of(
-            "没吃", "还没吃", "没有吃", "不想吃", "不愿意吃", "吃不下", "忘记吃", "忘吃", "没服药", "未服药");
+    /** 否定/未服药说法由 MedicationNegation 统一识别，命中即不打卡，并生成家属预警 */
 
     private final VoiceRecordService voiceRecordService;
     private final HuaweiCloudService huaweiCloudService;
@@ -493,10 +492,6 @@ public class VoiceRecordController {
      * 返回命中的否定词，未命中返回 null。
      */
     private String matchNegation(String asrText) {
-        if (asrText == null || asrText.isBlank()) {
-            return null;
-        }
-        String normalized = asrText.replaceAll("\\s+", "");
-        return NEGATION_KEYWORDS.stream().filter(normalized::contains).findFirst().orElse(null);
+        return MedicationNegation.find(asrText);
     }
 }

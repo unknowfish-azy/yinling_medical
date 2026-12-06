@@ -24,7 +24,8 @@ const EXTERNAL_URL = Boolean(process.env.A11Y_BASE_URL)
 const PAGES = [
   { name: 'family-home', path: '/home', identity: 'family' },
   { name: 'family-records', path: '/records', identity: 'family' },
-  { name: 'elder-confirm', path: '/elderly', identity: 'elder' }
+  { name: 'elder-confirm', path: '/elderly', identity: 'elder' },
+  { name: 'guardian-space', path: '/guardian', identity: 'elder' }
 ]
 
 const TODAY = new Date().toISOString().slice(0, 10)

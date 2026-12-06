@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T01:12:55.909Z",
+  "generatedAt": "2026-12-06T10:14:58.137Z",
   "baseUrl": "http://127.0.0.1:4175",
   "standard": "WCAG 2.1 A/AA (axe-core)",
   "gate": {
@@ -22,6 +22,12 @@
     {
       "page": "elder-confirm",
       "path": "/elderly",
+      "violations": [],
+      "consoleErrors": []
+    },
+    {
+      "page": "guardian-space",
+      "path": "/guardian",
       "violations": [],
       "consoleErrors": []
     }

@@ -44,10 +44,10 @@ async function submit() {
     }
     setElderAuth(body.data || {})
     // 老人端字少、动作慢一点，看得清再进页面
-    playEntryTransition(() => router.replace(route.query.redirect || '/elderly'), {
+    playEntryTransition(() => router.replace(route.query.redirect || '/guardian'), {
       name: body.data?.user?.name || '',
       portal: '老人端',
-      hint: '正在打开今天的用药确认',
+      hint: '正在打开您的数字守护空间',
       accent: 'amber',
       minDuration: 1600
     })
@@ -66,7 +66,7 @@ async function submit() {
         <div class="logo">药</div>
         <div>
           <h1>银铃药守</h1>
-          <p>老人端 · 今日用药确认</p>
+          <p>数字守护空间 · 长者守护</p>
         </div>
       </div>
 

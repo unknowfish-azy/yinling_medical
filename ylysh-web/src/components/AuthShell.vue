@@ -1,11 +1,14 @@
 <script setup>
 defineProps({
   portal: { type: String, default: '家属端' },
-  title: { type: String, default: '让每一次用药，都有家人守护' },
-  subtitle: { type: String, default: '连接老人、家属与社区，把用药确认变成安心的日常。' },
+  title: { type: String, default: '让风险主动浮现，让干预协同发生' },
+  subtitle: {
+    type: String,
+    default: 'AI 多人群数字孪生主动守护平台，以老年多重用药安全为首个验证场景。'
+  },
   features: {
     type: Array,
-    default: () => ['语音确认与否定词拦截', '漏服预警自动通知家属', '社区协同与安全审计']
+    default: () => ['数字孪生主动感知风险', '多智能体协同干预', '家庭 · 社区 · 专业角色共治']
   },
   brand: { type: String, default: '银铃药守' },
   // 管理端/社区端使用冷色玻璃，家属端与老人端保持暖纸
@@ -28,7 +31,7 @@ defineProps({
       </div>
 
       <div class="brand-copy">
-        <p class="brand-eyebrow">AGING CARE · MEDICATION SAFETY</p>
+        <p class="brand-eyebrow">DIGITAL TWIN GUARDIAN · PROACTIVE CARE</p>
         <h1>{{ title }}</h1>
         <p class="brand-sub">{{ subtitle }}</p>
       </div>
@@ -41,11 +44,13 @@ defineProps({
       </ul>
 
       <div class="brand-foot">
-        <span>适老化用药安全</span>
+        <span>长者守护</span>
         <span class="sep"></span>
-        <span>家属协同</span>
+        <span>家庭协同</span>
         <span class="sep"></span>
-        <span>社区干预</span>
+        <span>社区照护</span>
+        <span class="sep"></span>
+        <span>专业支持</span>
       </div>
     </aside>
 

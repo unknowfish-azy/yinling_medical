@@ -130,15 +130,15 @@ const todayText = new Date().toLocaleDateString('zh-CN', {
 const menuGroups = [
   {
     key: 'overview',
-    title: '概览',
-    short: '概览',
+    title: '智能指挥中心',
+    short: '指挥中心',
     desc: '看板与智能体',
     icon: HomeFilled,
     items: [
-      { path: '/home', label: '智能入口', icon: HomeFilled },
-      { path: '/dashboard', label: '数据看板', icon: DataBoard },
-      { path: '/agent', label: '照护决策智能体', icon: ChatDotRound },
-      { path: '/tasks', label: '智能体任务中心', icon: Tickets },
+      { path: '/home', label: '数字守护空间入口', icon: HomeFilled },
+      { path: '/dashboard', label: '成人管理总览', icon: DataBoard },
+      { path: '/agent', label: 'AI 守护伙伴', icon: ChatDotRound },
+      { path: '/tasks', label: '协同任务中心', icon: Tickets },
       { path: '/weekly', label: '健康周报', icon: Document },
       { path: '/medical-report', label: '就诊报告', icon: TrendCharts },
       { path: '/cases', label: '病例档案', icon: FolderOpened },
@@ -148,8 +148,8 @@ const menuGroups = [
   },
   {
     key: 'knowledge',
-    title: '用药知识',
-    short: '知识',
+    title: '循证知识中心',
+    short: '知识中心',
     desc: '图谱与演练',
     icon: Collection,
     items: [
@@ -162,8 +162,8 @@ const menuGroups = [
   },
   {
     key: 'care',
-    title: '用药照护',
-    short: '照护',
+    title: '风险与健康管理',
+    short: '健康管理',
     desc: '计划与记录',
     icon: AlarmClock,
     items: [
@@ -179,25 +179,26 @@ const menuGroups = [
   },
   {
     key: 'alert',
-    title: '预警呼救',
-    short: '预警',
+    title: '主动风险干预',
+    short: '风险干预',
     desc: '异常与 SOS',
     icon: Warning,
     items: [
-      { path: '/alerts', label: '异常预警监控', icon: Warning },
+      { path: '/alerts', label: '主动风险中心', icon: Warning },
       { path: '/emergency', label: '紧急呼救监控', icon: Bell }
     ]
   },
   {
     key: 'people',
-    title: '协同与账号',
-    short: '协同',
+    title: '多角色协同',
+    short: '多角色',
     desc: '家庭与隐私',
     icon: User,
     items: [
       { path: '/community-care', label: '社区关怀', icon: OfficeBuilding },
       { path: '/care', label: '家庭协作', icon: User },
       { path: '/caregiver', label: '照护者支持', icon: Sunny },
+      { path: '/guardian-modes', label: '守护模式配置', icon: Setting },
       { path: '/notify-settings', label: '通知设置', icon: Setting },
       { path: '/elders', label: '老人绑定', icon: User },
       { path: '/audit', label: '隐私与访问记录', icon: Lock }

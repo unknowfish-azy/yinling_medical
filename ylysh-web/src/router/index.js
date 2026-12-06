@@ -263,6 +263,21 @@ const routes = [
     meta: { title: 'IoT 设备管理', requiresAdmin: true, hideContext: true }
   },
   {
+    // 家属端多人群守护模式配置：本地演示配置，后端人群策略尚未接入
+    path: '/guardian-modes',
+    name: 'GuardianModeSettings',
+    component: () => import('../views/GuardianModeSettings.vue'),
+    meta: { title: '守护模式配置' }
+  },
+  {
+    // 数字守护空间：老人端主入口，只有「用药确认 / 紧急呼救 / 语音问答」三个操作
+    path: '/guardian',
+    name: 'GuardianSpace',
+    component: () => import('../views/GuardianSpace.vue'),
+    meta: { title: '数字守护空间', standalone: true, requiresElder: true }
+  },
+  {
+    // 旧版完整功能页保留，作为守护空间里「用药确认完整页」的落地页
     path: '/elderly',
     name: 'ElderlyConfirm',
     component: () => import('../views/ElderlyConfirm.vue'),
@@ -332,7 +347,7 @@ router.beforeEach(async (to, from) => {
 
 router.afterEach((to) => {
   const title = to.meta.title
-  document.title = title ? `${title} · 银铃药守` : '银铃药守 · 照护决策智能体'
+  document.title = title ? `${title} · 银铃药守` : '银铃药守 · AI 多人群数字孪生守护平台'
 })
 
 export default router

@@ -40,6 +40,7 @@ import {
   toBackendDateTime
 } from '../utils/offlineSos'
 import { clearElderAuth, getElderUser } from '../utils/auth'
+import { isMedicationNegation, isMedicationQuestion } from '../utils/nurseText'
 import { loadVoices, pickBestVoice } from '../utils/voicePicker'
 import ElderLocationCard from '../components/ElderLocationCard.vue'
 
@@ -496,9 +497,16 @@ async function refreshNurseContext() {
 async function sendNurseChat(text) {
   const content = (typeof text === 'string' ? text : chatInput.value).trim()
   if (!content || chatBusy.value) return
-  // 「我吃药了」优先按打卡处理；带“吗/没/忘”等疑问或否定仍走查询，避免误打卡
-  const isQuestion = /[吗么？?]|没有|没吃|忘/.test(content)
-  if (!isQuestion && SPEECH_CONFIRM_PATTERN.test(content) && pendingId.value) {
+  // 「我吃药了」优先按打卡处理；明确说「没吃药 / 忘记吃 / 漏服」走确认接口，
+  // 由后端否定词分支生成家属预警；带“吗/么”的疑问句才去查询，避免把反馈当查询。
+  const negation = isMedicationNegation(content)
+  if (negation && pendingId.value) {
+    chatInput.value = ''
+    await confirmByText(content)
+    return
+  }
+  const isQuestion = isMedicationQuestion(content)
+  if (!isQuestion && !negation && SPEECH_CONFIRM_PATTERN.test(content) && pendingId.value) {
     chatInput.value = ''
     await confirmByText(content)
     return
@@ -1259,7 +1267,8 @@ function startSpeechRecognition() {
       const text = (result?.[0]?.transcript || '').trim()
       if (!text) return
       speechText.value = text
-      if (SPEECH_CONFIRM_PATTERN.test(text)) {
+      // 否定反馈也要走确认接口：后端会生成家属预警，而不是提示老人重说
+      if (isMedicationNegation(text) || SPEECH_CONFIRM_PATTERN.test(text)) {
         confirmByText(text)
       } else {
         speechHint.value = `听到「${text}」，请说「我吃药了」`

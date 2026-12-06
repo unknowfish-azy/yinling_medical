@@ -237,6 +237,17 @@ public class ElderNurseService {
                     actions.add(action("skip", "已记录跳过"));
                 }
             }
+            case NOT_TAKEN -> {
+                Optional<VoiceRecord> pending = latestPending(elderId);
+                if (pending.isEmpty()) {
+                    reply = "好的，我记下了：您说还没吃药。现在没有等您确认的提醒，下一次提醒时请按时服药。";
+                } else {
+                    alertNotTaken(pending.get(), text, elder);
+                    escalate = "warning";
+                    reply = "好的，我记下了：您还没吃药。已经告诉家人了，现在就吃，吃完按一下大按钮。";
+                    actions.add(action("family", "已通知家属"));
+                }
+            }
             case NEXT_DOSE -> reply = nextDoseReply(elderId);
             case MED_INFO -> reply = medInfoReply(elderId);
             case TAKEN_TODAY -> reply = takenTodayReply(elderId, nickname);
@@ -561,6 +572,36 @@ public class ElderNurseService {
                 .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_PENDING)
                 .set(VoiceRecord::getSnoozedUntil, until));
         record.setSnoozedUntil(until);
+    }
+
+    private void alertNotTaken(VoiceRecord record, String reason, Elder elder) {
+        VoiceRecord.assertCanTransit(record.getStatus(), VoiceRecord.STATUS_ALERT);
+        boolean updated = voiceRecordService.update(Wrappers.<VoiceRecord>lambdaUpdate()
+                .eq(VoiceRecord::getId, record.getId())
+                .eq(VoiceRecord::getStatus, VoiceRecord.STATUS_PENDING)
+                .set(VoiceRecord::getStatus, VoiceRecord.STATUS_ALERT)
+                .set(VoiceRecord::getModerationResult, 1)
+                .set(VoiceRecord::getModerationLabel, "negation")
+                .set(VoiceRecord::getErrorMsg, "老人表示尚未服药：" + reason));
+        if (!updated) {
+            return;
+        }
+        record.setStatus(VoiceRecord.STATUS_ALERT);
+        record.setModerationResult(1);
+        record.setModerationLabel("negation");
+        record.setErrorMsg("老人表示尚未服药：" + reason);
+        doseTaskService.settle(record);
+        String name = elder == null || !StringUtils.hasText(elder.getName()) ? "老人" : elder.getName();
+        notificationService.notifyElderFamily(record.getElderId(), NotificationService.SEVERITY_WARNING,
+                "not-taken:" + record.getId(), "老人表示还没吃药",
+                name + " 告诉数字护士：「" + reason + "」。请尽快电话确认并提醒按时服药。");
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("type", "record-update");
+        payload.put("elderId", record.getElderId());
+        payload.put("recordId", record.getId());
+        payload.put("status", VoiceRecord.STATUS_ALERT);
+        eventStreamService.publishToUsers(
+                familyElderService.userIdsOfElder(record.getElderId()), "record", payload);
     }
 
     private void skipRecord(VoiceRecord record, String reason, Elder elder) {
