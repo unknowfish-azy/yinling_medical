@@ -33,6 +33,7 @@ data/
 scripts/env
 scripts/env.*
 !scripts/env.*.example
+!scripts/env.example
 scripts/agent-llm.env
 application-local.yml
 application-prod.yml
