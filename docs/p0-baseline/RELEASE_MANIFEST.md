@@ -81,7 +81,7 @@ KMS/Vault（目标，未接入）
 | Flyway | 生产 `31`，仓库 `36` | V32～V36 未部署，P0 阻断 |
 | 后端测试 | 862 通过 / 0 失败 / 2 跳过 | 2026-12-05 本地与 CI 口径 |
 | 前端测试 | 214 / 214 | 生产验收报告记录 |
-| 验收报告 | `docs/production-sync-acceptance-report-2026-12-05.md` | 生产同步验收 |
+| 验收报告 | `docs/release/production-sync-acceptance-report-2026-12-05.md` | 生产同步验收 |
 | 未关闭项 | HTTPS、KMS、隐私、OCR 真实药盒集、V32～V36、告警 | 见 `P0-GAP-MATRIX.md` |
 
 ## 五、P0 发布门禁

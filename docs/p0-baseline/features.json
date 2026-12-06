@@ -13,7 +13,7 @@
       "blockers": [],
       "code": ["src/main/java/com/example/ylysh/config/JwtUtil.java"],
       "tests": ["src/test/java/com/example/ylysh/config/AuthInterceptorTest.java"],
-      "docs": ["docs/production-env-inventory-2026-12-04.md"],
+      "docs": ["docs/release/production-env-inventory-2026-12-04.md"],
       "manualStatus": null
     },
     {
@@ -30,7 +30,7 @@
         "src/main/java/com/example/ylysh/service/FamilyElderService.java"
       ],
       "tests": [],
-      "docs": ["docs/production-env-inventory-2026-12-04.md"],
+      "docs": ["docs/release/production-env-inventory-2026-12-04.md"],
       "manualStatus": null
     },
     {
@@ -67,7 +67,7 @@
         "src/test/java/com/example/ylysh/service/DoseLedgerTest.java",
         "src/test/java/com/example/ylysh/service/DoseRulesTest.java"
       ],
-      "docs": ["docs/production-sync-acceptance-report-2026-12-05.md"],
+      "docs": ["docs/release/production-sync-acceptance-report-2026-12-05.md"],
       "manualStatus": null
     },
     {
@@ -81,7 +81,7 @@
       "blockers": [],
       "code": ["src/main/java/com/example/ylysh/service/MedicationMetrics.java"],
       "tests": ["src/test/java/com/example/ylysh/service/MedicationMetricsTest.java"],
-      "docs": ["docs/production-sync-acceptance-report-2026-12-05.md"],
+      "docs": ["docs/release/production-sync-acceptance-report-2026-12-05.md"],
       "manualStatus": null
     },
     {
@@ -95,7 +95,7 @@
       "blockers": [],
       "code": ["src/main/java/com/example/ylysh/service/DrugInteractionService.java"],
       "tests": ["src/test/java/com/example/ylysh/service/DrugInteractionServiceTest.java"],
-      "docs": ["docs/production-sync-acceptance-report-2026-12-05.md"],
+      "docs": ["docs/release/production-sync-acceptance-report-2026-12-05.md"],
       "manualStatus": null
     },
     {
@@ -336,7 +336,7 @@
       "blockers": ["当前仅 HTTP 80；HTTPS 依赖域名/备案"],
       "code": ["docker-compose.yml", "nginx.conf"],
       "tests": [],
-      "docs": ["docs/production-sync-acceptance-report-2026-12-05.md"],
+      "docs": ["docs/release/production-sync-acceptance-report-2026-12-05.md"],
       "manualStatus": "IMPLEMENTED"
     },
     {
@@ -350,7 +350,7 @@
       "blockers": ["前端 214 条验收需与当前仓库测试文件对齐"],
       "code": ["ylysh-web/src"],
       "tests": ["ylysh-web/src/composables/useIncrementalList.test.js"],
-      "docs": ["docs/production-sync-acceptance-report-2026-12-05.md"],
+      "docs": ["docs/release/production-sync-acceptance-report-2026-12-05.md"],
       "manualStatus": "IMPLEMENTED"
     },
     {

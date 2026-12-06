@@ -8,7 +8,7 @@
 | 密级 | 内部 |
 | 适用范围 | `47.110.73.0` 生产环境（Docker Compose） |
 | 关联发布 | `20261205-105500` |
-| 关联文档 | 《云服务平台功能同步执行报告》（`docs/feature-sync-report-2026-12-05.md`） |
+| 关联文档 | 《云服务平台功能同步执行报告》（`docs/release/feature-sync-report-2026-12-05.md`） |
 | 编制 | 运维组 |
 | 审核 | 技术负责人 |
 | 批准 | 项目负责人 |
@@ -488,7 +488,7 @@ docker logs --since 10m yinling-api 2>&1 | grep -cE 'ERROR|Exception:'
 
 | 证据 | 路径 |
 | --- | --- |
-| 功能同步执行报告 | `docs/feature-sync-report-2026-12-05.md` |
+| 功能同步执行报告 | `docs/release/feature-sync-report-2026-12-05.md` |
 | 发布归档 | `/opt/yinling/releases/20261205-105500/` |
 | 发布清单 | `…/REVISION` |
 | 归档校验和 | `…/SHA256SUMS` |
@@ -509,7 +509,7 @@ docker logs --since 10m yinling-api 2>&1 | grep -cE 'ERROR|Exception:'
 
 **前端（1）**：`ylysh-web/src/views/AgentAssistant.vue` 及构建产物。
 
-**文档（4）**：`docs/evaluation/baseline-report.*`、`docs/production-env-inventory-2026-12-04.md`。
+**文档（4）**：`docs/evaluation/baseline-report.*`、`docs/release/production-env-inventory-2026-12-04.md`。
 
 ## 附录 C：术语
 

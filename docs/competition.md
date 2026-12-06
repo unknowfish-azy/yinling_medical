@@ -354,7 +354,7 @@ mysql -uroot --default-character-set=utf8mb4 ylysh_db < sql/upgrade_agent_feedba
 mysql -uroot --default-character-set=utf8mb4 ylysh_db < sql/demo_risk_scenario.sql
 ```
 
-以上脚本均为幂等，可重复执行。启用 Flyway 时 `V9__agent_feedback.sql` 会自动创建反馈表，手动脚本仅用于未启用 Flyway 的已有库或便携版；Flyway 基线见 `docs/deployment-checklist.md`。
+以上脚本均为幂等，可重复执行。启用 Flyway 时 `V9__agent_feedback.sql` 会自动创建反馈表，手动脚本仅用于未启用 Flyway 的已有库或便携版；Flyway 基线见 `docs/release/deployment-checklist.md`。
 
 ### 容器化
 

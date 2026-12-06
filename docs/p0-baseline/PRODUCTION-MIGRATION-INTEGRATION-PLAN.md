@@ -33,7 +33,7 @@
 
 | 项目 | 当前值 | 目标值 | 证据来源 |
 | --- | --- | --- | --- |
-| 生产主机 | `47.110.73.0`，约 1.75 GB 内存 / 40 GB 磁盘 | 不变 | `production-env-inventory-2026-12-04.md` |
+| 生产主机 | `47.110.73.0`，约 1.75 GB 内存 / 40 GB 磁盘 | 不变 | `docs/release/production-env-inventory-2026-12-04.md` |
 | 容器 | `yinling-api`、`yinling-mysql`、`yinling-web` | 增加临时 `yinling-api-canary` | 发布验收报告 |
 | Spring Profile | `prod` | `prod` | `.env` / 容器环境 |
 | 数据库 | `ylysh_db`，Flyway `31` | Flyway `36` | `flyway_schema_history` |

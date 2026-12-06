@@ -56,7 +56,7 @@
 - 后端测试 3 个：`KnowledgeLexiconTest`、`CareKnowledgeServiceTest`、`VoiceCommandServiceTest`
 - 资源 5 个：`knowledge/care-knowledge.md`、`knowledge/knowledge-lexicon.json`、`evaluation/retrieval-golden-set.json`、`application-dev.yml`、`static/index.html`
 - 前端 1 个：`ylysh-web/src/views/AgentAssistant.vue`
-- 文档/评测产物 4 个：`docs/evaluation/baseline-report.*`、`docs/production-env-inventory-2026-12-04.md`
+- 文档/评测产物 4 个：`docs/evaluation/baseline-report.*`、`docs/release/production-env-inventory-2026-12-04.md`
 - 开发/部署模板 2 个：根目录 `docker-compose.yml`、`.deploy/server/docker-compose.yml`（本地开发编排，**未覆盖生产编排**）
 
 **新增（5 个）**

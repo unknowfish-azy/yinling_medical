@@ -39,7 +39,7 @@
         "src/test/java/com/example/ylysh/config/AuthInterceptorTest.java"
       ],
       "docs": [
-        "docs/production-env-inventory-2026-12-04.md"
+        "docs/release/production-env-inventory-2026-12-04.md"
       ],
       "acceptance": "无 token 401；过期 token 拒绝；角色越权拒绝"
     },
@@ -59,7 +59,7 @@
       ],
       "tests": [],
       "docs": [
-        "docs/production-env-inventory-2026-12-04.md"
+        "docs/release/production-env-inventory-2026-12-04.md"
       ],
       "acceptance": "家属只能访问已绑定老人；未绑定返回拒绝"
     },
@@ -106,7 +106,7 @@
         "src/test/java/com/example/ylysh/service/DoseRulesTest.java"
       ],
       "docs": [
-        "docs/production-sync-acceptance-report-2026-12-05.md"
+        "docs/release/production-sync-acceptance-report-2026-12-05.md"
       ],
       "acceptance": "终态不可回退；漏服与跳过可区分；权限校验通过"
     },
@@ -127,7 +127,7 @@
         "src/test/java/com/example/ylysh/service/MedicationMetricsTest.java"
       ],
       "docs": [
-        "docs/production-sync-acceptance-report-2026-12-05.md"
+        "docs/release/production-sync-acceptance-report-2026-12-05.md"
       ],
       "acceptance": "指标口径与剂次台账一致；空数据不报错"
     },
@@ -148,7 +148,7 @@
         "src/test/java/com/example/ylysh/service/DrugInteractionServiceTest.java"
       ],
       "docs": [
-        "docs/production-sync-acceptance-report-2026-12-05.md"
+        "docs/release/production-sync-acceptance-report-2026-12-05.md"
       ],
       "acceptance": "命中规则可解释；无规则时不误报；安全视图不输出处方"
     },
@@ -487,7 +487,7 @@
       ],
       "tests": [],
       "docs": [
-        "docs/production-sync-acceptance-report-2026-12-05.md"
+        "docs/release/production-sync-acceptance-report-2026-12-05.md"
       ],
       "acceptance": "健康检查 200；发布目录可回滚；HTTPS 生效"
     },
@@ -511,7 +511,7 @@
         "ylysh-web/src/composables/useIncrementalList.test.js"
       ],
       "docs": [
-        "docs/production-sync-acceptance-report-2026-12-05.md"
+        "docs/release/production-sync-acceptance-report-2026-12-05.md"
       ],
       "acceptance": "核心路由可用；权限菜单正确；构建成功"
     },

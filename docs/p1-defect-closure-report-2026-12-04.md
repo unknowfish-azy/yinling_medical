@@ -427,7 +427,7 @@ Edge 与 Chrome 各执行 6 项，全部通过：
 | P1-20261204-02 | `AgentAnswerCache`、`AgentEvidenceChain`、`CareAgentService` | `AgentAnswerCacheTest`（2 条）、`AgentEvidenceChainTest`（5 条） | 二次 SSE `cached=true` 且含 evidence/citations/verification |
 | P1-20261204-03 | `useIncrementalList`、`KnowledgeReview` | `useIncrementalList.test.js`（4 条）、`review-scroll-check.mjs`（12 项） | 8→16→24、按钮兜底、空列表、中断判定 |
 
-详细修复过程与逐项证据见 [P1 修复与验证结果说明](file:///e:/ICT/Medical/docs/p1-repair-verification-2026-12-04.md) 与 [全量回归测试报告](file:///e:/ICT/Medical/docs/full-regression-report-2026-12-04.md)。
+详细修复过程与逐项证据见 [P1 修复与验证结果说明](file:///e:/ICT/Medical/docs/p1-repair-verification-2026-12-04.md) 与 [全量回归测试报告](file:///e:/ICT/Medical/docs/release/full-regression-report-2026-12-04.md)。
 
 ---
 
@@ -488,7 +488,7 @@ pwsh -File scripts/agent-baseline/run.ps1
 ### 7.3 文档索引
 
 1. [P1 修复与验证结果说明](file:///e:/ICT/Medical/docs/p1-repair-verification-2026-12-04.md)
-2. [全量回归测试报告](file:///e:/ICT/Medical/docs/full-regression-report-2026-12-04.md)
+2. [全量回归测试报告](file:///e:/ICT/Medical/docs/release/full-regression-report-2026-12-04.md)
 3. [测试环境说明](file:///e:/ICT/Medical/docs/test-environment-eval-2026-12-03.md)
 4. [P0 修复报告](file:///e:/ICT/Medical/docs/p0-repair-report-2026-12-03.md)
 

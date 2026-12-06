@@ -48,7 +48,7 @@
 | 项目 | 规则 |
 | --- | --- |
 | 存储位置 | `docs/release/`（仓库内，纳入版本管理） |
-| 命名规则 | 小写英文短横线 + 日期后缀，与 `docs/` 现有文档一致（如 `production-sync-report-2026-12-05.md`） |
+| 命名规则 | 小写英文短横线 + 日期后缀，与 `docs/` 现有文档一致（如 `docs/release/production-sync-report-2026-12-05.md`） |
 | 版本号规则 | 文件名末位日期即版本日期；同主题多版本按日期递进，不覆盖历史文件 |
 | 归档时间节点 | 2026-12-06 10:14 完成归档并提交 `6ed15ad` |
 
@@ -219,7 +219,7 @@ ylysh-web/src/views/RecordList.vue
 1. 工作区仍有其他进行中的代码改动（控制器、前端页面等），未纳入本批提交，需另行确认后再入库。
 2. `docs/evaluation/*` 与部分评测报告由测试流程自动刷新，每次 `mvn test` 可能产生新改动。
 3. AtomGit 远端凭据失效，`origin/main` 落后 24 个提交，需更新令牌后才能同步。
-4. 服务器侧存在高危项（CentOS 7 EOL），见 `docs/ops/server-inspection-summary-2026-12-06.md`，与本次代码同步无关但需跟进。
+4. 服务器侧存在高危项（CentOS 7 EOL），见 `docs/release/server-inspection-summary-2026-12-06.md`，与本次代码同步无关但需跟进。
 
 ### 5.3 后续维护建议
 

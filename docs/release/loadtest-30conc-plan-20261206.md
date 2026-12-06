@@ -7,8 +7,8 @@
 | 编制日期 | 2026-12-06 |
 | 压测目标环境 | `47.110.73.0` / `/opt/yinling` / Docker Compose（生产实例） |
 | 压测入口 | `http://127.0.0.1/backend`（经 Nginx → `yinling-api` → `yinling-mysql`，真实链路） |
-| 关联文档 | [PRODUCTION-MIGRATION-INTEGRATION-SUMMARY-REPORT-20261206.md](../p0-baseline/PRODUCTION-MIGRATION-INTEGRATION-SUMMARY-REPORT-20261206.md) |
-| 执行结论 | 见 [压测结果报告](loadtest-30conc-report-20261206.md) |
+| 关联文档 | [PRODUCTION-MIGRATION-INTEGRATION-SUMMARY-REPORT-20261206.md](PRODUCTION-MIGRATION-INTEGRATION-SUMMARY-REPORT-20261206.md) |
+| 执行结论 | 见 [压测结果报告](../performance/loadtest-30conc-report-20261206.md) |
 
 ---
 
@@ -122,7 +122,7 @@
 - `result.json`：配置、汇总、分接口统计、TPS 序列、熔断原因。
 - `monitor.csv`：10 秒粒度资源时间序列。
 - `errors.csv`：失败/超时明细。
-- [压测结果报告](loadtest-30conc-report-20261206.md)：指标分析、瓶颈识别、优化建议、达标结论。
+- [压测结果报告](../performance/loadtest-30conc-report-20261206.md)：指标分析、瓶颈识别、优化建议、达标结论。
 
 ## 八、环境一致性与业务保护
 

@@ -53,7 +53,7 @@
 
 1. **数据源类型与任务描述不一致**
    - 项目 `pom.xml` 只有 MySQL 驱动，没有 H2 依赖。
-   - `application-prod.yml` 与 `docs/multi-env-deployment.md` 显示 staging 使用 MySQL `ylysh_db_staging`，不是 H2 数据库。
+   - `application-prod.yml` 与 `docs/release/multi-env-deployment.md` 显示 staging 使用 MySQL `ylysh_db_staging`，不是 H2 数据库。
    - 当前迁移脚本是 MySQL 方言，不能直接在 H2 上原样执行。
 
 2. **缺少预生产只读凭据**

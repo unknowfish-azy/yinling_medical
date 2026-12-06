@@ -8,7 +8,7 @@
 | 编制日期 | 2026-12-06 |
 | 适用环境 | `47.110.73.0` / `/opt/yinling` / Docker Compose（`yinling-api` / `yinling-mysql` / `yinling-web`） |
 | 关联计划 | [PRODUCTION-MIGRATION-INTEGRATION-PLAN.md](file:///e:/ICT/Medical/docs/p0-baseline/PRODUCTION-MIGRATION-INTEGRATION-PLAN.md) |
-| 执行报告 | [PRODUCTION-MIGRATION-EXECUTION-REPORT-20261206.md](file:///e:/ICT/Medical/docs/p0-baseline/PRODUCTION-MIGRATION-EXECUTION-REPORT-20261206.md) |
+| 执行报告 | [docs/release/PRODUCTION-MIGRATION-EXECUTION-REPORT-20261206.md](file:///e:/ICT/Medical/docs/release/PRODUCTION-MIGRATION-EXECUTION-REPORT-20261206.md) |
 | 编制人 | 运维/交付执行组（OPS 主笔） |
 | 审核人 | 技术负责人（TL）、测试负责人（QA）、安全管理员（SEC） |
 | 批准人 | 项目负责人（RM） |

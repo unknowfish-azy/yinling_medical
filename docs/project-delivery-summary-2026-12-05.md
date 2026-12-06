@@ -119,7 +119,7 @@
 | 评估配置 | 已交付 | `application-eval.yml` | 端到端评测环境 |
 | 生产配置 | 已交付 | `application-prod.yml` | 生产运行 |
 | 容器编排 | 已修改 | `docker-compose.yml` | API、MySQL、前端 |
-| 生产部署报告 | 2026-12-05 | `docs/production-deployment-report-2026-12-05.md` | 发布、验证、性能、回滚 |
+| 生产部署报告 | 2026-12-05 | `docs/release/production-deployment-report-2026-12-05.md` | 发布、验证、性能、回滚 |
 | 便携部署包 | 历史版本 | `release/yinling-medguard-portable/` | Windows 离线演示（jar 59 MB，非最新） |
 | 最新构建 jar | SHA `EC3003…` | `target/yinling-medguard-1.0.0-SNAPSHOT.jar` | 待发布制品 |
 | 前端构建产物 | 哈希资源 | `src/main/resources/static/` | 生产静态资源 |
@@ -129,8 +129,8 @@
 | 类别 | 主要文档 | 用途 |
 | --- | --- | --- |
 | 阶段修复 | `p0-execution-report-2026-12-04.md`、`p0-repair-report-2026-12-03.md`、`p1-defect-closure-report-2026-12-04.md`、`p1-repair-verification-2026-12-04.md` | P0/P1 问题闭环 |
-| 回归评测 | `full-regression-report-2026-12-04.md`、`agent-evaluation-2026-12-03.md`、`docs/evaluation/baseline-report.*`、`docs/evaluation/adversarial-report.json` | 测试与指标证据 |
-| 部署运维 | `production-deployment-report-2026-12-05.md`、`production-sync-report-2026-12-05.md`、`frontend-deploy-execution-report-2026-12-04.md`、`multi-env-deployment.md`、`runbook-startup.md`、`deployment-checklist.md` | 发布、回滚、运维 |
+| 回归评测 | `docs/release/full-regression-report-2026-12-04.md`、`agent-evaluation-2026-12-03.md`、`docs/evaluation/baseline-report.*`、`docs/evaluation/adversarial-report.json` | 测试与指标证据 |
+| 部署运维 | `docs/release/production-deployment-report-2026-12-05.md`、`docs/release/production-sync-report-2026-12-05.md`、`docs/release/frontend-deploy-execution-report-2026-12-04.md`、`docs/release/multi-env-deployment.md`、`runbook-startup.md`、`docs/release/deployment-checklist.md` | 发布、回滚、运维 |
 | 知识治理 | `knowledge-sources-2026-12-05.md`、`knowledge-import-manifest-2026-12-05.json`、`authoritative-medical-data-sources-2026-12-05.md`、`clinical-knowledge-dual-review-sop-2026-12-05.md`、`kms-*.md` | 来源、导入、复核、生命周期 |
 | 设计方案 | `h1-medication-plan-lifecycle-design-2026-12-04.md`、`h2-regimen-migration-draft-2026-12-04.md`、`h2-preprod-readonly-validation-2026-12-04.md`、`api.md` | 业务与技术设计 |
 | 提示词体系 | `docs/prompts/00~08` + `docs/prompts/code/` | 本阶段新增交付 |
@@ -358,7 +358,7 @@ python -m pytest -q
 
 ### 4.5 生产端到端验收
 
-来源：`docs/production-deployment-report-2026-12-05.md`
+来源：`docs/release/production-deployment-report-2026-12-05.md`
 
 | 验证项 | 结果 |
 | --- | --- |
@@ -382,7 +382,7 @@ python -m pytest -q
 | 检索 P50 | 3.55 ms |
 | 检索 P95 | 4.83 ms |
 
-生产接口（`production-deployment-report-2026-12-05.md`）：
+生产接口（`docs/release/production-deployment-report-2026-12-05.md`）：
 
 | 场景 | 观测值 |
 | --- | --- |
@@ -494,8 +494,8 @@ python -m pytest -q
 | 检索/工具/事实基线 | `docs/evaluation/baseline-report.json`、`.md`、`.svg` |
 | 对抗集报告 | `docs/evaluation/adversarial-report.json`；`AgentAdversarialSetTest` 输出 `cases=48 passRate=100%` |
 | 语音 pytest | `python -m pytest -q docs/prompts/code`；238 passed |
-| 生产部署与性能 | `docs/production-deployment-report-2026-12-05.md` |
-| 全量回归 | `docs/full-regression-report-2026-12-04.md` |
+| 生产部署与性能 | `docs/release/production-deployment-report-2026-12-05.md` |
+| 全量回归 | `docs/release/full-regression-report-2026-12-04.md` |
 | P0/P1 修复 | `docs/p0-execution-report-2026-12-04.md`、`docs/p1-defect-closure-report-2026-12-04.md` |
 | 提示词体系 | `docs/prompts/00-README.md` ~ `08-code-implementation-examples.md` |
 | 知识来源与复核 | `docs/knowledge-sources-2026-12-05.md`、`docs/clinical-knowledge-dual-review-sop-2026-12-05.md`、`docs/clinical-review-ledger-2026-12-05.csv` |
