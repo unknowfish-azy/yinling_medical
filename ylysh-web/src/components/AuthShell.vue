@@ -599,4 +599,11 @@ defineProps({
 .auth-shell.tone-ios .mobile-name {
   color: #1c1c1e;
 }
+
+/* iOS Safari 输入框小于 16px 会自动放大页面，社区端/管理端登录统一到 16px */
+@media (max-width: 640px) {
+  :deep(.el-input__inner) {
+    font-size: 16px;
+  }
+}
 </style>

@@ -867,7 +867,8 @@ function speak(text) {
   const sentences = splitSentences(text)
   if (!sentences.length) return
   const voice = pickBestVoice(loadVoices(), { lang: 'zh-CN' })
-  const chain = playBrowserSpeech(sentences, {
+  let chain
+  chain = playBrowserSpeech(sentences, {
     gap: 160,
     build(sentence) {
       const utterance = new SpeechSynthesisUtterance(sentence)

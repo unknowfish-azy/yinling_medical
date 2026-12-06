@@ -137,6 +137,12 @@ const backendSuggestions = ref([])
 
 // 悬浮球位置：以 right/bottom 记录，拖拽后按浏览器窗口范围收敛
 const pos = ref(readPosition())
+// 自动避让：悬浮球压到页面按钮/表单项时向上抬升，不持久化，换页或窗口变化后重新计算
+const autoLift = ref(0)
+// 右侧栏位被按钮占满时向左让位，避免只上下找位置仍压住按钮
+const autoShift = ref(0)
+let avoidTimer = null
+let avoidInterval = null
 
 let seq = 1
 // 记录当前消息实际所属的存储键，切换老人时先把旧会话写回旧键
@@ -514,13 +520,13 @@ const panelSpace = computed(() => {
   const margin = 8
   const gap = panelGap.value
   return {
-    above: viewportHeight.value - pos.value.bottom - gap - margin,
-    below: pos.value.bottom + avatarHeight.value - gap - margin
+    above: viewportHeight.value - (pos.value.bottom + autoLift.value) - gap - margin,
+    below: pos.value.bottom + autoLift.value + avatarHeight.value - gap - margin
   }
 })
 // 哪边空间大就朝哪边展开，避免小屏或贴边时面板超出屏幕
 const panelBelow = computed(() => panelSpace.value.below > panelSpace.value.above)
-const panelNearLeft = computed(() => pos.value.right > viewportWidth.value / 2)
+const panelNearLeft = computed(() => pos.value.right + autoShift.value > viewportWidth.value / 2)
 // 全身形象比小球高得多，面板高度与拖动边界都要按实际形象尺寸算
 const avatarHeight = computed(() => {
   const mobile = viewportWidth.value <= 640
@@ -783,7 +789,16 @@ onMounted(async () => {
   window.addEventListener('resize', onResize)
   window.visualViewport?.addEventListener('resize', onViewportResize)
   // 读取上一次保存的位置后立即按当前窗口收敛一次，避免换小屏/改分辨率后人物停在屏幕外
-  nextTick(() => onResize())
+  nextTick(() => {
+    onResize()
+    scheduleAvoid(500)
+  })
+  // 滚动时页面按钮会移到球下面，停稳后重新避让；capture 以便捕获内部滚动容器
+  window.addEventListener('scroll', onPageScroll, { passive: true, capture: true })
+  // 页面数据是异步渲染的，定时补算一次，避免接口晚于首次避让计算把球压在按钮上
+  avoidInterval = window.setInterval(() => {
+    if (!open.value && !dragging.value) recalcAvoid()
+  }, 2500)
   scheduleSummary()
   await refreshPendingAlerts()
   showPageHint(pageHint())
@@ -841,10 +856,22 @@ function onVisibilityChange() {
   scheduleWakeStart()
 }
 
+// 换页后面板关闭、内容重新布局，等渲染稳定再重新找不遮挡的位置
+watch(() => route.path, () => scheduleAvoid(500))
+
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
   document.removeEventListener('mouseup', onSelectionMouseUp)
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('scroll', onPageScroll, true)
+  if (avoidTimer) {
+    window.clearTimeout(avoidTimer)
+    avoidTimer = null
+  }
+  if (avoidInterval) {
+    window.clearInterval(avoidInterval)
+    avoidInterval = null
+  }
   window.removeEventListener('resize', onResize)
   window.visualViewport?.removeEventListener('resize', onViewportResize)
   window.speechSynthesis?.removeEventListener?.('voiceschanged', loadLocalVoices)
@@ -2280,7 +2307,10 @@ function browserSpeak(text, message = null) {
   robotSpeaking.value = true
   bargeGuardUntil = Date.now() + 800
 
-  const chain = playBrowserSpeech(sentences, {
+  // 用 let 先声明再赋值：语音引擎不可用时 playBrowserSpeech 会同步回调，
+  // 原来的 const 会在回调里触发「Cannot access 'chain' before initialization」
+  let chain
+  chain = playBrowserSpeech(sentences, {
     gap: 150,
     build(sentence) {
       const utterance = new SpeechSynthesisUtterance(sentence)
@@ -2550,6 +2580,57 @@ function onPointerUp(event) {
   }
 }
 
+function isPointOverInteractive(x, y) {
+  if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false
+  // elementsFromPoint 的第一层是数字人自己，取它下面第一个页面元素判断
+  const stack = document.elementsFromPoint(x, y)
+  const under = stack.find((el) => !el.closest('.ai-robot'))
+  if (!under) return false
+  return !!under.closest('button, a, input, select, textarea, [role="button"], .el-button, .sos-bar')
+}
+
+/** 从当前位置逐级向上找第一个不压住交互元素的位置 */
+function recalcAvoid() {
+  if (open.value || dragging.value || !visible.value) return
+  const el = fabRef.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  const baseTop = rect.top - autoLift.value
+  const baseLeft = rect.left + autoShift.value
+  const maxLift = Math.max(0, Math.min(360, baseTop - 8))
+  const maxShift = Math.max(0, Math.min(220, baseLeft - 8))
+  for (let lift = 0; lift <= maxLift; lift += 48) {
+    for (let shift = 0; shift <= maxShift; shift += 88) {
+      const top = baseTop - lift
+      const x = baseLeft - shift + rect.width / 2
+      const points = [
+        [x, top + 12],
+        [x, top + rect.height / 2],
+        [x, top + rect.height - 12]
+      ]
+      if (!points.some(([px, py]) => isPointOverInteractive(px, py))) {
+        autoLift.value = lift
+        autoShift.value = shift
+        return
+      }
+    }
+  }
+  autoLift.value = maxLift
+  autoShift.value = 0
+}
+
+function scheduleAvoid(delay = 260) {
+  if (avoidTimer) window.clearTimeout(avoidTimer)
+  avoidTimer = window.setTimeout(() => {
+    avoidTimer = null
+    recalcAvoid()
+  }, delay)
+}
+
+function onPageScroll() {
+  scheduleAvoid(320)
+}
+
 function onFabClick() {
   if (suppressClick) {
     suppressClick = false
@@ -2561,6 +2642,7 @@ function onFabClick() {
     return
   }
   open.value = !open.value
+  scheduleAvoid(open.value ? 0 : 300)
 }
 </script>
 
@@ -2570,8 +2652,8 @@ function onFabClick() {
     class="ai-robot"
     :class="{ 'large-text': largeText, 'elder-mode': elderMode, 'style-full': avatarStyle !== 'portrait' }"
     :style="{
-      right: `${pos.right}px`,
-      bottom: `${pos.bottom}px`,
+      right: `${pos.right + autoShift}px`,
+      bottom: `${pos.bottom + autoLift}px`,
       '--robot-w': `${fabWidth}px`,
       '--robot-h': `${avatarHeight}px`
     }"
@@ -4454,6 +4536,7 @@ function onFabClick() {
     position: fixed;
     inset: 0;
     width: 100%;
+    max-width: 100%;
     /* 高度由 panelStyle 跟随 visualViewport，软键盘弹出时发送按钮仍在可视区 */
     height: 100dvh;
     max-height: 100dvh;

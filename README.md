@@ -395,9 +395,9 @@ python scripts/remote_ops.py --help
 
 上线前请对照：
 
-- [`docs/deployment-checklist.md`](docs/deployment-checklist.md)
-- [`docs/multi-env-deployment.md`](docs/multi-env-deployment.md)
-- [`docs/production-env-inventory-2026-12-04.md`](docs/production-env-inventory-2026-12-04.md)
+- [`docs/release/deployment-checklist.md`](docs/release/deployment-checklist.md)
+- [`docs/release/multi-env-deployment.md`](docs/release/multi-env-deployment.md)
+- [`docs/release/production-env-inventory-2026-12-04.md`](docs/release/production-env-inventory-2026-12-04.md)
 
 Nginx 将 `/backend/**` 反向代理到后端（`nginx.conf`），并关闭 SSE 缓冲以支持实时事件。
 
@@ -412,13 +412,13 @@ Nginx 将 `/backend/**` 反向代理到后端（`nginx.conf`），并关闭 SSE 
 | [`docs/runbook-startup.md`](docs/runbook-startup.md) | 启动脚本、配置项、退出码与排错 |
 | [`docs/startup-invocation-examples.md`](docs/startup-invocation-examples.md) | 多语言启动调用示例 |
 | [`docs/model-evaluation.md`](docs/model-evaluation.md) | 模型与风险引擎评估口径 |
-| [`docs/deployment-checklist.md`](docs/deployment-checklist.md) | 部署前检查清单 |
-| [`docs/multi-env-deployment.md`](docs/multi-env-deployment.md) | 多环境部署说明 |
+| [`docs/release/deployment-checklist.md`](docs/release/deployment-checklist.md) | 部署前检查清单 |
+| [`docs/release/multi-env-deployment.md`](docs/release/multi-env-deployment.md) | 多环境部署说明 |
 | [`docs/compliance-mapping.md`](docs/compliance-mapping.md) | 合规与数据安全映射 |
 | [`docs/prospective-study-protocol.md`](docs/prospective-study-protocol.md) | 前瞻性验证方案 |
 | [`docs/eda-实施方案对照表.md`](docs/eda-实施方案对照表.md) | 事件驱动架构实施对照 |
 | [`docs/kms-vault-implementation-2026-12-05.md`](docs/kms-vault-implementation-2026-12-05.md) | 知识库/KMS 实现说明 |
-| [`docs/production-deployment-report-2026-12-05.md`](docs/production-deployment-report-2026-12-05.md) | 生产部署与验收记录 |
+| [`docs/release/production-deployment-report-2026-12-05.md`](docs/release/production-deployment-report-2026-12-05.md) | 生产部署与验收记录 |
 | [`docs/video-script-3min.md`](docs/video-script-3min.md) | 3 分钟演示视频脚本 |
 | [`docs/agent-evaluation/report-2026-12-05.md`](docs/agent-evaluation/report-2026-12-05.md) | 智能体评测报告 |
 | [`docs/api/ocr-structured-api-2026-12-05.md`](docs/api/ocr-structured-api-2026-12-05.md) | OCR 结构化接口说明 |

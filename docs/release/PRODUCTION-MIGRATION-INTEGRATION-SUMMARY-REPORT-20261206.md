@@ -3,12 +3,15 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | YL-OPS-MIG-20261206-RPT-02 |
-| 文档版本 | V1.0 |
+| 文档版本 | V1.1 |
 | 密级 | 内部（含生产地址、制品哈希、回滚命令；禁止外发） |
 | 编制日期 | 2026-12-06 |
 | 适用环境 | `47.110.73.0` / `/opt/yinling` / Docker Compose（`yinling-api` / `yinling-mysql` / `yinling-web`） |
 | 关联计划 | [PRODUCTION-MIGRATION-INTEGRATION-PLAN.md](file:///e:/ICT/Medical/docs/p0-baseline/PRODUCTION-MIGRATION-INTEGRATION-PLAN.md) |
 | 执行报告 | [docs/release/PRODUCTION-MIGRATION-EXECUTION-REPORT-20261206.md](file:///e:/ICT/Medical/docs/release/PRODUCTION-MIGRATION-EXECUTION-REPORT-20261206.md) |
+| 压测方案 | [docs/release/loadtest-30conc-plan-20261206.md](file:///e:/ICT/Medical/docs/release/loadtest-30conc-plan-20261206.md)（YL-PERF-LT-20261206-01） |
+| 压测结果 | [docs/performance/loadtest-30conc-report-20261206.md](file:///e:/ICT/Medical/docs/performance/loadtest-30conc-report-20261206.md)（YL-PERF-LT-20261206-02） |
+| 优化建议 | [docs/performance/loadtest-30conc-optimization-report-20261206.md](file:///e:/ICT/Medical/docs/performance/loadtest-30conc-optimization-report-20261206.md)（YL-PERF-LT-20261206-03） |
 | 编制人 | 运维/交付执行组（OPS 主笔） |
 | 审核人 | 技术负责人（TL）、测试负责人（QA）、安全管理员（SEC） |
 | 批准人 | 项目负责人（RM） |
@@ -25,6 +28,7 @@
 | 版本 | 日期 | 修订人 | 修订内容 | 审核 |
 | --- | --- | --- | --- | --- |
 | V1.0 | 2026-12-06 | OPS | 首次发布：汇总迁移、联调、监控、问题闭环与最终结论 | TL/QA/SEC |
+| V1.1 | 2026-12-06 | OPS | 补充 30 并发/60 QPS 压测结论与上线前 Checklist，更新性能验证与遗留事项 | TL/QA |
 
 ### 术语与缩略语
 
@@ -254,6 +258,8 @@
 
 ### 4.2 性能验证
 
+#### 4.2.1 功能回归性能采样
+
 | 场景 | 观测值 | 计划阈值 | 达标 |
 | --- | --- | --- | --- |
 | 健康检查 | 5–11 ms | 读接口 P95 ≤500 ms | 是 |
@@ -265,7 +271,24 @@
 | 语音问答（含大模型） | 1.85 s | 参考基线 3.07 s | 是 |
 | 文本问答（新问题） | 11.76 s | 首次推理，外部依赖波动 | 观测项 |
 
-> 说明：本次为功能回归采样，未执行计划 5.5 节的 30 并发/60 QPS 持续 10 分钟压测；核心读/写接口实测远低于阈值，文本新问题耗时建议纳入 7 天观测。
+> 说明：上表为切换当日功能回归采样，核心读/写接口实测远低于阈值；文本新问题耗时建议纳入 7 天观测。
+
+#### 4.2.2 30 并发 / 60 QPS 持续压测结论
+
+计划 5.5 节的 30 并发 / 60 QPS 持续 10 分钟压测已于 2026-12-06 10:37–10:48 在生产实例补充执行（入口 `127.0.0.1/backend`，回环不占公网；只读 + 登录，不触碰写路径）。结果全部达标：
+
+| 指标 | 阈值 | 实测 | 达标 |
+| --- | --- | --- | --- |
+| 总请求 / 成功 | — | 36,000 / 36,000 | 是 |
+| 错误率 | <0.5% | 0.00% | 是 |
+| 超时率 | ≤5% | 0.00% | 是 |
+| 读接口 P95 / P99 | ≤500 ms | 20.8 ms / 27.6 ms | 是 |
+| 平均响应时间 | 参考 ≤200 ms | 6.6 ms | 是 |
+| 吞吐量 | 60 QPS | 59.95 QPS | 是 |
+| OOM / 重启 | 无 | 无 | 是 |
+| 宿主可用内存 | ≥150 MB | 546–608 MB | 是 |
+
+主要观察点：应用单核瞬时 CPU 峰值 99.8%（平均 23.3%）、小宿主内存余量有限、风险预测（22.6 ms）与记录预警（9.1 ms）为相对重接口、`data_access_log` 随只读审计线性增长、磁盘 IO 未采集。详见[压测结果报告](file:///e:/ICT/Medical/docs/performance/loadtest-30conc-report-20261206.md)与[优化建议报告](file:///e:/ICT/Medical/docs/performance/loadtest-30conc-optimization-report-20261206.md)。
 
 ### 4.3 兼容性验证
 
@@ -301,7 +324,7 @@
 | 功能（P0 用例） | 通过率 100% | 39/39、27/27 | 达标 |
 | 切换健康门禁 | 切换窗口 ≤30 秒 | 18 秒 | 达标 |
 | 错误率 | 5xx <0.5% | 5xx=0 | 达标 |
-| 性能 | 读 ≤500ms / 写 ≤800ms | 全部远低于阈值 | 达标 |
+| 性能 | 读 ≤500ms / 写 ≤800ms | 全部远低于阈值；30 并发压测 P95 20.8ms、错误率 0 | 达标 |
 | 数据一致性 | 核心表行数一致 | 一致 | 达标 |
 | 回滚可用性 | 资产完整、命令明确 | 旧 jar/旧 dist/兼容配置齐全 | 达标 |
 
@@ -357,16 +380,47 @@
 
 **判定：具备正式上线条件（Go）。**
 
-依据：核心链路功能验证 100% 通过；性能实测优于阈值；数据一致性校验通过；切换窗口 18 秒、用户影响可控；回滚资产与流程完备；无未闭环的阻断问题。
+依据：核心链路功能验证 100% 通过；30 并发 / 60 QPS 压测全部达标、性能实测优于阈值；数据一致性校验通过；切换窗口 18 秒、用户影响可控；回滚资产与流程完备；无未闭环的阻断问题。
 
 ### 6.3 前置约束与说明
 
 1. 本次为「分钟级切换观察」，**7 天长稳观察仍建议继续**，观察通过后可关闭专项。
-2. 计划中的 30 并发/60 QPS 持续 10 分钟压测未执行；如需作为正式上线硬门禁，建议补充。
+2. 计划中的 30 并发/60 QPS 持续 10 分钟压测已补充执行（2026-12-06 10:37–10:48），结果全部达标，详见 6.4。
 3. 09:40 非计划变更已记录并闭环，但 `switch_main.sh` 归属与加锁需项目负责人确认。
 4. HTTPS、KMS、华为云 ASR/TTS、外部告警为既有未接入项，不构成本次上线阻断，但需独立排期。
 
-### 6.4 审批意见（待签字）
+### 6.4 压测结论（上线审批专用）
+
+**结论：30 并发 / 60 QPS 持续 10 分钟压测全部达标，性能维度满足上线条件（Go）。**
+
+| 判定项 | 阈值 | 实测 | 结论 |
+| --- | --- | --- | --- |
+| 错误率 | <0.5% | 0.00% | 通过 |
+| 超时率 | ≤5% | 0.00% | 通过 |
+| 读接口 P95 | ≤500 ms | 20.8 ms | 通过 |
+| 吞吐量 | 60 QPS | 59.95 QPS | 通过 |
+| 资源耗尽 | 无 OOM/重启 | 无 | 通过 |
+| 数据副作用 | 核心表不变 | 核心表不变，审计 +2（预期） | 通过 |
+
+- 压测口径：回环只读 + 登录，不占公网、不污染生产数据；写路径正确性已由 Stage-2 副本联调 27/27 覆盖。
+- 未纳入项：写路径与大模型重接口未做持续压测，按优化建议 L-03 与压测报告 O-06 排期补充；磁盘 IO 采集按 M-05 补齐。
+- 证据：`/opt/yinling/logs/loadtest-20261206/`；全文见[压测结果报告](file:///e:/ICT/Medical/docs/performance/loadtest-30conc-report-20261206.md)。
+
+### 6.5 上线前 Checklist（Go 前置）
+
+| # | 检查项 | 判定标准 | 责任角色 | 状态 |
+| --- | --- | --- | --- | --- |
+| C-01 | JVM 堆与容器内存匹配核查，GC 日志开启 | 无 OOM 隐患，参数在案 | BE/OPS | 待完成 |
+| C-02 | 资源与健康告警规则生效 | 可用内存 <150 MB、OOM/重启、5xx >0.5%、健康连续 3 次非 UP 可触发 | OPS | 待完成 |
+| C-03 | 回滚资产复核 | 旧 jar/旧 dist/兼容配置齐全，回滚命令可用 | OPS | 待完成 |
+| C-04 | 发布入口冻结确认 | `switch_main.sh` 已归档/加锁 | OPS/RM | 待完成 |
+| C-05 | 压测原始数据留存 | `/opt/yinling/logs/loadtest-20261206/` 可复核 | OPS | 已完成 |
+| C-06 | 核心数据一致性复核 | 核心表行数不变，审计增量符合预期 | DBA/OPS | 已完成 |
+| C-07 | 服务健康与公网入口 | 健康 UP，首页 200 | OPS | 已完成 |
+
+> C-01～C-04 为上线前必须完成项；完成后方可签署 6.6 审批意见。
+
+### 6.6 审批意见（待签字）
 
 | 角色 | 意见 | 签字 | 日期 |
 | --- | --- | --- | --- |
@@ -389,6 +443,9 @@
 | 切换后检查 | `migrate-20261206-postcheck-20261206-095624.log` |
 | 全量备份 | `/opt/yinling/backups/migrate-20261206-093847/` |
 | 切换备份 | `/opt/yinling/backups/deploy-20261206-20261206-094908/` |
+| 压测原始数据 | `/opt/yinling/logs/loadtest-20261206/`（`result.json` / `monitor.csv` / `errors.csv`） |
+| 压测结果报告 | [docs/performance/loadtest-30conc-report-20261206.md](file:///e:/ICT/Medical/docs/performance/loadtest-30conc-report-20261206.md) |
+| 压测优化建议 | [docs/performance/loadtest-30conc-optimization-report-20261206.md](file:///e:/ICT/Medical/docs/performance/loadtest-30conc-optimization-report-20261206.md) |
 
 制品校验值：
 
@@ -440,4 +497,4 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1/
 | L-04 | HTTPS 独立变更 | SEC/OPS | 另行排期 |
 | L-05 | KMS 切换独立变更 | SEC/OPS | 另行排期 |
 | L-06 | 华为云 ASR/TTS 配置 | BE/CLOUD | 另行排期 |
-| L-07 | 视需要补充 30 并发/60 QPS 压测 | QA/OPS | 上线门禁前置（可选） |
+| L-07 | 30 并发/60 QPS 压测 | QA/OPS | **已完成**（2026-12-06，全部达标，见 6.4） |
