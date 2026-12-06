@@ -2,9 +2,10 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.entity.CaregiverAuthorization;
 import com.example.ylysh.entity.MedicationEvent;
+import com.example.ylysh.service.AuthorizationService;
 import com.example.ylysh.service.DoseTaskService;
-import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.MedicationEventService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -31,7 +32,7 @@ public class MedicationEventController {
 
     private final MedicationEventService eventService;
     private final DoseTaskService doseTaskService;
-    private final FamilyElderService familyElderService;
+    private final AuthorizationService authorizationService;
 
     /** 老人用药事实时间线；默认最近 30 天 */
     @GetMapping("/timeline")
@@ -78,13 +79,8 @@ public class MedicationEventController {
     }
 
     private boolean canRead(Long elderId) {
-        Long userId = UserContext.getUserId();
-        if (userId == null || elderId == null) {
-            return false;
-        }
-        if (UserContext.isAdmin()) {
-            return true;
-        }
-        return familyElderService.elderIdsOf(userId).contains(elderId);
+        return authorizationService.canAccessAndAudit(UserContext.getUserId(), UserContext.getRole(),
+                elderId, CaregiverAuthorization.DOMAIN_MEDICATION,
+                CaregiverAuthorization.ACTION_READ, "medication_event", null);
     }
 }

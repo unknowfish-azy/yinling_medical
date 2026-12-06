@@ -1,8 +1,9 @@
 package com.example.ylysh.controller;
 
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.entity.CaregiverAuthorization;
+import com.example.ylysh.service.AuthorizationService;
 import com.example.ylysh.service.DoseTaskService;
-import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.MedicationPlanService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,14 +37,14 @@ class DoseTaskControllerPermissionTest {
     @Mock
     private MedicationPlanService medicationPlanService;
     @Mock
-    private FamilyElderService familyElderService;
+    private AuthorizationService authorizationService;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         DoseTaskController controller =
-                new DoseTaskController(doseTaskService, medicationPlanService, familyElderService);
+                new DoseTaskController(doseTaskService, medicationPlanService, authorizationService);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
         UserContext.setUserId(9L);
         UserContext.setRole(UserContext.ROLE_FAMILY);
@@ -57,7 +58,9 @@ class DoseTaskControllerPermissionTest {
     @Test
     void rejectsTaskOfElderBoundToAnotherFamily() throws Exception {
         when(doseTaskService.elderIdOf(500L)).thenReturn(2L);
-        when(familyElderService.elderIdsOf(9L)).thenReturn(List.of(1L));
+        when(authorizationService.canAccessAndAudit(9L, UserContext.ROLE_FAMILY, 2L,
+                CaregiverAuthorization.DOMAIN_MEDICATION, CaregiverAuthorization.ACTION_WRITE,
+                "dose_task", "500")).thenReturn(false);
 
         mockMvc.perform(post("/api/dose-task/500/mark").param("status", "1"))
                 .andExpect(status().isOk())
@@ -69,8 +72,9 @@ class DoseTaskControllerPermissionTest {
     @Test
     void rejectsReadOnlyMember() throws Exception {
         when(doseTaskService.elderIdOf(501L)).thenReturn(1L);
-        when(familyElderService.elderIdsOf(9L)).thenReturn(List.of(1L));
-        when(familyElderService.canWrite(9L, 1L)).thenReturn(false);
+        when(authorizationService.canAccessAndAudit(9L, UserContext.ROLE_FAMILY, 1L,
+                CaregiverAuthorization.DOMAIN_MEDICATION, CaregiverAuthorization.ACTION_WRITE,
+                "dose_task", "501")).thenReturn(false);
 
         mockMvc.perform(post("/api/dose-task/501/mark").param("status", "3"))
                 .andExpect(status().isOk())
@@ -93,8 +97,9 @@ class DoseTaskControllerPermissionTest {
     @Test
     void marksTaskOfWritableBoundElder() throws Exception {
         when(doseTaskService.elderIdOf(503L)).thenReturn(1L);
-        when(familyElderService.elderIdsOf(9L)).thenReturn(List.of(1L));
-        when(familyElderService.canWrite(9L, 1L)).thenReturn(true);
+        when(authorizationService.canAccessAndAudit(9L, UserContext.ROLE_FAMILY, 1L,
+                CaregiverAuthorization.DOMAIN_MEDICATION, CaregiverAuthorization.ACTION_WRITE,
+                "dose_task", "503")).thenReturn(true);
         when(doseTaskService.markManual(503L, 1)).thenReturn(true);
 
         mockMvc.perform(post("/api/dose-task/503/mark").param("status", "1"))

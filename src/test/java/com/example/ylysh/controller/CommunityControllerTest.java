@@ -8,6 +8,7 @@ import com.example.ylysh.entity.CommunityVisitEvidence;
 import com.example.ylysh.entity.CommunityWorkOrder;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.service.AuditLogService;
+import com.example.ylysh.service.AuthorizationService;
 import com.example.ylysh.service.CareMessageService;
 import com.example.ylysh.service.CommunityNotificationService;
 import com.example.ylysh.service.CommunityUserService;
@@ -102,6 +103,8 @@ class CommunityControllerTest {
     private VisitEvidenceService visitEvidenceService;
     @Mock
     private CareMessageService careMessageService;
+    @Mock
+    private AuthorizationService authorizationService;
 
     private MockMvc mockMvc;
     private final Elder elder = new Elder();
@@ -113,7 +116,7 @@ class CommunityControllerTest {
                 communityUserService, elderService, iotDeviceService, iotEventService, locationService,
                 voiceRecordService, medicationPlanService, riskScoringService, notificationService,
                 eventStreamService, familyElderService, auditLogService, eventService, notificationCenter,
-                visitEvidenceService, careMessageService);
+                visitEvidenceService, careMessageService, authorizationService);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
         UserContext.setUserId(COMMUNITY_USER_ID);
@@ -143,6 +146,8 @@ class CommunityControllerTest {
         order.setCreateTime(LocalDateTime.now());
         when(communityWorkOrderService.getById(88L)).thenReturn(order);
         when(familyElderService.userIdsOfElder(1L)).thenReturn(List.of(9L));
+        when(authorizationService.canAccess(anyLong(), anyString(), anyLong(), anyString(), anyString()))
+                .thenReturn(true);
     }
 
     @AfterEach

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getPendingRecord, confirmVoice, confirmVoiceText } from '../api/record'
+import { getPendingRecord, confirmVoice, confirmVoiceText, undoVoiceConfirm } from '../api/record'
 import { verifyEvidence } from '../api/evidence'
 import { broadcastAvatar } from '../api/avatar'
 import { getElderFamily, getTodayPlans, getFamilyReminder, ackFamilyReminder } from '../api/elder'
@@ -134,6 +134,10 @@ const fallbackVisible = ref(false)
 const transcript = ref('')
 const confirmedAt = ref('')
 const evidenceType = ref('')
+// 撤销窗口：确认后 2 分钟内可撤销，倒计时结束自动隐藏入口
+const undoRemaining = ref(0)
+const undoing = ref(false)
+let undoTimer = null
 
 // 数字人播报
 const avatarText = ref('')
@@ -316,6 +320,59 @@ function clearConfirmedState() {
   followUpDone.value = false
   followUpText.value = ''
   rated.value = false
+  stopUndoTimer()
+}
+
+/** 生成幂等键：同一笔打卡的重复提交/离线补传共用同一个键 */
+function newIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`
+}
+
+function stopUndoTimer() {
+  if (undoTimer) {
+    window.clearInterval(undoTimer)
+    undoTimer = null
+  }
+  undoRemaining.value = 0
+}
+
+function startUndoTimer() {
+  stopUndoTimer()
+  undoRemaining.value = 120
+  undoTimer = window.setInterval(() => {
+    undoRemaining.value -= 1
+    if (undoRemaining.value <= 0) stopUndoTimer()
+  }, 1000)
+}
+
+/** 撤销刚才的确认：服务端只接受 2 分钟内且未被核验的记录，重复调用结果一致 */
+async function undoConfirm() {
+  if (!pendingId.value || undoing.value) return
+  undoing.value = true
+  try {
+    const body = await undoVoiceConfirm(pendingId.value)
+    if (body.code === 0) {
+      stopUndoTimer()
+      confirmed.value = false
+      confirmedAt.value = ''
+      transcript.value = ''
+      evidenceType.value = ''
+      followUpDone.value = false
+      followUpText.value = ''
+      ElMessage.success('已撤销，可以重新打卡')
+      await loadPending(true)
+      resumeSpeech()
+      return
+    }
+    ElMessage.warning(body.message || '撤销失败，请联系家属协助处理')
+  } catch (error) {
+    ElMessage.warning(error?.friendlyMessage || '撤销失败，请检查网络后重试')
+  } finally {
+    undoing.value = false
+  }
 }
 
 /**
@@ -553,7 +610,7 @@ async function nurseSkip() {
   }
   nurseActionBusy.value = true
   try {
-    await skipNurseReminder(pendingId.value, '老人主动跳过')
+    await skipNurseReminder(pendingId.value, '老人主动跳过', newIdempotencyKey())
     remindOpen.value = false
     stopSpeech()
     ElMessage.success('已记录，家属会看到')
@@ -640,9 +697,9 @@ async function flushOfflineQueue() {
       try {
         if (item.audioDataUrl) {
           const photo = item.photoDataUrl ? dataUrlToBlob(item.photoDataUrl) : null
-          body = await confirmVoice(item.voiceRecordId, dataUrlToBlob(item.audioDataUrl), photo, true)
+          body = await confirmVoice(item.voiceRecordId, dataUrlToBlob(item.audioDataUrl), photo, true, item.idempotencyKey || '')
         } else {
-          body = await confirmVoiceText(item.voiceRecordId, item.text, true)
+          body = await confirmVoiceText(item.voiceRecordId, item.text, true, item.idempotencyKey || '')
         }
       } catch {
         // 仍然连不上服务器，保留队列下次再试
@@ -1048,6 +1105,7 @@ function applyConfirmed(data) {
     hour12: false
   })
   stopSpeechRecognition()
+  startUndoTimer()
   speak('好的，已经帮您记录。今天的药记得按时吃，有不舒服再叫家里人。')
   loadTodayPlans()
 }
@@ -1062,8 +1120,9 @@ async function confirmByText(text) {
   }
   processing.value = true
   speechHint.value = `听到「${text}」，正在确认…`
+  const idempotencyKey = newIdempotencyKey()
   try {
-    const body = await confirmVoiceText(pendingId.value, text)
+    const body = await confirmVoiceText(pendingId.value, text, false, idempotencyKey)
     if (body.code === 0) {
       applyConfirmed(body.data)
       return
@@ -1073,7 +1132,7 @@ async function confirmByText(text) {
     ElMessage({ type: 'warning', duration: 4000, message: speechHint.value })
   } catch (error) {
     if (!error?.response) {
-      saveOffline({ voiceRecordId: pendingId.value, text })
+      saveOffline({ voiceRecordId: pendingId.value, text, idempotencyKey })
       speechHint.value = '网络异常，已保存在手机里，联网后自动补传'
     } else {
       speechHint.value = '网络异常，请稍后再说一次'
@@ -1250,6 +1309,7 @@ async function finishRecord() {
 
   processing.value = true
   let blob = null
+  let idempotencyKey = ''
   try {
     blob = await current.stop()
     // 16k/16bit/单声道 ≈ 32KB/s，少于 0.5 秒基本不可能包含有效语句
@@ -1262,20 +1322,22 @@ async function finishRecord() {
       ElMessage.warning('当前没有待确认的用药提醒，暂时无需打卡')
       return
     }
+    idempotencyKey = newIdempotencyKey()
     if (!navigator.onLine) {
       const audioDataUrl = await blobToDataUrl(blob)
       saveOffline(
         {
           voiceRecordId: pendingId.value,
           audioDataUrl,
-          photoDataUrl: photoPreview.value || ''
+          photoDataUrl: photoPreview.value || '',
+          idempotencyKey
         },
         '当前离线，录音已保存在手机里，联网后自动补传'
       )
       return
     }
 
-    const body = await confirmVoice(pendingId.value, blob, photoBlob.value)
+    const body = await confirmVoice(pendingId.value, blob, photoBlob.value, false, idempotencyKey)
     if (body.code === 0) {
       applyConfirmed(body.data)
       return
@@ -1297,7 +1359,8 @@ async function finishRecord() {
         saveOffline({
           voiceRecordId: pendingId.value,
           audioDataUrl,
-          photoDataUrl: photoPreview.value || ''
+          photoDataUrl: photoPreview.value || '',
+          idempotencyKey
         })
       } catch {
         // 本地存储失败时保持兜底入口，由老人重试
@@ -1445,6 +1508,7 @@ function reset() {
   processing.value = false
   avatarMood.value = 'idle'
   remindOpen.value = false
+  stopUndoTimer()
   snoozeUntil = 0
   if (snoozeTimer) {
     window.clearTimeout(snoozeTimer)
@@ -1506,6 +1570,7 @@ onBeforeUnmount(() => {
   if (pendingTimer) window.clearInterval(pendingTimer)
   if (idleTimer) window.clearTimeout(idleTimer)
   if (chatResumeTimer) window.clearTimeout(chatResumeTimer)
+  stopUndoTimer()
   stopChatVoice()
   window.removeEventListener('online', handleOnline)
   window.removeEventListener('offline', handleOffline)
@@ -1865,7 +1930,6 @@ onBeforeUnmount(() => {
             type="button"
             class="talk-btn"
             :class="{ holding, processing }"
-            aria-label="一键打卡，确认吃药"
             @click="toggleRecord"
             @contextmenu.prevent
           >
@@ -1896,6 +1960,18 @@ onBeforeUnmount(() => {
           {{ evidenceType === 'both' ? '双因子取证完成：照片 + 语音' : '语音取证完成' }}
         </div>
         <p class="success-tip">已同步给家属，今天的用药记录已更新</p>
+
+        <button
+          v-if="undoRemaining > 0"
+          type="button"
+          class="undo-btn"
+          :disabled="undoing"
+          aria-label="撤销刚才的服药确认"
+          @click="undoConfirm"
+        >
+          {{ undoing ? '正在撤销…' : `点错了？撤销刚才的确认（${undoRemaining} 秒内）` }}
+        </button>
+        <p v-else class="undo-tip">超过 2 分钟如需更正，请联系家属协助处理</p>
 
         <div v-if="!followUpDone" class="followup">
           <p class="followup-title">吃完药，有没有哪里不舒服？</p>
@@ -2439,7 +2515,7 @@ onBeforeUnmount(() => {
 .avatar-provider {
   margin-top: 5px;
   font-size: 12px;
-  color: #0d9488;
+  color: #0f766e;
 }
 
 .avatar-bubble {
@@ -2459,7 +2535,7 @@ onBeforeUnmount(() => {
   height: 18px;
   margin-left: 2px;
   vertical-align: -3px;
-  background: #0d9488;
+  background: #0f766e;
   animation: caretBlink 0.8s step-end infinite;
 }
 
@@ -2493,7 +2569,7 @@ onBeforeUnmount(() => {
 
 .history-time {
   flex: 0 0 auto;
-  color: #8a9199;
+  color: #5f6b76;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2502,7 +2578,7 @@ onBeforeUnmount(() => {
   padding: 0 8px;
   font-size: 12px;
   line-height: 20px;
-  color: #0d9488;
+  color: #0f766e;
   background: #e6f4f2;
   border-radius: 999px;
 }
@@ -2536,8 +2612,8 @@ onBeforeUnmount(() => {
 
 .avatar-btn.primary {
   color: #ffffff;
-  background: #0d9488;
-  border-color: #0d9488;
+  background: #0f766e;
+  border-color: #0f766e;
 }
 
 .avatar-btn.primary:hover {
@@ -2564,7 +2640,7 @@ onBeforeUnmount(() => {
 }
 
 .evidence-count {
-  color: #0d9488;
+  color: #0f766e;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2588,7 +2664,7 @@ onBeforeUnmount(() => {
 
 .evidence-step.done {
   background: #e6f4f2;
-  color: #0d9488;
+  color: #0f766e;
   font-weight: 600;
 }
 
@@ -2605,7 +2681,7 @@ onBeforeUnmount(() => {
 }
 
 .evidence-step.done .step-dot {
-  background: #0d9488;
+  background: #0f766e;
 }
 
 .photo-input {
@@ -2738,7 +2814,7 @@ onBeforeUnmount(() => {
 }
 
 .evidence-done.both {
-  color: #0d9488;
+  color: #0f766e;
   background: #e6f4f2;
   font-weight: 600;
 }
@@ -2783,8 +2859,8 @@ onBeforeUnmount(() => {
 
 .speech-btn.listening {
   color: #ffffff;
-  background: #0d9488;
-  border-color: #0d9488;
+  background: #0f766e;
+  border-color: #0f766e;
 }
 
 .speech-dot {
@@ -2854,7 +2930,7 @@ onBeforeUnmount(() => {
 }
 
 .talk-btn.holding {
-  background: linear-gradient(150deg, #34d399, #0d9488 60%, #0f766e);
+  background: linear-gradient(150deg, #34d399, #0f766e 60%, #0f766e);
   box-shadow: 0 18px 44px rgba(6, 78, 59, 0.55), inset 0 -6px 18px rgba(6, 78, 59, 0.25);
 }
 
@@ -2970,7 +3046,7 @@ onBeforeUnmount(() => {
   font-size: 52px;
   font-weight: 700;
   color: #ffffff;
-  background: linear-gradient(135deg, #14b8a6, #0d9488);
+  background: linear-gradient(135deg, #14b8a6, #0f766e);
 }
 
 .success-card h2 {
@@ -3005,6 +3081,31 @@ onBeforeUnmount(() => {
   height: 58px;
   font-size: 19px;
   border-radius: 14px;
+}
+
+/* 撤销入口：触控高度 ≥48px，避免老人误触或点不中 */
+.undo-btn {
+  margin-top: 14px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 14px;
+  background: transparent;
+  color: #ffffff;
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.undo-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.undo-tip {
+  margin-top: 12px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .elder-footer {
@@ -3289,7 +3390,7 @@ onBeforeUnmount(() => {
 
 .today-count {
   font-size: 15px;
-  color: #0d9488;
+  color: #0f766e;
   font-weight: 600;
 }
 
@@ -3357,7 +3458,7 @@ onBeforeUnmount(() => {
 
 .today-item.taken .today-state {
   color: #ffffff;
-  background: #0d9488;
+  background: #0f766e;
 }
 
 .today-item.pending {
@@ -3505,7 +3606,7 @@ onBeforeUnmount(() => {
   font-size: 25px;
   font-weight: 700;
   color: #ffffff;
-  background: linear-gradient(135deg, #14b8a6, #0d9488);
+  background: linear-gradient(135deg, #14b8a6, #0f766e);
   box-shadow: 0 12px 26px rgba(6, 120, 105, 0.35);
   cursor: pointer;
 }
@@ -3514,11 +3615,11 @@ onBeforeUnmount(() => {
   width: 100%;
   min-height: 62px;
   margin-top: 12px;
-  border: 2px solid #0d9488;
+  border: 2px solid #0f766e;
   border-radius: 14px;
   font-size: 20px;
   font-weight: 600;
-  color: #0d9488;
+  color: #0f766e;
   background: #ffffff;
   cursor: pointer;
 }
@@ -3527,7 +3628,7 @@ onBeforeUnmount(() => {
   margin-top: 12px;
   padding: 8px 16px;
   font-size: 16px;
-  color: #8a9199;
+  color: #5f6b76;
   background: transparent;
   border: none;
   text-decoration: underline;
@@ -3592,7 +3693,7 @@ onBeforeUnmount(() => {
   margin-top: 5px;
   font-size: 12px;
   line-height: 1.4;
-  color: #0d9488;
+  color: #0f766e;
 }
 
 .nurse-bubble {
@@ -3709,7 +3810,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
   color: #0f766e;
   background: #e6f4f2;
-  border: 1px solid #0d9488;
+  border: 1px solid #0f766e;
   border-radius: 12px;
   cursor: pointer;
 }
@@ -3717,7 +3818,7 @@ onBeforeUnmount(() => {
 .nurse-mic .mic-dot {
   width: 8px;
   height: 8px;
-  background: #0d9488;
+  background: #0f766e;
   border-radius: 50%;
 }
 
@@ -3754,7 +3855,7 @@ onBeforeUnmount(() => {
   font-size: 17px;
   font-weight: 600;
   color: #ffffff;
-  background: #0d9488;
+  background: #0f766e;
   border: none;
   border-radius: 12px;
   cursor: pointer;
@@ -3774,9 +3875,9 @@ onBeforeUnmount(() => {
   height: 52px;
   font-size: 16px;
   font-weight: 600;
-  color: #0d9488;
+  color: #0f766e;
   background: #ffffff;
-  border: 1px solid #0d9488;
+  border: 1px solid #0f766e;
   border-radius: 12px;
   cursor: pointer;
 }
@@ -3865,9 +3966,9 @@ onBeforeUnmount(() => {
   height: 54px;
   font-size: 17px;
   font-weight: 600;
-  color: #0d9488;
+  color: #0f766e;
   background: #ffffff;
-  border: 1px solid #0d9488;
+  border: 1px solid #0f766e;
   border-radius: 12px;
   cursor: pointer;
 }

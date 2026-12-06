@@ -288,17 +288,27 @@ public class ElderNurseService {
         if (record == null) {
             throw new IllegalStateException("提醒不存在或不属于当前老人");
         }
+        String finalReason = StringUtils.hasText(reason) ? reason.trim() : "老人主动跳过";
+        if (Integer.valueOf(VoiceRecord.STATUS_SKIPPED).equals(record.getStatus())) {
+            // 重复提交（双击/断网重试）回到同一结果，不再二次通知家属
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("recordId", record.getId());
+            data.put("status", VoiceRecord.STATUS_SKIPPED);
+            data.put("message", "已记录跳过，家属会看到");
+            data.put("idempotent", true);
+            return data;
+        }
         if (!Integer.valueOf(VoiceRecord.STATUS_PENDING).equals(record.getStatus())) {
             throw new IllegalStateException("该提醒已处理，无需跳过");
         }
         Elder elder = elderService.getById(elderId);
-        skipRecord(record, StringUtils.hasText(reason) ? reason.trim() : "老人主动跳过", elder);
+        skipRecord(record, finalReason, elder);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("recordId", record.getId());
         data.put("status", VoiceRecord.STATUS_SKIPPED);
         data.put("message", "已记录跳过，家属会看到");
         auditLogService.record("elder.nurse.skip", "voice_record", recordId,
-                "主动跳过本次用药：" + reason, elderId);
+                "主动跳过本次用药：" + finalReason, elderId);
         return data;
     }
 
@@ -563,6 +573,10 @@ public class ElderNurseService {
         if (!updated) {
             return;
         }
+        record.setStatus(VoiceRecord.STATUS_SKIPPED);
+        record.setSkipReason(reason);
+        // 跳过是老人真实决策，必须同步结算剂次台账，否则台账仍显示「待服」并进入漏服升级
+        doseTaskService.settle(record);
         String name = elder == null || !StringUtils.hasText(elder.getName()) ? "老人" : elder.getName();
         notificationService.notifyElderFamily(record.getElderId(), NotificationService.SEVERITY_INFO,
                 "skip:" + record.getId(), "老人主动跳过用药",

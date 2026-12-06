@@ -41,6 +41,8 @@ public class MedicationEvent {
     public static final String TYPE_DOSE_SKIPPED = "DOSE_SKIPPED";
     /** 剂次取消 */
     public static final String TYPE_DOSE_CANCELLED = "DOSE_CANCELLED";
+    /** 确认被老人撤销：追加纠正事件，不物理删除原确认事实 */
+    public static final String TYPE_DOSE_CONFIRMATION_REVOKED = "DOSE_CONFIRMATION_REVOKED";
 
     /** 医生医嘱 */
     public static final String SOURCE_DOCTOR_ORDER = "DOCTOR_ORDER";

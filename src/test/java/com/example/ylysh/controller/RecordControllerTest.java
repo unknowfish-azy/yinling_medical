@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.VoiceRecord;
 import com.example.ylysh.service.AuditLogService;
+import com.example.ylysh.service.AuthorizationService;
 import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.MedicationPlanService;
@@ -22,6 +23,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -45,6 +48,8 @@ class RecordControllerTest {
     private ElderService elderService;
     @Mock
     private AuditLogService auditLogService;
+    @Mock
+    private AuthorizationService authorizationService;
 
     private MockMvc mockMvc;
 
@@ -54,7 +59,7 @@ class RecordControllerTest {
     void setUp() {
         RecordController controller = new RecordController(
                 voiceRecordService, medicationPlanService, familyElderService, elderService,
-                auditLogService);
+                auditLogService, authorizationService);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
         UserContext.setUserId(9L);
@@ -63,6 +68,8 @@ class RecordControllerTest {
         elder.setId(1L);
         elder.setName("王秀兰");
         elder.setPhone("13800000001");
+        when(authorizationService.canAccess(anyLong(), anyString(), anyLong(), anyString(), anyString()))
+                .thenReturn(true);
     }
 
     @AfterEach

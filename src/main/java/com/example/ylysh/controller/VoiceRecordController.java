@@ -6,10 +6,14 @@ import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.VoiceRecord;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.DoseTaskService;
+import com.example.ylysh.service.DoseUndoService;
 import com.example.ylysh.service.EventStreamService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.HuaweiCloudService;
+import com.example.ylysh.service.IdempotencyService;
 import com.example.ylysh.service.VoiceRecordService;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,6 +61,12 @@ public class VoiceRecordController {
     private final EventStreamService eventStreamService;
     private final AuditLogService auditLogService;
     private final DoseTaskService doseTaskService;
+    private final DoseUndoService doseUndoService;
+    private final IdempotencyService idempotencyService;
+    private final ObjectMapper objectMapper;
+
+    private static final String IDEMPOTENCY_SCOPE = "ELDER";
+    private static final String OP_CONFIRM = "VOICE_CONFIRM";
 
     @Value("${voice.upload-dir:}")
     private String uploadDir;
@@ -114,7 +125,9 @@ public class VoiceRecordController {
     @PostMapping("/confirm")
     public Result<Map<String, Object>> confirm(@RequestParam("voiceRecordId") Long voiceRecordId,
                                                @RequestParam("file") MultipartFile file,
-                                               @RequestParam(value = "photo", required = false) MultipartFile photo) {
+                                               @RequestParam(value = "photo", required = false) MultipartFile photo,
+                                               @RequestParam(value = "idempotencyKey", required = false)
+                                               String idempotencyKey) {
         if (file == null || file.isEmpty()) {
             return Result.fail("请上传确认录音文件");
         }
@@ -127,6 +140,12 @@ public class VoiceRecordController {
             auditLogService.record("voice.confirm.denied", "voice_record", voiceRecordId,
                     "越权确认他人用药提醒，记录所属老人 " + record.getElderId(), record.getElderId());
             return Result.fail("这条提醒不属于当前登录老人，无法确认");
+        }
+
+        Long elderId = record.getElderId();
+        Map<String, Object> cached = cachedConfirmResult(elderId, voiceRecordId, idempotencyKey);
+        if (cached != null) {
+            return Result.ok(withIdempotent(cached));
         }
 
         Path savedFile;
@@ -157,7 +176,14 @@ public class VoiceRecordController {
                 log.warn("保存服药照片失败，将按纯语音证据记录，voiceRecordId={}", voiceRecordId, e);
             }
         }
-        return applyConfirm(record, asrText, savedFile.toString(), photoPath);
+        String key = IdempotencyService.normalizeKey(idempotencyKey);
+        Long claimId = claimConfirm(elderId, voiceRecordId, idempotencyKey);
+        if (key != null && claimId == null) {
+            Map<String, Object> replay = cachedConfirmResult(elderId, voiceRecordId, idempotencyKey);
+            return replay != null ? Result.ok(withIdempotent(replay))
+                    : Result.fail("这次打卡正在处理，请稍后再看结果");
+        }
+        return finishConfirm(claimId, applyConfirm(record, asrText, savedFile.toString(), photoPath));
     }
 
     /**
@@ -181,11 +207,43 @@ public class VoiceRecordController {
                     "越权语音确认他人用药提醒，记录所属老人 " + record.getElderId(), record.getElderId());
             return Result.fail("这条提醒不属于当前登录老人，无法确认");
         }
+        String idempotencyKey = body.get("idempotencyKey") == null
+                ? null : String.valueOf(body.get("idempotencyKey"));
+        Long elderId = record.getElderId();
+        Map<String, Object> cached = cachedConfirmResult(elderId, voiceRecordId, idempotencyKey);
+        if (cached != null) {
+            return Result.ok(withIdempotent(cached));
+        }
         String text = String.valueOf(rawText).trim();
         if (text.length() > 200) {
             text = text.substring(0, 200);
         }
-        return applyConfirm(record, text, null, null);
+        String key = IdempotencyService.normalizeKey(idempotencyKey);
+        Long claimId = claimConfirm(elderId, voiceRecordId, idempotencyKey);
+        if (key != null && claimId == null) {
+            Map<String, Object> replay = cachedConfirmResult(elderId, voiceRecordId, idempotencyKey);
+            return replay != null ? Result.ok(withIdempotent(replay))
+                    : Result.fail("这次打卡正在处理，请稍后再看结果");
+        }
+        return finishConfirm(claimId, applyConfirm(record, text, null, null));
+    }
+
+    /**
+     * 撤销本次确认：仅老人本人、确认后 2 分钟内、且尚未被家属核验时可用。
+     * 重复调用返回同样的成功结果，不重复追加纠正事件。
+     */
+    @PostMapping("/undo")
+    public Result<Map<String, Object>> undo(@RequestBody(required = false) Map<String, Object> body) {
+        if (!UserContext.isElder()) {
+            return Result.fail("只有老人本人可以撤销确认");
+        }
+        Long voiceRecordId = toLong(body == null ? null : body.get("voiceRecordId"));
+        try {
+            return Result.ok(doseUndoService.undo(
+                    UserContext.getUserId(), voiceRecordId, UserContext.getRole()));
+        } catch (IllegalStateException e) {
+            return Result.fail(e.getMessage());
+        }
     }
 
     /**
@@ -197,7 +255,15 @@ public class VoiceRecordController {
                                                      String audioPath, String photoPath) {
         Long voiceRecordId = record.getId();
         if (Integer.valueOf(VoiceRecord.STATUS_CONFIRMED).equals(record.getStatus())) {
-            return Result.fail("这条提醒已经确认过了");
+            // 幂等回放：同一确认重复到达时返回与首次一致的成功结果，不再推进任何状态
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("voiceRecordId", voiceRecordId);
+            data.put("asrText", record.getAsrText());
+            data.put("status", VoiceRecord.STATUS_CONFIRMED);
+            data.put("moderationResult", 0);
+            data.put("evidenceType", record.getEvidenceType());
+            data.put("idempotent", true);
+            return Result.ok(data);
         }
 
         VoiceRecord update = new VoiceRecord();
@@ -276,6 +342,76 @@ public class VoiceRecordController {
         data.put("moderationResult", 0);
         data.put("evidenceType", update.getEvidenceType());
         return Result.ok(data);
+    }
+
+    /** 查询幂等回放结果；没有幂等键或首次请求尚未成功时返回 null */
+    private Map<String, Object> cachedConfirmResult(Long elderId, Long voiceRecordId, String idempotencyKey) {
+        if (IdempotencyService.normalizeKey(idempotencyKey) == null) {
+            return null;
+        }
+        return idempotencyService.find(IDEMPOTENCY_SCOPE, elderId, OP_CONFIRM, voiceRecordId, idempotencyKey)
+                .filter(item -> com.example.ylysh.entity.OperationIdempotency.STATUS_SUCCESS
+                        .equals(item.getStatus()))
+                .map(item -> readResult(item.getResultJson()))
+                .orElse(null);
+    }
+
+    /** 占用幂等键；未提供幂等键时返回 null 表示不启用幂等控制 */
+    private Long claimConfirm(Long elderId, Long voiceRecordId, String idempotencyKey) {
+        if (IdempotencyService.normalizeKey(idempotencyKey) == null) {
+            return null;
+        }
+        return idempotencyService.claim(IDEMPOTENCY_SCOPE, elderId, OP_CONFIRM, voiceRecordId, idempotencyKey);
+    }
+
+    /** 首次成功写结果快照；失败释放占位，允许老人用同一幂等键重试 */
+    private Result<Map<String, Object>> finishConfirm(Long claimId, Result<Map<String, Object>> result) {
+        if (claimId == null) {
+            return result;
+        }
+        if (result.getCode() == 0 && result.getData() != null) {
+            try {
+                idempotencyService.complete(claimId, objectMapper.writeValueAsString(result.getData()));
+            } catch (JsonProcessingException e) {
+                log.warn("幂等结果序列化失败，释放占位允许重试：{}", e.getMessage());
+                idempotencyService.release(claimId);
+            }
+        } else {
+            idempotencyService.release(claimId);
+        }
+        return result;
+    }
+
+    private Map<String, Object> withIdempotent(Map<String, Object> data) {
+        data.put("idempotent", true);
+        return data;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> readResult(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, Map.class);
+        } catch (JsonProcessingException e) {
+            log.warn("幂等结果反序列化失败：{}", e.getMessage());
+            return null;
+        }
+    }
+
+    private Long toLong(Object value) {
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value instanceof String text && !text.isBlank()) {
+            try {
+                return Long.valueOf(text.trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     /** 记录状态变化后实时通知绑定家属，触发看板刷新 */

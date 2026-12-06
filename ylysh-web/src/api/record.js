@@ -48,12 +48,15 @@ export async function getPendingRecord(silent = false) {
 
 // POST http://localhost:8080/api/voice/confirm
 // 上传老人确认录音（可选同时上传服药照片），后端返回 { code, message, data }，code=0 表示确认成功
-export async function confirmVoice(voiceRecordId, audioBlob, photoBlob, silent = false) {
+export async function confirmVoice(voiceRecordId, audioBlob, photoBlob, silent = false, idempotencyKey = '') {
   const form = new FormData()
   form.append('voiceRecordId', voiceRecordId)
   form.append('file', audioBlob, 'confirm.wav')
   if (photoBlob) {
     form.append('photo', photoBlob, 'evidence.jpg')
+  }
+  if (idempotencyKey) {
+    form.append('idempotencyKey', idempotencyKey)
   }
   const response = await request.post('/api/voice/confirm', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
@@ -65,12 +68,19 @@ export async function confirmVoice(voiceRecordId, audioBlob, photoBlob, silent =
 
 // POST http://localhost:8080/api/voice/confirm-text
 // 浏览器语音指令识别到「吃了 / 吃药了 / 服了」后直接提交文本，后端复用同一套确认判定
-export async function confirmVoiceText(voiceRecordId, text, silent = false) {
+export async function confirmVoiceText(voiceRecordId, text, silent = false, idempotencyKey = '') {
   const response = await request.post(
     '/api/voice/confirm-text',
-    { voiceRecordId, text },
+    { voiceRecordId, text, idempotencyKey },
     { silentError: silent }
   )
+  return response?.data ?? {}
+}
+
+// POST /api/voice/undo
+// 确认后 2 分钟内、未被家属核验时撤销本次打卡；重复调用返回一致结果
+export async function undoVoiceConfirm(voiceRecordId) {
+  const response = await request.post('/api/voice/undo', { voiceRecordId })
   return response?.data ?? {}
 }
 

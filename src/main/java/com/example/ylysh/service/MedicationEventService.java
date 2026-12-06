@@ -35,7 +35,8 @@ public class MedicationEventService {
             MedicationEvent.TYPE_DEVICE_OPENED,
             MedicationEvent.TYPE_MISSED_DOSE_CONFIRMED,
             MedicationEvent.TYPE_DOSE_SKIPPED,
-            MedicationEvent.TYPE_DOSE_CANCELLED
+            MedicationEvent.TYPE_DOSE_CANCELLED,
+            MedicationEvent.TYPE_DOSE_CONFIRMATION_REVOKED
     );
 
     private static final Set<String> SOURCE_TYPES = Set.of(
@@ -153,6 +154,22 @@ public class MedicationEventService {
     public String latestVerificationStatus(Long doseTaskId) {
         MedicationEvent latest = latestOfDose(doseTaskId);
         return latest == null ? MedicationEvent.VERIFICATION_UNVERIFIED : latest.getVerificationStatus();
+    }
+
+    /** 某剂次最新一条事实事件；没有事件返回 null。撤销前用它判断是否已被核验 */
+    public MedicationEvent latestEvent(Long doseTaskId) {
+        return latestOfDose(doseTaskId);
+    }
+
+    /** 某条语音记录是否已经追加过撤销事件（没有剂次台账时的幂等判断） */
+    public boolean hasRevocation(Long elderId, Long voiceRecordId) {
+        if (elderId == null || voiceRecordId == null) {
+            return false;
+        }
+        return mapper.selectCount(Wrappers.<MedicationEvent>lambdaQuery()
+                .eq(MedicationEvent::getElderId, elderId)
+                .eq(MedicationEvent::getSourceId, String.valueOf(voiceRecordId))
+                .eq(MedicationEvent::getEventType, MedicationEvent.TYPE_DOSE_CONFIRMATION_REVOKED)) > 0;
     }
 
     private MedicationEvent latestOfDose(Long doseTaskId) {

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Camera } from '@element-plus/icons-vue'
@@ -25,6 +25,9 @@ const page = ref(1)
 const size = ref(10)
 const statusFilter = ref('')
 const keyword = ref('')
+const statusSelectRef = ref(null)
+const pagerRef = ref(null)
+let statusSelectObserver = null
 const stats = ref({ severe: 0, suspected: 0 })
 // 大屏排行下钻：按单个老人筛选（仅允许查看已绑定老人）
 const elderFilter = ref('')
@@ -332,6 +335,23 @@ function followActiveElder() {
 }
 
 onMounted(() => {
+  // Element Plus 的 select 内部 input 不会自动继承 aria-label，这里补上无障碍名称
+  nextTick(() => {
+    const root = statusSelectRef.value?.$el
+    if (!root) return
+    const labelSelects = () => {
+      root.querySelectorAll('input.el-select__input')
+        .forEach((input) => input.setAttribute('aria-label', '按用药状态筛选'))
+      pagerRef.value?.querySelectorAll('input.el-select__input')
+        .forEach((input) => input.setAttribute('aria-label', '每页显示条数'))
+    }
+    labelSelects()
+    statusSelectObserver = new MutationObserver(labelSelects)
+    statusSelectObserver.observe(root, { childList: true, subtree: true })
+    if (pagerRef.value) {
+      statusSelectObserver.observe(pagerRef.value, { childList: true, subtree: true })
+    }
+  })
   // 支持 /records?elderId=&status=7 大屏排行下钻
   if (route.query.elderId) {
     elderFilter.value = String(route.query.elderId)
@@ -345,6 +365,11 @@ onMounted(() => {
   }
   if (route.query.keyword) keyword.value = String(route.query.keyword)
   loadRecords()
+})
+
+onBeforeUnmount(() => {
+  statusSelectObserver?.disconnect()
+  statusSelectObserver = null
 })
 
 // 手机端下拉刷新：复用顶栏统一手势，不重复写触摸逻辑
@@ -396,21 +421,23 @@ watch(activeElderId, () => {
 
     <div class="filter-bar">
       <el-select
-        v-model="statusFilter"
-        placeholder="全部状态"
-        clearable
-        class="filter-select"
-        @change="search"
-      >
-        <el-option label="等待老人确认" :value="0" />
-        <el-option label="已按时服药" :value="3" />
-        <el-option label="需关注" :value="5" />
-        <el-option label="疑似漏服" :value="6" />
-        <el-option label="严重漏服" :value="7" />
-      </el-select>
+          ref="statusSelectRef"
+          v-model="statusFilter"
+          placeholder="全部状态"
+          clearable
+          class="filter-select"
+          @change="search"
+        >
+          <el-option label="等待老人确认" :value="0" />
+          <el-option label="已按时服药" :value="3" />
+          <el-option label="需关注" :value="5" />
+          <el-option label="疑似漏服" :value="6" />
+          <el-option label="严重漏服" :value="7" />
+        </el-select>
       <el-input
         v-model="keyword"
         placeholder="搜索识别内容"
+        aria-label="搜索识别内容"
         clearable
         class="filter-input"
         @keyup.enter="search"
@@ -548,7 +575,7 @@ watch(activeElderId, () => {
       </template>
     </el-card>
 
-    <div class="pager">
+    <div class="pager" ref="pagerRef">
       <el-pagination
         v-model:current-page="page"
         v-model:page-size="size"
@@ -656,6 +683,12 @@ watch(activeElderId, () => {
 
 .filter-input {
   width: 260px;
+}
+
+/* 成功态标签原绿色文字在浅绿底上仅 2.07:1，加深到 6:1 以上 */
+:deep(.el-tag--success) {
+  color: #1f6b23;
+  --el-tag-text-color: #1f6b23;
 }
 
 .drill-chip {

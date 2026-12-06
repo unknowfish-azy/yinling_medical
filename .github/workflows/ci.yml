@@ -87,3 +87,40 @@ jobs:
 
       - name: 生产构建
         run: npm run build
+
+  a11y:
+    name: 无障碍门禁（axe-core WCAG 2.1 AA）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ylysh-web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: ylysh-web/package-lock.json
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 安装检测浏览器
+        run: npx -y playwright@1.65.1 install --with-deps chromium
+
+      - name: 生产构建
+        run: npm run build
+
+      # serious/critical 违规必须为 0；报告写入 docs/p0-baseline/a11y-report.json
+      - name: 无障碍检测
+        run: npm run a11y:check
+
+      - name: 上传无障碍报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11y-report
+          path: docs/p0-baseline/a11y-report.json
+          if-no-files-found: ignore

@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-06T01:12:55.909Z",
+  "baseUrl": "http://127.0.0.1:4175",
+  "standard": "WCAG 2.1 A/AA (axe-core)",
+  "gate": {
+    "serious": 0,
+    "critical": 0
+  },
+  "pages": [
+    {
+      "page": "family-home",
+      "path": "/home",
+      "violations": [],
+      "consoleErrors": []
+    },
+    {
+      "page": "family-records",
+      "path": "/records",
+      "violations": [],
+      "consoleErrors": []
+    },
+    {
+      "page": "elder-confirm",
+      "path": "/elderly",
+      "violations": [],
+      "consoleErrors": []
+    }
+  ],
+  "blocking": [],
+  "passed": true
+}

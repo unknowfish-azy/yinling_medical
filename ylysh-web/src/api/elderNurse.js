@@ -21,8 +21,8 @@ export async function snoozeNurseReminder(recordId, minutes = 10) {
 }
 
 // POST /api/elder/nurse/skip
-export async function skipNurseReminder(recordId, reason) {
-  const response = await request.post('/api/elder/nurse/skip', { recordId, reason })
+export async function skipNurseReminder(recordId, reason, idempotencyKey = '') {
+  const response = await request.post('/api/elder/nurse/skip', { recordId, reason, idempotencyKey })
   return response?.data?.data ?? {}
 }
 

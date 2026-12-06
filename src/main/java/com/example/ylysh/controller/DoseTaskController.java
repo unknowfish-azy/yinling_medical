@@ -2,9 +2,10 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.entity.CaregiverAuthorization;
 import com.example.ylysh.entity.MedicationPlan;
+import com.example.ylysh.service.AuthorizationService;
 import com.example.ylysh.service.DoseTaskService;
-import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.MedicationPlanService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,7 +35,7 @@ public class DoseTaskController {
 
     private final DoseTaskService doseTaskService;
     private final MedicationPlanService medicationPlanService;
-    private final FamilyElderService familyElderService;
+    private final AuthorizationService authorizationService;
 
     /**
      * 近 N 天应服日历：每天的应服/已服/漏服与逐条明细。
@@ -42,7 +43,7 @@ public class DoseTaskController {
     @GetMapping("/board")
     public Result<Map<String, Object>> board(@RequestParam Long elderId,
                                              @RequestParam(defaultValue = "7") int days) {
-        if (!familyElderService.elderIdsOf(UserContext.getUserId()).contains(elderId)) {
+        if (!canRead(elderId, "dose_task", String.valueOf(elderId))) {
             return Result.fail("只能查看已绑定老人的应服记录");
         }
         List<MedicationPlan> plans = medicationPlanService.listByElderId(elderId);
@@ -55,11 +56,8 @@ public class DoseTaskController {
     @PostMapping("/materialize")
     public Result<Map<String, Object>> materialize(@RequestParam Long elderId,
                                                    @RequestParam(defaultValue = "8") int days) {
-        if (!familyElderService.elderIdsOf(UserContext.getUserId()).contains(elderId)) {
-            return Result.fail("只能为已绑定的老人生成应服记录");
-        }
-        if (!familyElderService.canWrite(UserContext.getUserId(), elderId)) {
-            return Result.fail("只读成员不能修改应服记录");
+        if (!canWrite(elderId, "dose_task", String.valueOf(elderId))) {
+            return Result.fail("无权为该老人修改应服记录");
         }
         List<MedicationPlan> plans = medicationPlanService.listByElderId(elderId);
         int created = doseTaskService.materializeForElder(elderId, plans, days);
@@ -81,11 +79,8 @@ public class DoseTaskController {
         if (elderId == null) {
             return Result.fail("该剂次不存在、已取消或已确认，无法修改");
         }
-        if (!familyElderService.elderIdsOf(UserContext.getUserId()).contains(elderId)) {
-            return Result.fail("只能修改已绑定老人的应服记录");
-        }
-        if (!familyElderService.canWrite(UserContext.getUserId(), elderId)) {
-            return Result.fail("只读成员不能修改应服记录");
+        if (!canWrite(elderId, "dose_task", String.valueOf(id))) {
+            return Result.fail("无权修改该老人的应服记录");
         }
         boolean ok = doseTaskService.markManual(id, status);
         if (!ok) {
@@ -101,7 +96,7 @@ public class DoseTaskController {
     @GetMapping("/list")
     public Result<List<Map<String, Object>>> list(@RequestParam Long elderId,
                                                   @RequestParam(defaultValue = "7") int days) {
-        if (!familyElderService.elderIdsOf(UserContext.getUserId()).contains(elderId)) {
+        if (!canRead(elderId, "dose_task", String.valueOf(elderId))) {
             return Result.fail("只能查看已绑定老人的应服记录");
         }
         LocalDate today = LocalDate.now();
@@ -123,5 +118,17 @@ public class DoseTaskController {
                 })
                 .toList();
         return Result.ok(items);
+    }
+
+    private boolean canRead(Long elderId, String resourceType, String resourceId) {
+        return authorizationService.canAccessAndAudit(UserContext.getUserId(), UserContext.getRole(),
+                elderId, CaregiverAuthorization.DOMAIN_MEDICATION,
+                CaregiverAuthorization.ACTION_READ, resourceType, resourceId);
+    }
+
+    private boolean canWrite(Long elderId, String resourceType, String resourceId) {
+        return authorizationService.canAccessAndAudit(UserContext.getUserId(), UserContext.getRole(),
+                elderId, CaregiverAuthorization.DOMAIN_MEDICATION,
+                CaregiverAuthorization.ACTION_WRITE, resourceType, resourceId);
     }
 }

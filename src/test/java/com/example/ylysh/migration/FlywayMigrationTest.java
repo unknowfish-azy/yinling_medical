@@ -42,7 +42,8 @@ class FlywayMigrationTest {
         try (Connection connection = DriverManager.getConnection(
                 MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
              Statement statement = connection.createStatement()) {
-            for (String table : List.of("shedlock", "alert_rule", "iot_event_hourly", "notify_preference")) {
+            for (String table : List.of("shedlock", "alert_rule", "iot_event_hourly", "notify_preference",
+                    "operation_idempotency", "caregiver_authorization", "data_access_log")) {
                 try (ResultSet rs = statement.executeQuery(
                         "SELECT COUNT(*) FROM information_schema.tables "
                                 + "WHERE table_schema = DATABASE() AND table_name = '" + table + "'")) {

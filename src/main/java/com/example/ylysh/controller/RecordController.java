@@ -4,10 +4,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.entity.CaregiverAuthorization;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.MedicationPlan;
 import com.example.ylysh.entity.VoiceRecord;
 import com.example.ylysh.service.AuditLogService;
+import com.example.ylysh.service.AuthorizationService;
 import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.MedicationPlanService;
@@ -48,6 +50,7 @@ public class RecordController {
     private final FamilyElderService familyElderService;
     private final ElderService elderService;
     private final AuditLogService auditLogService;
+    private final AuthorizationService authorizationService;
 
     /**
      * 老人端：查询当前登录老人最近一条"待确认"的语音记录，用于老人端发起语音确认。
@@ -94,7 +97,7 @@ public class RecordController {
             @RequestParam(defaultValue = "10") int size) {
         int safePage = Math.max(1, page);
         int safeSize = Math.min(50, Math.max(1, size));
-        List<Long> elderIds = familyElderService.elderIdsOf(UserContext.getUserId());
+        List<Long> elderIds = authorizedElderIds();
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("page", safePage);
@@ -158,7 +161,7 @@ public class RecordController {
         int safeSize = Math.min(50, Math.max(1, size));
         boolean hasKeyword = keyword != null && !keyword.isBlank();
 
-        List<Long> elderIds = familyElderService.elderIdsOf(UserContext.getUserId());
+        List<Long> elderIds = authorizedElderIds();
         // 大屏排行下钻时按单个老人筛选，必须校验该老人属于当前家属
         List<Long> scopeIds = elderId == null
                 ? elderIds
@@ -243,8 +246,9 @@ public class RecordController {
         if (record == null || record.getPhotoPath() == null || record.getPhotoPath().isBlank()) {
             return ResponseEntity.notFound().build();
         }
-        List<Long> elderIds = familyElderService.elderIdsOf(UserContext.getUserId());
-        if (!elderIds.contains(record.getElderId())) {
+        if (!authorizationService.canAccessAndAudit(UserContext.getUserId(), UserContext.getRole(),
+                record.getElderId(), CaregiverAuthorization.DOMAIN_PHOTO,
+                CaregiverAuthorization.ACTION_READ, "voice_record", String.valueOf(id))) {
             auditLogService.record("record.photo.denied", "voice_record", id,
                     "越权访问服药照片，记录所属老人 " + record.getElderId(), record.getElderId());
             return ResponseEntity.status(403).build();
@@ -261,5 +265,15 @@ public class RecordController {
                 : lower.endsWith(".webp") ? MediaType.parseMediaType("image/webp")
                 : MediaType.IMAGE_JPEG;
         return ResponseEntity.ok().contentType(type).body(new FileSystemResource(path));
+    }
+
+    /** 当前账号在 RECORD 数据域内被授权的老人 */
+    private List<Long> authorizedElderIds() {
+        Long userId = UserContext.getUserId();
+        String role = UserContext.getRole();
+        return familyElderService.elderIdsOf(userId).stream()
+                .filter(elderId -> authorizationService.canAccess(userId, role, elderId,
+                        CaregiverAuthorization.DOMAIN_RECORD, CaregiverAuthorization.ACTION_READ))
+                .toList();
     }
 }

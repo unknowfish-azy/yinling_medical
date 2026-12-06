@@ -1,8 +1,14 @@
 package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
+import com.example.ylysh.common.UserContext;
+import com.example.ylysh.entity.OperationIdempotency;
 import com.example.ylysh.service.ElderNurseService;
+import com.example.ylysh.service.IdempotencyService;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -17,12 +23,18 @@ import java.util.Map;
  * 仅老人端令牌可访问（AuthInterceptor 按 /api/elder/ 前缀隔离），
  * 所有查询都以当前登录老人为范围，不接受前端传入 elderId。
  */
+@Slf4j
 @RestController
 @RequestMapping("/api/elder/nurse")
 @RequiredArgsConstructor
 public class ElderNurseController {
 
+    private static final String IDEMPOTENCY_SCOPE = "ELDER";
+    private static final String OP_SKIP = "NURSE_SKIP";
+
     private final ElderNurseService elderNurseService;
+    private final IdempotencyService idempotencyService;
+    private final ObjectMapper objectMapper;
 
     /** 首屏情境：问候、今日进度、下一顿、连续天数、未读留言 */
     @GetMapping("/context")
@@ -51,13 +63,31 @@ public class ElderNurseController {
         }
     }
 
-    /** 主动跳过：body: { recordId, reason? } */
+    /** 主动跳过：body: { recordId, reason?, idempotencyKey? } */
     @PostMapping("/skip")
     public Result<Map<String, Object>> skip(@RequestBody Map<String, Object> body) {
+        Long recordId = toLong(body.get("recordId"));
+        Long elderId = UserContext.getUserId();
+        String idempotencyKey = body.get("idempotencyKey") == null
+                ? null : String.valueOf(body.get("idempotencyKey"));
+        Map<String, Object> cached = cachedSkipResult(elderId, recordId, idempotencyKey);
+        if (cached != null) {
+            return Result.ok(withIdempotent(cached));
+        }
+        Long claimId = IdempotencyService.normalizeKey(idempotencyKey) == null ? null
+                : idempotencyService.claim(IDEMPOTENCY_SCOPE, elderId, OP_SKIP, recordId, idempotencyKey);
+        if (IdempotencyService.normalizeKey(idempotencyKey) != null && claimId == null) {
+            Map<String, Object> replay = cachedSkipResult(elderId, recordId, idempotencyKey);
+            return replay != null ? Result.ok(withIdempotent(replay))
+                    : Result.fail("这次操作正在处理，请稍后再看结果");
+        }
         try {
             String reason = body.get("reason") == null ? null : String.valueOf(body.get("reason"));
-            return Result.ok(elderNurseService.skip(toLong(body.get("recordId")), reason));
+            Map<String, Object> data = elderNurseService.skip(recordId, reason);
+            completeSkip(claimId, data);
+            return Result.ok(data);
         } catch (IllegalStateException e) {
+            releaseSkip(claimId);
             return Result.fail(e.getMessage());
         }
     }
@@ -86,6 +116,52 @@ public class ElderNurseController {
     @GetMapping("/messages")
     public Result<Map<String, Object>> messages() {
         return Result.ok(elderNurseService.messages());
+    }
+
+    private Map<String, Object> cachedSkipResult(Long elderId, Long recordId, String idempotencyKey) {
+        if (IdempotencyService.normalizeKey(idempotencyKey) == null || recordId == null) {
+            return null;
+        }
+        return idempotencyService.find(IDEMPOTENCY_SCOPE, elderId, OP_SKIP, recordId, idempotencyKey)
+                .filter(item -> OperationIdempotency.STATUS_SUCCESS.equals(item.getStatus()))
+                .map(item -> readResult(item.getResultJson()))
+                .orElse(null);
+    }
+
+    private void completeSkip(Long claimId, Map<String, Object> data) {
+        if (claimId == null) {
+            return;
+        }
+        try {
+            idempotencyService.complete(claimId, objectMapper.writeValueAsString(data));
+        } catch (JsonProcessingException e) {
+            log.warn("跳过结果序列化失败，释放占位允许重试：{}", e.getMessage());
+            idempotencyService.release(claimId);
+        }
+    }
+
+    private void releaseSkip(Long claimId) {
+        if (claimId != null) {
+            idempotencyService.release(claimId);
+        }
+    }
+
+    private Map<String, Object> withIdempotent(Map<String, Object> data) {
+        data.put("idempotent", true);
+        return data;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> readResult(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, Map.class);
+        } catch (JsonProcessingException e) {
+            log.warn("跳过结果反序列化失败：{}", e.getMessage());
+            return null;
+        }
     }
 
     private Long toLong(Object value) {

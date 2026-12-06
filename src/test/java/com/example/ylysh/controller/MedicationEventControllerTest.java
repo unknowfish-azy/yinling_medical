@@ -2,9 +2,10 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.entity.CaregiverAuthorization;
 import com.example.ylysh.entity.MedicationEvent;
+import com.example.ylysh.service.AuthorizationService;
 import com.example.ylysh.service.DoseTaskService;
-import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.MedicationEventService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,13 +36,13 @@ class MedicationEventControllerTest {
     private DoseTaskService doseTaskService;
 
     @Mock
-    private FamilyElderService familyElderService;
+    private AuthorizationService authorizationService;
 
     private MedicationEventController controller;
 
     @BeforeEach
     void setUp() {
-        controller = new MedicationEventController(eventService, doseTaskService, familyElderService);
+        controller = new MedicationEventController(eventService, doseTaskService, authorizationService);
         UserContext.setUserId(1L);
         UserContext.setRole(UserContext.ROLE_FAMILY);
     }
@@ -54,7 +55,9 @@ class MedicationEventControllerTest {
     @Test
     @DisplayName("已绑定家属可查看时间线")
     void boundFamilyCanReadTimeline() {
-        when(familyElderService.elderIdsOf(1L)).thenReturn(List.of(2L));
+        when(authorizationService.canAccessAndAudit(1L, UserContext.ROLE_FAMILY, 2L,
+                CaregiverAuthorization.DOMAIN_MEDICATION, CaregiverAuthorization.ACTION_READ,
+                "medication_event", null)).thenReturn(true);
         when(eventService.timeline(2L, null, null)).thenReturn(List.of());
 
         Result<List<MedicationEvent>> result = controller.timeline(2L, null, null);
@@ -65,7 +68,9 @@ class MedicationEventControllerTest {
     @Test
     @DisplayName("未绑定家属不能查看时间线")
     void unboundFamilyCannotReadTimeline() {
-        when(familyElderService.elderIdsOf(1L)).thenReturn(List.of(3L));
+        when(authorizationService.canAccessAndAudit(1L, UserContext.ROLE_FAMILY, 2L,
+                CaregiverAuthorization.DOMAIN_MEDICATION, CaregiverAuthorization.ACTION_READ,
+                "medication_event", null)).thenReturn(false);
 
         Result<List<MedicationEvent>> result = controller.timeline(2L, null, null);
 
@@ -76,6 +81,9 @@ class MedicationEventControllerTest {
     @DisplayName("管理员可查看时间线")
     void adminCanReadTimeline() {
         UserContext.setRole(UserContext.ROLE_ADMIN);
+        when(authorizationService.canAccessAndAudit(1L, UserContext.ROLE_ADMIN, 2L,
+                CaregiverAuthorization.DOMAIN_MEDICATION, CaregiverAuthorization.ACTION_READ,
+                "medication_event", null)).thenReturn(true);
         when(eventService.timeline(2L, null, null)).thenReturn(List.of());
 
         Result<List<MedicationEvent>> result = controller.timeline(2L, null, null);
@@ -97,7 +105,9 @@ class MedicationEventControllerTest {
     @DisplayName("剂次存在但未绑定返回失败")
     void unboundDoseReturnsFail() {
         when(doseTaskService.elderIdOf(10L)).thenReturn(2L);
-        when(familyElderService.elderIdsOf(1L)).thenReturn(List.of(3L));
+        when(authorizationService.canAccessAndAudit(1L, UserContext.ROLE_FAMILY, 2L,
+                CaregiverAuthorization.DOMAIN_MEDICATION, CaregiverAuthorization.ACTION_READ,
+                "medication_event", null)).thenReturn(false);
 
         Result<List<MedicationEvent>> result = controller.doseTimeline(10L);
 
@@ -108,7 +118,9 @@ class MedicationEventControllerTest {
     @DisplayName("确认状态接口返回 confirmed 与核验状态")
     void confirmationReturnsStatus() {
         when(doseTaskService.elderIdOf(10L)).thenReturn(2L);
-        when(familyElderService.elderIdsOf(1L)).thenReturn(List.of(2L));
+        when(authorizationService.canAccessAndAudit(1L, UserContext.ROLE_FAMILY, 2L,
+                CaregiverAuthorization.DOMAIN_MEDICATION, CaregiverAuthorization.ACTION_READ,
+                "medication_event", null)).thenReturn(true);
         when(eventService.confirmedTaken(10L)).thenReturn(false);
         when(eventService.latestVerificationStatus(10L)).thenReturn(MedicationEvent.VERIFICATION_UNVERIFIED);
 
@@ -124,6 +136,9 @@ class MedicationEventControllerTest {
     void adminCanReadConfirmation() {
         UserContext.setRole(UserContext.ROLE_ADMIN);
         when(doseTaskService.elderIdOf(10L)).thenReturn(2L);
+        when(authorizationService.canAccessAndAudit(1L, UserContext.ROLE_ADMIN, 2L,
+                CaregiverAuthorization.DOMAIN_MEDICATION, CaregiverAuthorization.ACTION_READ,
+                "medication_event", null)).thenReturn(true);
         when(eventService.confirmedTaken(10L)).thenReturn(true);
         when(eventService.latestVerificationStatus(10L)).thenReturn(MedicationEvent.VERIFICATION_VERIFIED);
 

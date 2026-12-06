@@ -303,6 +303,47 @@ public class DoseTaskService {
         return task == null ? null : task.getElderId();
     }
 
+    /** 语音记录关联的剂次；未关联返回 null */
+    public DoseTask taskOfRecord(Long recordId) {
+        if (recordId == null) {
+            return null;
+        }
+        return doseTaskMapper.selectOne(Wrappers.<DoseTask>lambdaQuery()
+                .eq(DoseTask::getRecordId, recordId)
+                .last("LIMIT 1"));
+    }
+
+    /** 语音记录关联的剂次ID；未关联返回 null */
+    public Long taskIdOfRecord(Long recordId) {
+        DoseTask task = taskOfRecord(recordId);
+        return task == null ? null : task.getId();
+    }
+
+    /**
+     * 撤销一次“已服”结算：只在剂次仍由该记录结算时允许。
+     * <p>
+     * 这不是通用状态回退：方法内部用 {@code status=已服 AND record_id=?} 条件更新，
+     * 调用方必须先完成时间窗与核验状态校验。纠正事件由调用方在同一事务内追加。
+     *
+     * @return true 表示剂次已从已服回到待服；false 表示无需撤销或已被其他操作改变
+     */
+    public boolean reopenConfirmed(Long recordId) {
+        if (recordId == null) {
+            return false;
+        }
+        DoseTask task = taskOfRecord(recordId);
+        if (task == null) {
+            return false;
+        }
+        DoseTask update = new DoseTask();
+        update.setStatus(DoseTask.STATUS_PENDING);
+        update.setUpdatedAt(LocalDateTime.now());
+        return doseTaskMapper.update(update, Wrappers.<DoseTask>lambdaUpdate()
+                .eq(DoseTask::getId, task.getId())
+                .eq(DoseTask::getRecordId, recordId)
+                .eq(DoseTask::getStatus, DoseTask.STATUS_TAKEN)) > 0;
+    }
+
     public boolean markManual(Long taskId, int status) {
         if (taskId == null || (status != DoseTask.STATUS_TAKEN && status != DoseTask.STATUS_SKIPPED)) {
             return false;

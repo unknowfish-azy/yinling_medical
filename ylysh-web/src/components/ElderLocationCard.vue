@@ -210,6 +210,6 @@ onMounted(load)
   margin: 12px 0 0;
   font-size: 14px;
   line-height: 1.6;
-  color: #8a9199;
+  color: #5f6b76;
 }
 </style>

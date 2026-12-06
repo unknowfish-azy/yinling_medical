@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.CareMessage;
+import com.example.ylysh.entity.CaregiverAuthorization;
 import com.example.ylysh.entity.CommunityUser;
 import com.example.ylysh.entity.CommunityVisitEvidence;
 import com.example.ylysh.entity.CommunityWorkOrder;
@@ -14,6 +15,7 @@ import com.example.ylysh.entity.IotEvent;
 import com.example.ylysh.entity.MedicationPlan;
 import com.example.ylysh.entity.VoiceRecord;
 import com.example.ylysh.service.AuditLogService;
+import com.example.ylysh.service.AuthorizationService;
 import com.example.ylysh.service.CareMessageService;
 import com.example.ylysh.service.CommunityNotificationService;
 import com.example.ylysh.service.CommunityUserService;
@@ -91,6 +93,7 @@ public class CommunityController {
     private final CommunityNotificationService notificationCenter;
     private final VisitEvidenceService visitEvidenceService;
     private final CareMessageService careMessageService;
+    private final AuthorizationService authorizationService;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -440,7 +443,12 @@ public class CommunityController {
      */
     @GetMapping("/orders/{id}/evidence")
     public Result<List<CommunityVisitEvidence>> evidenceList(@PathVariable Long id) {
-        if (!orderInCommunity(id)) {
+        CommunityWorkOrder order = id == null ? null : communityWorkOrderService.getById(id);
+        if (order == null || !orderInCommunity(id)
+                || !authorizationService.canAccessAndAudit(UserContext.getUserId(),
+                UserContext.ROLE_COMMUNITY, order.getElderId(),
+                CaregiverAuthorization.DOMAIN_PHOTO, CaregiverAuthorization.ACTION_READ,
+                "community_work_order", String.valueOf(id))) {
             return Result.fail("无权查看该工单存证");
         }
         return Result.ok(visitEvidenceService.listByOrder(id));
@@ -452,7 +460,12 @@ public class CommunityController {
      */
     @GetMapping("/orders/{id}/evidence/{evidenceId}/file")
     public ResponseEntity<Resource> evidenceFile(@PathVariable Long id, @PathVariable Long evidenceId) {
-        if (!orderInCommunity(id)) {
+        CommunityWorkOrder order = id == null ? null : communityWorkOrderService.getById(id);
+        if (order == null || !orderInCommunity(id)
+                || !authorizationService.canAccessAndAudit(UserContext.getUserId(),
+                UserContext.ROLE_COMMUNITY, order.getElderId(),
+                CaregiverAuthorization.DOMAIN_PHOTO, CaregiverAuthorization.ACTION_READ,
+                "community_visit_evidence", String.valueOf(evidenceId))) {
             return ResponseEntity.status(403).build();
         }
         CommunityVisitEvidence evidence = visitEvidenceService.getById(evidenceId);
@@ -1206,7 +1219,12 @@ public class CommunityController {
      */
     @GetMapping("/locations")
     public Result<List<Map<String, Object>>> locations() {
-        return Result.ok(locationService.overview(communityElderIds()));
+        Long userId = UserContext.getUserId();
+        List<Long> authorized = communityElderIds().stream()
+                .filter(elderId -> authorizationService.canAccess(userId, UserContext.ROLE_COMMUNITY,
+                        elderId, CaregiverAuthorization.DOMAIN_LOCATION, CaregiverAuthorization.ACTION_READ))
+                .toList();
+        return Result.ok(locationService.overview(authorized));
     }
 
     /** 当前登录社区人员可管辖的老人ID；社区信息缺失时按无权处理 */
@@ -1250,7 +1268,12 @@ public class CommunityController {
             return List.of();
         }
         return elderService.list(Wrappers.<Elder>lambdaQuery()
-                .eq(Elder::getCommunity, user.getCommunity()));
+                .eq(Elder::getCommunity, user.getCommunity()))
+                .stream()
+                .filter(elder -> authorizationService.canAccess(UserContext.getUserId(),
+                        UserContext.ROLE_COMMUNITY, elder.getId(),
+                        CaregiverAuthorization.DOMAIN_RISK, CaregiverAuthorization.ACTION_READ))
+                .collect(Collectors.toList());
     }
 
     private List<IotDevice> devicesOf(List<Long> elderIds) {
