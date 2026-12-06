@@ -2,10 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { AlarmClock, ArrowRight, Bell, ChatDotRound, List, UserFilled } from '@element-plus/icons-vue'
-import { getPlanList } from '../api/plan'
-import { getEmergencyList } from '../api/emergency'
 import { getRecordList } from '../api/record'
-import { getFamilyContext, getPendingCount } from '../api/family'
+import { useCareContext } from '../composables/useCareContext'
 import { useEventStream } from '../composables/useEventStream'
 import { useElderStore } from '../stores/elder'
 import { getToken } from '../utils/auth'
@@ -15,23 +13,37 @@ import { getToken } from '../utils/auth'
  *
  * 工作台式布局的核心：不管当前在看哪个功能页，右侧始终能看到
  * 「正在照看谁、今天吃什么药、有什么没处理」，减少来回跳页。
- * 数据优先走聚合接口 /api/family/context；老后端没有该接口时回退到分接口。
+ * 待关注数据统一走 useCareContext，与顶栏消息中心共用同一份状态。
  */
 const props = defineProps({
   compact: { type: Boolean, default: false }
 })
 
 const router = useRouter()
-const { activeElder, activeElderId } = useElderStore()
+const { activeElder, activeElderId, eldersLoaded, eldersLoading, eldersError } = useElderStore()
 const elder = computed(() => activeElder.value)
 const avatarText = computed(() => (elder.value?.name || '老').slice(0, 1))
 
-const plans = ref([])
-const sosCount = ref(0)
-const severeCount = ref(0)
-const pendingCount = ref(0)
-const loading = ref(true)
-const failed = ref(false)
+const {
+  plans,
+  sosCount,
+  severeCount,
+  pendingCount,
+  loading,
+  loaded,
+  failed,
+  unknown,
+  refreshContext,
+  resetCareContext
+} = useCareContext()
+
+/** 绑定状态的三种降级文案：同步中 / 同步失败 / 确实未绑定 */
+const bindingText = computed(() => {
+  if (elder.value) return '居家守护中'
+  if (eldersLoading.value && !eldersLoaded.value) return '正在同步绑定信息…'
+  if (eldersError.value) return '绑定信息同步失败，可到「档案」重试'
+  return '去绑定老人后同步数据'
+})
 
 // 右栏迷你趋势：用现有记录接口按天聚合，近 7 天没有确认也没有漏服时整块隐藏
 const trend = ref([])
@@ -109,60 +121,13 @@ async function load() {
   // 管理员登录但未登录家属端（如 /model、/cloud、/device 平台能力页）时没有家属令牌，
   // 请求必然 401 并触发跳回家属登录页，这里直接跳过，右栏保持空态
   if (!getToken()) {
-    plans.value = []
-    sosCount.value = 0
-    severeCount.value = 0
-    pendingCount.value = 0
     trend.value = []
-    failed.value = false
-    loading.value = false
+    resetCareContext()
     return
   }
-  // 趋势与聚合数据并行拉取，慢一点不影响右栏主体
+  // 趋势与待关注数据并行拉取；待关注统一由 useCareContext 维护
   loadTrend()
-  // 切换老人或组件卸载时取消上一次请求，避免旧数据回写到新对象上
-  controller?.abort()
-  const current = new AbortController()
-  controller = current
-  loading.value = true
-  failed.value = false
-  try {
-    const data = await getFamilyContext(activeElderId.value, { signal: current.signal })
-    plans.value = data.plans
-    sosCount.value = data.sosCount
-    severeCount.value = data.severeCount
-    pendingCount.value = data.pendingCount
-    failed.value = false
-  } catch (error) {
-    if (isCanceled(error)) return
-    // 后端未升级 / 聚合接口异常时回退到原有分接口，右栏不至于整块空掉
-    await loadLegacy(current.signal)
-  } finally {
-    if (controller === current) loading.value = false
-  }
-}
-
-function isCanceled(error) {
-  return error?.code === 'ERR_CANCELED' || error?.name === 'AbortError'
-}
-
-async function loadLegacy(signal) {
-  const results = await Promise.allSettled([
-    getPlanList(),
-    getEmergencyList(0, { silent: true }),
-    getRecordList({ page: 1, size: 1, status: 7, elderId: activeElderId.value || undefined }),
-    getPendingCount()
-  ])
-  if (signal.aborted) return
-  const [planResult, sosResult, recordResult, pendingResult] = results
-  plans.value = planResult.status === 'fulfilled' ? planResult.value : []
-  sosCount.value = sosResult.status === 'fulfilled' ? sosResult.value.length : 0
-  severeCount.value = recordResult.status === 'fulfilled'
-    ? Number(recordResult.value?.stats?.severe) || 0
-    : 0
-  pendingCount.value = pendingResult.status === 'fulfilled' ? pendingResult.value : 0
-  // 全部接口都失败时，不能把「0 条呼救」当成真的没事
-  failed.value = results.every((result) => result.status === 'rejected')
+  refreshContext()
 }
 
 function go(path) {
@@ -186,7 +151,6 @@ function goAttention() {
   go('/alerts')
 }
 
-let controller = null
 let refreshTimer = null
 let debounceTimer = null
 
@@ -213,7 +177,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  controller?.abort()
   if (refreshTimer) window.clearInterval(refreshTimer)
   if (debounceTimer) window.clearTimeout(debounceTimer)
 })
@@ -224,10 +187,12 @@ onBeforeUnmount(() => {
     <section class="ctx-profile">
       <span class="ctx-avatar">{{ avatarText }}</span>
       <div class="ctx-identity">
-        <span class="ctx-name">{{ elder?.name || '未绑定老人' }}</span>
+        <span class="ctx-name">
+          {{ elder?.name || (eldersLoading && !eldersLoaded ? '同步中…' : '未绑定老人') }}
+        </span>
         <span class="ctx-meta">
           <i class="ctx-live"></i>
-          {{ elder ? '居家守护中' : '去绑定老人后同步数据' }}
+          {{ bindingText }}
         </span>
       </div>
       <button type="button" class="ctx-link" @click="go('/elders')">
@@ -250,7 +215,7 @@ onBeforeUnmount(() => {
           </span>
         </li>
         <li v-if="!todayPlans.length" class="ctx-empty">
-          {{ loading ? '正在同步用药计划…' : '暂无启用中的用药计划' }}
+          {{ loading || !loaded ? '正在同步用药计划…' : '暂无启用中的用药计划' }}
         </li>
       </ul>
     </section>
@@ -263,20 +228,27 @@ onBeforeUnmount(() => {
       <button type="button" class="alert-row" @click="go('/emergency')">
         <span class="alert-dot danger"></span>
         <span class="alert-label">待处理紧急呼救</span>
-        <b class="alert-count" :class="{ hot: sosCount > 0 }">{{ failed ? '—' : sosCount }}</b>
+        <b class="alert-count" :class="{ hot: sosCount > 0 }">{{ unknown.sos ? '—' : sosCount }}</b>
       </button>
       <button type="button" class="alert-row" @click="go('/records?status=7')">
         <span class="alert-dot warn"></span>
         <span class="alert-label">严重漏服记录</span>
-        <b class="alert-count" :class="{ hot: severeCount > 0 }">{{ failed ? '—' : severeCount }}</b>
+        <b class="alert-count" :class="{ hot: severeCount > 0 }">{{ unknown.severe ? '—' : severeCount }}</b>
       </button>
-      <button v-if="pendingCount" type="button" class="alert-row" @click="go('/care')">
+      <button v-if="pendingCount || unknown.pending" type="button" class="alert-row" @click="go('/care')">
         <span class="alert-dot info"></span>
         <span class="alert-label">待确认家属申请</span>
-        <b class="alert-count">{{ pendingCount }}</b>
+        <b class="alert-count">{{ unknown.pending ? '—' : pendingCount }}</b>
       </button>
-      <p v-if="failed && !loading" class="ctx-empty">关注数据加载失败，稍后会自动重试</p>
-      <p v-else-if="!sosCount && !severeCount && !pendingCount" class="ctx-empty">暂无需要立即处理的事项</p>
+      <p v-if="(failed || unknown.sos || unknown.severe || unknown.pending) && !loading" class="ctx-empty">
+        部分关注数据加载失败，稍后会自动重试
+      </p>
+      <p
+        v-else-if="loaded && !loading && !sosCount && !severeCount && !pendingCount"
+        class="ctx-empty"
+      >
+        暂无需要立即处理的事项
+      </p>
     </section>
 
     <section v-if="trendHasData" class="ctx-block">

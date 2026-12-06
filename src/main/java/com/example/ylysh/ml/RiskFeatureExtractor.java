@@ -168,20 +168,47 @@ public class RiskFeatureExtractor {
             }
         }
 
-        long confirmed7 = count(window7, VoiceRecord.STATUS_CONFIRMED);
-        long missed7 = count(window7, VoiceRecord.STATUS_SUSPECTED) + count(window7, VoiceRecord.STATUS_SEVERE);
-        long alert7 = count(window7, VoiceRecord.STATUS_ALERT);
-        long confirmed14 = count(window14, VoiceRecord.STATUS_CONFIRMED);
-        long missed14 = count(window14, VoiceRecord.STATUS_SUSPECTED) + count(window14, VoiceRecord.STATUS_SEVERE);
-        long confirmed3 = window14.stream()
-                .filter(record -> !record.getCreatedAt().isBefore(day3))
-                .filter(record -> Integer.valueOf(VoiceRecord.STATUS_CONFIRMED).equals(record.getStatus()))
-                .count();
-        long missed3 = window14.stream()
-                .filter(record -> !record.getCreatedAt().isBefore(day3))
-                .filter(record -> Integer.valueOf(VoiceRecord.STATUS_SUSPECTED).equals(record.getStatus())
-                        || Integer.valueOf(VoiceRecord.STATUS_SEVERE).equals(record.getStatus()))
-                .count();
+        // OPT-03：把原先 6 次 stream/遍历合并为对 window14 的单次遍历，口径保持不变
+        // （window7 是 window14 中 >= day7 的子集，故 7 日计数在单次遍历内一并完成；
+        //   alertRate 的分母仍使用 window7.size()）
+        long confirmed7 = 0;
+        long missed7 = 0;
+        long alert7 = 0;
+        long confirmed14 = 0;
+        long missed14 = 0;
+        long confirmed3 = 0;
+        long missed3 = 0;
+        for (VoiceRecord record : window14) {
+            Integer status = record.getStatus();
+            boolean confirmed = Integer.valueOf(VoiceRecord.STATUS_CONFIRMED).equals(status);
+            boolean missed = Integer.valueOf(VoiceRecord.STATUS_SUSPECTED).equals(status)
+                    || Integer.valueOf(VoiceRecord.STATUS_SEVERE).equals(status);
+            if (confirmed) {
+                confirmed14++;
+            }
+            if (missed) {
+                missed14++;
+            }
+            if (!record.getCreatedAt().isBefore(day3)) {
+                if (confirmed) {
+                    confirmed3++;
+                }
+                if (missed) {
+                    missed3++;
+                }
+            }
+            if (!record.getCreatedAt().isBefore(day7)) {
+                if (confirmed) {
+                    confirmed7++;
+                }
+                if (missed) {
+                    missed7++;
+                }
+                if (Integer.valueOf(VoiceRecord.STATUS_ALERT).equals(status)) {
+                    alert7++;
+                }
+            }
+        }
 
         long known7 = confirmed7 + missed7;
         long known14 = confirmed14 + missed14;

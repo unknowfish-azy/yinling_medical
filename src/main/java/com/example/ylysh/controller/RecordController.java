@@ -268,13 +268,17 @@ public class RecordController {
         return ResponseEntity.ok().contentType(type).body(new FileSystemResource(path));
     }
 
-    /** 当前账号在 RECORD 数据域内被授权的老人 */
+    /**
+     * 当前账号在 RECORD 数据域内被授权的老人。
+     * <p>
+     * 优化点 OPT-04：原实现逐位老人调用 canAccess（家属分支每人 2 次 DB），
+     * 改为 {@link AuthorizationService#filterAllowedElders} 一次取齐绑定与授权后在内存判定，
+     * 候选集仍为当前账号的绑定老人，判定语义完全一致。
+     */
     private List<Long> authorizedElderIds() {
-        Long userId = UserContext.getUserId();
-        String role = UserContext.getRole();
-        return familyElderService.elderIdsOf(userId).stream()
-                .filter(elderId -> authorizationService.canAccess(userId, role, elderId,
-                        CaregiverAuthorization.DOMAIN_RECORD, CaregiverAuthorization.ACTION_READ))
-                .toList();
+        return authorizationService.filterAllowedElders(
+                UserContext.getUserId(), UserContext.getRole(),
+                familyElderService.elderIdsOf(UserContext.getUserId()),
+                CaregiverAuthorization.DOMAIN_RECORD, CaregiverAuthorization.ACTION_READ);
     }
 }

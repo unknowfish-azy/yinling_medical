@@ -40,8 +40,8 @@ import PrivacyConsentDialog from './components/PrivacyConsentDialog.vue'
 import { PRIVACY_VERSION } from './constants/privacyPolicy'
 import { mix, resolvePageTheme } from './utils/pageTheme'
 import { clearRobotStorage } from './utils/robotStorage'
-import { getFamilyContext } from './api/family'
 import { ackAllNotify, ackNotify, getNotifyInbox, getUnreadNotifyCount } from './api/notify'
+import { useCareContext } from './composables/useCareContext'
 import { useEventStream } from './composables/useEventStream'
 import { triggerIosRefresh } from './composables/useIosRefresh'
 import { vIosSwipe } from './utils/motion'
@@ -113,7 +113,7 @@ const themeVars = computed(() => {
   }
 })
 const nickname = computed(() => getUser()?.nickname || getUser()?.username || '家属')
-const { elders, activeElder, setActiveElder, refreshElders, ensureEldersLoaded } = useElderStore()
+const { elders, activeElder, activeElderId, eldersLoaded, eldersLoading, eldersError, setActiveElder, refreshElders, ensureEldersLoaded, resetElders } = useElderStore()
 const avatarText = computed(() => (nickname.value || '家').slice(0, 1))
 
 const todayText = new Date().toLocaleDateString('zh-CN', {
@@ -699,33 +699,44 @@ function onKeydown(event) {
 
 // 消息中心：紧急呼救 + 严重漏服 + 待确认家属申请 + 未回执通知
 const notifyVisible = ref(false)
-const sosCount = ref(0)
-const severeCount = ref(0)
 const unreadNotify = ref(0)
-const pendingBind = ref(0)
 const notifyItems = ref([])
 const ackingId = ref(null)
+// 待关注三类数量统一走 useCareContext，与首页右侧上下文栏共用同一份状态
+const {
+  sosCount,
+  severeCount,
+  pendingCount: pendingBind,
+  unknown: notifyUnknown,
+  refreshContext,
+  resetCareContext
+} = useCareContext()
 // 角标只统计未回执通知与待审批申请，避免与事件数量重复计数
 const notifyTotal = computed(() => unreadNotify.value + pendingBind.value)
 let notifyTimer = null
 let notifyDebounce = null
+let notifyPromise = null
+let notifyKey = ''
 
-async function refreshNotify() {
+async function refreshNotify(force = false) {
   if (route.meta.standalone || !getToken()) return
-  try {
-    // 呼救 / 漏服 / 待审批合并成一个上下文接口，通知收件箱仍单独取
-    const [context, inbox, unread] = await Promise.all([
-      getFamilyContext(),
+  const key = activeElderId.value == null ? 'all' : String(activeElderId.value)
+  if (notifyPromise && notifyKey === key && !force) return notifyPromise
+  notifyKey = key
+  notifyPromise = (async () => {
+    // 待关注走统一上下文，通知收件箱单独取；任一失败都不影响另一块
+    refreshContext()
+    const [inbox, unread] = await Promise.allSettled([
       getNotifyInbox({ limit: 8, unread: true }),
       getUnreadNotifyCount()
     ])
-    sosCount.value = context.sosCount
-    severeCount.value = context.severeCount
-    notifyItems.value = inbox
-    unreadNotify.value = unread
-    pendingBind.value = context.pendingCount
-  } catch {
-    // 静默失败，不打扰当前操作
+    if (inbox.status === 'fulfilled') notifyItems.value = inbox.value
+    if (unread.status === 'fulfilled') unreadNotify.value = unread.value
+  })()
+  try {
+    await notifyPromise
+  } finally {
+    notifyPromise = null
   }
 }
 
@@ -776,6 +787,14 @@ function logout() {
   // 退出时同步清理机器人本地历史，避免同一台设备上其他账号看到上一人的照护内容
   clearRobotStorage()
   clearAuth()
+  // 清空模块级单例：下一个账号不能沿用上一个账号的老人与待关注数字
+  resetElders()
+  resetCareContext()
+  notifyItems.value = []
+  unreadNotify.value = 0
+  notifyVisible.value = false
+  notifyPromise = null
+  notifyKey = ''
   ElMessage.success('已退出登录')
   router.replace('/login')
 }
@@ -835,9 +854,25 @@ watch(
   () => route.path,
   () => {
     checkPrivacyConsent()
+    // 登录后进入任意家属端页面都补一次：进入 /home、从别的入口返回 /home
+    // 或切换账号后，顶栏与右栏使用同一份老人绑定与待关注数据
+    if (!route.meta.standalone && getToken()) {
+      ensureEldersLoaded()
+      // 连续切页时合并刷新，避免每次导航都打一轮通知接口
+      if (notifyDebounce) return
+      notifyDebounce = window.setTimeout(() => {
+        notifyDebounce = null
+        refreshNotify()
+      }, 800)
+    }
   },
   { immediate: true }
 )
+
+// 顶栏切换照看对象后，待关注数字立即按新对象重算（无论当前在哪个页面）
+watch(activeElderId, () => {
+  if (!route.meta.standalone && getToken()) refreshContext({ force: true })
+})
 
 function handleUserCommand(command) {
   if (command === 'privacy') {
@@ -1148,7 +1183,7 @@ onBeforeUnmount(() => {
                     <span class="notify-title">待处理紧急呼救</span>
                     <span class="notify-desc">老人触发 SOS 后立即告警，3 分钟未处理自动升级</span>
                   </span>
-                  <span class="notify-count">{{ sosCount }}</span>
+                  <span class="notify-count">{{ notifyUnknown.sos ? '—' : sosCount }}</span>
                 </button>
                 <button type="button" class="notify-item" @click="goMessage('/records?status=7')">
                   <span class="notify-dot warn"></span>
@@ -1156,15 +1191,15 @@ onBeforeUnmount(() => {
                     <span class="notify-title">严重漏服记录</span>
                     <span class="notify-desc">建议立刻电话联系老人确认身体状况</span>
                   </span>
-                  <span class="notify-count">{{ severeCount }}</span>
+                  <span class="notify-count">{{ notifyUnknown.severe ? '—' : severeCount }}</span>
                 </button>
-                <button v-if="pendingBind" type="button" class="notify-item" @click="goMessage('/care')">
+                <button v-if="pendingBind || notifyUnknown.pending" type="button" class="notify-item" @click="goMessage('/care')">
                   <span class="notify-dot info"></span>
                   <span class="notify-text">
                     <span class="notify-title">待确认的家属申请</span>
                     <span class="notify-desc">有家属申请查看老人数据，需主联系人确认</span>
                   </span>
-                  <span class="notify-count">{{ pendingBind }}</span>
+                  <span class="notify-count">{{ notifyUnknown.pending ? '—' : pendingBind }}</span>
                 </button>
 
                 <div v-if="notifyItems.length" class="notify-sub">未回执通知</div>
@@ -1189,7 +1224,7 @@ onBeforeUnmount(() => {
                   </button>
                 </div>
 
-                <div v-if="!notifyTotal && !notifyItems.length" class="notify-empty">暂无待关注消息</div>
+                <div v-if="!notifyTotal && !notifyItems.length && !notifyUnknown.sos && !notifyUnknown.severe && !notifyUnknown.pending" class="notify-empty">暂无待关注消息</div>
                 <div class="notify-foot">
                   <button type="button" class="link-btn" @click="ackAll">全部已知晓</button>
                   <button type="button" class="link-btn" @click="goMessage('/notify-settings')">

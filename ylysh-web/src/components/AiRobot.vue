@@ -141,8 +141,12 @@ const pos = ref(readPosition())
 const autoLift = ref(0)
 // 右侧栏位被按钮占满时向左让位，避免只上下找位置仍压住按钮
 const autoShift = ref(0)
+// 页面提示气泡空间不足时会挡住页面按钮，此时先隐藏气泡保按钮可点
+const suppressHint = ref(false)
 let avoidTimer = null
 let avoidInterval = null
+// 弹窗遮罩关闭后立即重新避让：遮罩期间跳过了计算，不及时补算会让数字人短暂压在按钮上
+let overlayObserver = null
 
 let seq = 1
 // 记录当前消息实际所属的存储键，切换老人时先把旧会话写回旧键
@@ -526,7 +530,18 @@ const panelSpace = computed(() => {
 })
 // 哪边空间大就朝哪边展开，避免小屏或贴边时面板超出屏幕
 const panelBelow = computed(() => panelSpace.value.below > panelSpace.value.above)
-const panelNearLeft = computed(() => pos.value.right + autoShift.value > viewportWidth.value / 2)
+// 面板朝向按人物在视口中的实际中心判断：有些布局里 fixed 的包含块比视口窄，
+// 直接用 right 偏移量会在桌面端判反，导致面板整体展开到屏幕外
+const panelNearLeft = computed(() => {
+  // 读取偏移量，保证避让位置变化时重新计算
+  const offset = pos.value.right + autoShift.value
+  const el = fabRef.value
+  if (el?.getBoundingClientRect) {
+    const r = el.getBoundingClientRect()
+    if (r.width > 0) return r.left + r.width / 2 < viewportWidth.value / 2
+  }
+  return offset > viewportWidth.value / 2
+})
 // 全身形象比小球高得多，面板高度与拖动边界都要按实际形象尺寸算
 const avatarHeight = computed(() => {
   const mobile = viewportWidth.value <= 640
@@ -799,6 +814,11 @@ onMounted(async () => {
   avoidInterval = window.setInterval(() => {
     if (!open.value && !dragging.value) recalcAvoid()
   }, 2500)
+  // 弹窗遮罩由 Element Plus 直接挂到 body，监听增删即可在关闭后马上补算避让
+  overlayObserver = new MutationObserver(() => {
+    if (!modalOpen()) scheduleAvoid(120)
+  })
+  overlayObserver.observe(document.body, { childList: true })
   scheduleSummary()
   await refreshPendingAlerts()
   showPageHint(pageHint())
@@ -856,8 +876,13 @@ function onVisibilityChange() {
   scheduleWakeStart()
 }
 
-// 换页后面板关闭、内容重新布局，等渲染稳定再重新找不遮挡的位置
-watch(() => route.path, () => scheduleAvoid(500))
+// 换页后面板关闭、内容重新布局，先回到用户拖拽的位置再重新找不遮挡的位置
+watch(() => route.path, () => {
+  suppressHint.value = false
+  autoLift.value = 0
+  autoShift.value = 0
+  scheduleAvoid(500)
+})
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
@@ -871,6 +896,10 @@ onBeforeUnmount(() => {
   if (avoidInterval) {
     window.clearInterval(avoidInterval)
     avoidInterval = null
+  }
+  if (overlayObserver) {
+    overlayObserver.disconnect()
+    overlayObserver = null
   }
   window.removeEventListener('resize', onResize)
   window.visualViewport?.removeEventListener('resize', onViewportResize)
@@ -2488,13 +2517,21 @@ function fabSize() {
 }
 
 function onResize() {
-  viewportWidth.value = window.innerWidth
-  viewportHeight.value = window.innerHeight
+  const nextWidth = window.innerWidth
+  const nextHeight = window.innerHeight
+  const changed = nextWidth !== viewportWidth.value || nextHeight !== viewportHeight.value
+  viewportWidth.value = nextWidth
+  viewportHeight.value = nextHeight
   const { width, height } = fabSize()
   pos.value = {
-    right: clamp(pos.value.right, 8, Math.max(8, viewportWidth.value - width - 8)),
-    bottom: clamp(pos.value.bottom, 8, Math.max(8, viewportHeight.value - height - 8))
+    right: clamp(pos.value.right, 8, Math.max(8, nextWidth - width - 8)),
+    bottom: clamp(pos.value.bottom, 8, Math.max(8, nextHeight - height - 8))
   }
+  if (!changed) return
+  // 视口变化后旧偏移量不再适用，回到基准位重新避让，避免累积偏移把人物顶出屏幕
+  autoLift.value = 0
+  autoShift.value = 0
+  scheduleAvoid(300)
 }
 
 /** 软键盘弹出/收起时只更新可视高度，不改变悬浮球位置，避免面板跳动 */
@@ -2580,43 +2617,146 @@ function onPointerUp(event) {
   }
 }
 
-function isPointOverInteractive(x, y) {
-  if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return false
-  // elementsFromPoint 的第一层是数字人自己，取它下面第一个页面元素判断
-  const stack = document.elementsFromPoint(x, y)
-  const under = stack.find((el) => !el.closest('.ai-robot'))
-  if (!under) return false
-  return !!under.closest('button, a, input, select, textarea, [role="button"], .el-button, .sos-bar')
+/** 数字人整体占据的区域：本体 + 收起按钮 + 上方提示气泡/快捷指令，避免只躲球却让气泡压住按钮 */
+function floatingRect() {
+  const root = fabRef.value?.closest('.ai-robot')
+  if (!root) return null
+  const els = [
+    fabRef.value,
+    root.querySelector('.robot-mini'),
+    root.querySelector('.page-hint'),
+    root.querySelector('.dose-chip'),
+    root.querySelector('.selection-chip'),
+    root.querySelector('.quick-menu')
+  ].filter(Boolean)
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
+  for (const el of els) {
+    const s = getComputedStyle(el)
+    if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0) continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 2 || r.height < 2) continue
+    left = Math.min(left, r.left)
+    top = Math.min(top, r.top)
+    right = Math.max(right, r.right)
+    bottom = Math.max(bottom, r.bottom)
+  }
+  if (!Number.isFinite(left)) return null
+  return { left, top, right, bottom, width: right - left, height: bottom - top }
 }
 
-/** 从当前位置逐级向上找第一个不压住交互元素的位置 */
-function recalcAvoid() {
-  if (open.value || dragging.value || !visible.value) return
-  const el = fabRef.value
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-  const baseTop = rect.top - autoLift.value
-  const baseLeft = rect.left + autoShift.value
-  const maxLift = Math.max(0, Math.min(360, baseTop - 8))
-  const maxShift = Math.max(0, Math.min(220, baseLeft - 8))
-  for (let lift = 0; lift <= maxLift; lift += 48) {
-    for (let shift = 0; shift <= maxShift; shift += 88) {
-      const top = baseTop - lift
-      const x = baseLeft - shift + rect.width / 2
-      const points = [
-        [x, top + 12],
-        [x, top + rect.height / 2],
-        [x, top + rect.height - 12]
-      ]
-      if (!points.some(([px, py]) => isPointOverInteractive(px, py))) {
-        autoLift.value = lift
-        autoShift.value = shift
-        return
+/** 页面里所有可见的交互元素矩形，用于精确判断是否压住按钮（点采样会漏掉窄按钮） */
+function pageInteractiveRects() {
+  const rects = []
+  for (const el of document.querySelectorAll('button, a, input, select, textarea, [role="button"], .sos-bar')) {
+    if (el.closest('.ai-robot')) continue
+    const s = getComputedStyle(el)
+    if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0) continue
+    const r = el.getBoundingClientRect()
+    if (r.width < 4 || r.height < 4) continue
+    if (r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) continue
+    rects.push(r)
+  }
+  return rects
+}
+
+function intersectsAny(rect, rects) {
+  for (const r of rects) {
+    const w = Math.min(rect.right, r.right) - Math.max(rect.left, r.left)
+    const h = Math.min(rect.bottom, r.bottom) - Math.max(rect.top, r.top)
+    if (w > 6 && h > 6) return true
+  }
+  return false
+}
+
+/** 两块矩形重叠的较小边面积，用来度量压住按钮的程度 */
+function overlapScore(rect, rects) {
+  let score = 0
+  for (const r of rects) {
+    const w = Math.min(rect.right, r.right) - Math.max(rect.left, r.left)
+    const h = Math.min(rect.bottom, r.bottom) - Math.max(rect.top, r.top)
+    if (w > 6 && h > 6) score += w * h
+  }
+  return score
+}
+
+/**
+ * 避让求解：按障碍物四边对齐生成候选位，位移代价始终相对「用户拖拽的基准位」计算。
+ * 这样既能覆盖移动端按钮之间的窄空档（固定步长会跳过），
+ * 又能在空档恢复后自动回到原位，不会停在某次弹窗期间的临时角落。
+ */
+function findFreePosition(rect) {
+  const obstacles = pageInteractiveRects()
+  // rect 是当前实际位置，加上已生效偏移量即得到基准位
+  const base = {
+    left: rect.left + autoShift.value,
+    top: rect.top + autoLift.value,
+    width: rect.width,
+    height: rect.height
+  }
+  base.right = base.left + base.width
+  base.bottom = base.top + base.height
+  if (!intersectsAny(base, obstacles)) return { lift: 0, shift: 0, overlap: 0 }
+  const leftLimit = Math.max(8, window.innerWidth - base.width - 8)
+  const topLimit = Math.max(8, window.innerHeight - base.height - 8)
+  const xs = new Set([clamp(base.left, 8, leftLimit)])
+  const ys = new Set([clamp(base.top, 8, topLimit)])
+  for (const o of obstacles) {
+    xs.add(clamp(o.left - base.width - 8, 8, leftLimit))
+    xs.add(clamp(o.right + 8, 8, leftLimit))
+    ys.add(clamp(o.top - base.height - 8, 8, topLimit))
+    ys.add(clamp(o.bottom + 8, 8, topLimit))
+  }
+  // 只允许向上/向左让位：基准位已贴边，再向下/向右会越出视口
+  const maxShift = Math.max(0, base.left - 8)
+  const maxLift = Math.max(0, base.top - 8)
+  let best = null
+  for (const left of xs) {
+    for (const top of ys) {
+      const shift = clamp(base.left - left, 0, maxShift)
+      const lift = clamp(base.top - top, 0, maxLift)
+      const achieved = {
+        left: base.left - shift,
+        top: base.top - lift,
+        right: base.left - shift + base.width,
+        bottom: base.top - lift + base.height
       }
+      const score = overlapScore(achieved, obstacles)
+      // 位移代价：优先少动，其次尽量少横向跨屏，避免人物在大屏上乱跳
+      const cost = score * 10 + shift * 1.6 + lift
+      if (!best || cost < best.cost) best = { cost, overlap: score, lift, shift }
     }
   }
-  autoLift.value = maxLift
-  autoShift.value = 0
+  return best
+}
+
+/** 弹窗遮罩打开时整个页面都不可操作，此时不该为了躲按钮把人物推到角落 */
+function modalOpen() {
+  for (const el of document.querySelectorAll('.el-overlay, .el-dialog__wrapper')) {
+    const s = getComputedStyle(el)
+    if (s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) !== 0) return true
+  }
+  return false
+}
+
+function recalcAvoid() {
+  if (open.value || dragging.value || !visible.value) return
+  // 遮罩打开期间页面不可操作，先不动；同时短周期重试，关闭后 400ms 内自动补算
+  if (modalOpen()) {
+    scheduleAvoid(400)
+    return
+  }
+  const rect = floatingRect()
+  if (!rect) return
+  const found = findFreePosition(rect)
+  if (!found) return
+  // 气泡占住了唯一空位：先收起气泡，保证页面按钮优先可点
+  if (found.overlap > 0 && !suppressHint.value && document.querySelector('.ai-robot .page-hint')) {
+    suppressHint.value = true
+    nextTick(() => recalcAvoid())
+    return
+  }
+  autoLift.value = found.lift
+  autoShift.value = found.shift
 }
 
 function scheduleAvoid(delay = 260) {
@@ -3028,7 +3168,11 @@ function onFabClick() {
     </button>
 
     <!-- 页面主动提示：只在球形态出现，点开面板后让位给对话 -->
-    <div v-if="hint && !open && !selectedText && !quickMenuOpen" class="page-hint" role="status">{{ hint }}</div>
+    <div
+      v-if="hint && !suppressHint && !open && !selectedText && !quickMenuOpen"
+      class="page-hint"
+      role="status"
+    >{{ hint }}</div>
 
     <!-- 划词提问：选中页面文字后浮出入口 -->
     <button v-if="selectedText && !open" type="button" class="selection-chip" @click="askSelection">
@@ -3449,22 +3593,37 @@ function onFabClick() {
 /* 球旁主动提示 / 划词入口 / 快捷指令共用一个锚点，互斥出现 */
 .page-hint,
 .selection-chip,
-.quick-menu {
-  position: absolute;
-  right: 0;
-  bottom: 78px;
-  z-index: 2;
-}
-
+.quick-menu,
 .dose-chip {
   position: absolute;
   right: 0;
-  bottom: 78px;
+  /* 统一放到人物上方：全身立绘高 188/288px，原来固定 78px 会落在身体内部 */
+  bottom: calc(100% + 10px);
   z-index: 2;
+  /* 绝对定位 + right:0 时宽度会被 66px 的父容器限制，显式用内容宽度向左展开 */
+  width: max-content;
+  max-width: min(260px, calc(100vw - 24px));
+}
+
+/* 横屏/矮视口上方没有空间，气泡改到人物左侧，底边对齐 */
+@media (max-height: 560px) {
+  .page-hint,
+  .selection-chip,
+  .quick-menu,
+  .dose-chip {
+    bottom: 0;
+    right: calc(100% + 10px);
+  }
+
+  .page-hint::after {
+    display: none;
+  }
+}
+
+.dose-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 260px;
   padding: 8px 12px;
   border: 1px solid #d9ebdf;
   border-radius: 12px;
@@ -4514,11 +4673,22 @@ function onFabClick() {
     height: 146px;
   }
 
+  /* 窄屏上人物本体接近屏幕高度的三分之一，气泡若仍在头顶，
+     整体会高到塞不进页面按钮之间的空档；改为并排在人物左侧，只占人物自身高度 */
   .ai-robot.style-full .page-hint,
   .ai-robot.style-full .dose-chip,
   .ai-robot.style-full .selection-chip,
   .ai-robot.style-full .quick-menu {
-    bottom: calc(var(--robot-h, 152px) + 8px);
+    right: calc(100% + 10px);
+    bottom: 12px;
+    max-width: min(230px, calc(100vw - 116px));
+  }
+
+  /* 气泡在人物左侧时，箭头改为指向右侧的人物 */
+  .ai-robot.style-full .page-hint::after {
+    right: -6px;
+    bottom: 18px;
+    transform: rotate(-45deg);
   }
 
   .robot-facecam {

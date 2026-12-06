@@ -141,7 +141,7 @@ let undoTimer = null
 
 // 数字人播报
 const avatarText = ref('')
-const avatarProvider = ref('华为云 SIS 实时合成')
+const avatarProvider = ref('本地语音播报')
 const avatarBusy = ref(false)
 const avatarSpeaking = ref(false)
 // 数字人情绪/动作状态：idle 待机 / talking 播报 / listening 聆听 / comfort 安抚
@@ -201,6 +201,14 @@ const nurseContext = ref(null)
 const nurseMessages = ref([])
 const chatInput = ref('')
 const chatLog = ref([])
+// 最新一条护士回复已在顶部气泡展示，列表里不再重复
+const visibleChatLog = computed(() => {
+  const list = chatLog.value
+  if (!list.length) return []
+  const last = list[list.length - 1]
+  if (last.role === 'nurse' && last.text === avatarText.value) return list.slice(0, -1)
+  return list
+})
 const chatBusy = ref(false)
 const lastInteractionId = ref(null)
 const rated = ref(false)
@@ -229,6 +237,33 @@ const nurseQuick = computed(
 
 // 离线打卡：断网时先存本地，联网后自动补传
 const online = ref(typeof navigator === 'undefined' ? true : navigator.onLine)
+
+// navigator.onLine 在部分 WebView / 明文 HTTP 环境会误报离线，改为以后端可达性为准
+function setOnline(value) {
+  const wasOnline = online.value
+  online.value = value
+  if (value && !wasOnline) {
+    flushOfflineQueue()
+    flushOfflineSosQueue()
+  }
+}
+
+async function probeConnectivity() {
+  try {
+    await getLatestCheckin()
+    setOnline(true)
+    return true
+  } catch (error) {
+    // 服务端有响应（401/500 等）说明网络本身可达，只有无响应才是断网
+    if (error?.response) {
+      setOnline(true)
+      return true
+    }
+    setOnline(false)
+    return false
+  }
+}
+
 const offlineCount = ref(offlineQueueSize())
 let flushing = false
 let flushTimer = null
@@ -390,7 +425,7 @@ async function loadPending(silent = false) {
     const isNew = pending.id !== pendingId.value
     pendingId.value = pending.id
     medicineName.value = pending.medicineName || '—'
-    medicineDose.value = pending.dosage ? `${pending.dosage} · 口服` : ''
+    medicineDose.value = pending.dosage ? `${pending.dosage} · 口服` : '按医嘱服用'
     remindTime.value = pending.remindTime ? pending.remindTime.slice(0, 5) : '--:--'
     if (confirmed.value && isNew) {
       clearConfirmedState()
@@ -457,14 +492,21 @@ async function refreshNurseContext() {
 async function sendNurseChat(text) {
   const content = (typeof text === 'string' ? text : chatInput.value).trim()
   if (!content || chatBusy.value) return
+  // 「我吃药了」优先按打卡处理；带“吗/没/忘”等疑问或否定仍走查询，避免误打卡
+  const isQuestion = /[吗么？?]|没有|没吃|忘/.test(content)
+  if (!isQuestion && SPEECH_CONFIRM_PATTERN.test(content) && pendingId.value) {
+    chatInput.value = ''
+    await confirmByText(content)
+    return
+  }
   chatInput.value = ''
   chatBusy.value = true
   rated.value = false
-  chatLog.value = [{ role: 'user', text: content }, ...chatLog.value].slice(0, 6)
+  chatLog.value = [...chatLog.value, { role: 'user', text: content }].slice(-6)
   try {
     const data = await nurseChat(content, sessionId)
     const reply = data.reply || '我在听，您慢慢说。'
-    chatLog.value = [{ role: 'nurse', text: reply }, ...chatLog.value].slice(0, 6)
+    chatLog.value = [...chatLog.value, { role: 'nurse', text: reply }].slice(-6)
     lastInteractionId.value = data.interactionId || null
     await broadcast('custom', reply)
     if (data.escalateLevel && data.escalateLevel !== 'none') {
@@ -473,7 +515,7 @@ async function sendNurseChat(text) {
     }
     await Promise.all([refreshNurseContext(), loadTodayPlans(), loadPending()])
   } catch {
-    chatLog.value = [{ role: 'nurse', text: '我没听清，您再说一次好吗？' }, ...chatLog.value].slice(0, 6)
+    chatLog.value = [...chatLog.value, { role: 'nurse', text: '我没听清，您再说一次好吗？' }].slice(-6)
     ElMessage.warning('数字护士暂时没听清，请再说一次')
   } finally {
     chatBusy.value = false
@@ -683,7 +725,7 @@ function saveOffline(entry, tip = '网络不可用，已先保存在手机里，
 
 /** 把离线队列逐条补传；业务判定失败（如没听清）不再重试，避免死循环 */
 async function flushOfflineQueue() {
-  if (flushing || !navigator.onLine) return
+  if (flushing) return
   const queue = getOfflineQueue()
   if (!queue.length) {
     offlineCount.value = 0
@@ -722,16 +764,16 @@ async function flushOfflineQueue() {
   }
 }
 
-/** 在线状态变化：恢复联网立即补传，断网时给出提示 */
+/** 在线状态变化：恢复联网立即补传；offline 事件只作参考，再用一次请求确认 */
 function handleOnline() {
-  online.value = true
-  flushOfflineQueue()
-  flushOfflineSosQueue()
+  setOnline(true)
 }
 
-function handleOffline() {
-  online.value = false
-  ElMessage({ type: 'warning', duration: 4000, message: '网络已断开，打卡和呼救会先保存在手机里' })
+async function handleOffline() {
+  const reachable = await probeConnectivity()
+  if (!reachable) {
+    ElMessage({ type: 'warning', duration: 4000, message: '网络已断开，打卡和呼救会先保存在手机里' })
+  }
 }
 
 /** 到点全屏强提醒：有未确认提醒且不在稍后提醒窗口内时自动弹出 */
@@ -782,6 +824,13 @@ function closeReminder() {
   resumeSpeech()
 }
 
+/** 关系字段兜底：历史数据中可能出现 ?? 或空值，统一显示为「家属」 */
+function relationLabel(value) {
+  const text = String(value || '').trim()
+  if (!text || /^[?？]+$/.test(text)) return '家属'
+  return text
+}
+
 /** 点家属头像一键拨号，比分 SOS 更轻量 */
 async function callFamily(item) {
   const phone = String(item?.phone || '').trim()
@@ -791,7 +840,7 @@ async function callFamily(item) {
   }
   try {
     await ElMessageBox.confirm(
-      `拨打 ${item.nickname || '家人'}（${item.relation || '家属'}）的电话：${phone}`,
+      `拨打 ${item.nickname || '家人'}（${relationLabel(item.relation)}）的电话：${phone}`,
       '联系家人',
       { confirmButtonText: '拨打电话', cancelButtonText: '取消', type: 'info' }
     )
@@ -951,7 +1000,7 @@ async function broadcast(type = 'remind', customText = '') {
         }
         avatarSpeaking.value = false
         stopLipSync()
-        avatarProvider.value = '本地播报'
+        avatarProvider.value = '本地语音播报'
         speak(avatarText.value)
       }
       avatarAudio.onended = () => {
@@ -969,7 +1018,7 @@ async function broadcast(type = 'remind', customText = '') {
       }
     } else {
       speak(avatarText.value)
-      avatarProvider.value = data.fallback ? '云端语音未开通 · 本地播报' : '本地播报'
+      avatarProvider.value = '本地语音播报'
       window.setTimeout(() => {
         avatarMood.value = 'idle'
       }, 2600)
@@ -983,7 +1032,7 @@ async function broadcast(type = 'remind', customText = '') {
     avatarText.value = text
     typeText(text)
     speak(text)
-    avatarProvider.value = '接口不可用 · 本地播报'
+    avatarProvider.value = '本地语音播报'
     pushHistory(type, text, avatarProvider.value)
     ElMessage.warning('数字人接口暂不可用，已切换本地语音')
   } finally {
@@ -1114,17 +1163,13 @@ function applyConfirmed(data) {
 /** 语音指令命中后直接提交识别文本，与录音确认共用后端判定逻辑 */
 async function confirmByText(text) {
   if (!pendingId.value || processing.value || confirmed.value || holding.value) return
-  if (!navigator.onLine) {
-    saveOffline({ voiceRecordId: pendingId.value, text })
-    speechHint.value = '当前离线，已保存在手机里，联网后自动补传'
-    return
-  }
   processing.value = true
   speechHint.value = `听到「${text}」，正在确认…`
   const idempotencyKey = newIdempotencyKey()
   try {
     const body = await confirmVoiceText(pendingId.value, text, false, idempotencyKey)
     if (body.code === 0) {
+      setOnline(true)
       applyConfirmed(body.data)
       return
     }
@@ -1133,6 +1178,7 @@ async function confirmByText(text) {
     ElMessage({ type: 'warning', duration: 4000, message: speechHint.value })
   } catch (error) {
     if (!error?.response) {
+      setOnline(false)
       saveOffline({ voiceRecordId: pendingId.value, text, idempotencyKey })
       speechHint.value = '网络异常，已保存在手机里，联网后自动补传'
     } else {
@@ -1142,6 +1188,17 @@ async function confirmByText(text) {
   } finally {
     processing.value = false
   }
+}
+
+/** 纯点击兜底：不依赖麦克风，直接按「我吃药了」提交，适配 HTTP/无麦克风场景 */
+async function directConfirm() {
+  if (processing.value || confirmed.value || holding.value) return
+  if (!pendingId.value) {
+    ElMessage.warning('当前没有待确认的用药提醒')
+    return
+  }
+  fallbackVisible.value = false
+  await confirmByText('我吃药了')
 }
 
 /** 重试录音：清空兜底提示，重新走一键打卡流程 */
@@ -1243,12 +1300,24 @@ function stopSpeechRecognition() {
 }
 
 function toggleSpeech() {
+  if (!speechSupported) {
+    ElMessage.warning('当前浏览器不支持语音指令，请使用「我已吃药」直接确认')
+    return
+  }
   if (speechListening.value) {
     stopSpeechRecognition()
     speechHint.value = '语音指令已关闭，可点按钮重新开启'
     return
   }
+  if (!pendingId.value) {
+    ElMessage.info('当前没有待确认的用药提醒')
+    return
+  }
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    ElMessage.warning('当前为 HTTP 访问，浏览器会禁用麦克风，请使用「我已吃药」直接确认')
+  }
   speechPaused = false
+  speechHint.value = '正在请求麦克风权限…'
   startSpeechRecognition()
 }
 
@@ -1294,7 +1363,11 @@ async function toggleRecord() {
     }, 1000)
   } catch (error) {
     recorder = null
-    ElMessage.error(error?.message || '无法启动麦克风，请允许浏览器录音权限')
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      ElMessage.warning('当前为 HTTP 访问，浏览器禁用了麦克风，请点下方「我已吃药（直接确认）」')
+    } else {
+      ElMessage.error(error?.message || '无法启动麦克风，请允许浏览器录音权限')
+    }
   }
 }
 
@@ -1324,22 +1397,10 @@ async function finishRecord() {
       return
     }
     idempotencyKey = newIdempotencyKey()
-    if (!navigator.onLine) {
-      const audioDataUrl = await blobToDataUrl(blob)
-      saveOffline(
-        {
-          voiceRecordId: pendingId.value,
-          audioDataUrl,
-          photoDataUrl: photoPreview.value || '',
-          idempotencyKey
-        },
-        '当前离线，录音已保存在手机里，联网后自动补传'
-      )
-      return
-    }
 
     const body = await confirmVoice(pendingId.value, blob, photoBlob.value, false, idempotencyKey)
     if (body.code === 0) {
+      setOnline(true)
       applyConfirmed(body.data)
       return
     }
@@ -1355,6 +1416,7 @@ async function finishRecord() {
   } catch (error) {
     // 无响应说明网络断了：录音先落本地，等联网自动补传
     if (!error?.response && blob && blob.size >= 16000 && pendingId.value) {
+      setOnline(false)
       try {
         const audioDataUrl = await blobToDataUrl(blob)
         saveOffline({
@@ -1398,6 +1460,12 @@ function speakComfort() {
 
 /** SOS 离线/失败兜底：把可拨打的电话直接摆在老人面前，不依赖网络 */
 function openOfflineSosFallback({ queued = false } = {}) {
+  // 先关闭上一步的确认框，避免两个弹窗重叠
+  try {
+    ElMessageBox.close()
+  } catch {
+    // 没有打开的确认框时忽略
+  }
   const cached = getCachedFamilyContacts(elderId)
   offlineSosContacts.value = buildEmergencyDialTargets(cached.length ? cached : family.value)
   offlineSosQueued.value = queued
@@ -1456,6 +1524,8 @@ async function flushOfflineSosQueue() {
 /** SOS 紧急呼叫：二次确认后调用后端 /api/emergency/sos；断网时直接给出拨号兜底 */
 async function sendSos() {
   if (sosSending.value) return
+  // 全屏提醒层会盖住确认框，呼救前先收起
+  remindOpen.value = false
   try {
     await ElMessageBox.confirm('确认要呼叫家属吗？确认后会立即通知家人。', '紧急呼救', {
       confirmButtonText: '立即呼救',
@@ -1468,13 +1538,11 @@ async function sendSos() {
 
   sosSending.value = true
   try {
-    if (!navigator.onLine) {
-      const queued = enqueueOfflineSos()
-      openOfflineSosFallback({ queued })
-      return
-    }
+    // 不再用 navigator.onLine 预判：误报离线会让线上呼救完全失效，
+    // 统一先尝试发送，只有请求确实失败才走拨号兜底
     const body = await triggerSos(elderName, elderId)
     if (body.code === 0) {
+      setOnline(true)
       lastSosAt.value = new Date().toLocaleTimeString('zh-CN', {
         hour: '2-digit',
         minute: '2-digit',
@@ -1545,6 +1613,8 @@ onMounted(() => {
   flushOfflineQueue()
   offlineSosCount.value = offlineSosSize()
   flushOfflineSosQueue()
+  // navigator.onLine 可能误报离线，进页面先做一次后端可达性探测纠正
+  probeConnectivity()
   window.addEventListener('online', handleOnline)
   window.addEventListener('offline', handleOffline)
   window.addEventListener('pointerdown', resetIdleTimer)
@@ -1595,7 +1665,7 @@ onBeforeUnmount(() => {
   <div class="elder-page" :class="[fontScaleClass, { contrast: highContrast }]">
     <div class="elder-shell">
       <header class="elder-header">
-        <div>
+        <div class="elder-brand">
           <div class="elder-title">银铃药守</div>
           <div class="elder-sub">{{ elderName }} · 今日用药</div>
         </div>
@@ -1663,7 +1733,7 @@ onBeforeUnmount(() => {
           <div v-for="plan in todayPlans" :key="plan.planId" class="today-item" :class="plan.state">
             <span class="today-time">{{ plan.remindTime || '--:--' }}</span>
             <span class="today-name">{{ plan.medicineName }}</span>
-            <span class="today-dose">{{ plan.dosage }}</span>
+            <span class="today-dose">{{ plan.dosage || '按医嘱' }}</span>
             <span class="today-state">{{ plan.stateText }}</span>
           </div>
         </div>
@@ -1756,8 +1826,8 @@ onBeforeUnmount(() => {
           </p>
         </div>
 
-        <div v-if="chatLog.length" class="nurse-chat">
-          <div v-for="(item, index) in chatLog.slice(0, 4)" :key="index" class="chat-line" :class="item.role">
+        <div v-if="visibleChatLog.length" class="nurse-chat">
+          <div v-for="(item, index) in visibleChatLog.slice(-4)" :key="index" class="chat-line" :class="item.role">
             <span class="chat-role">{{ item.role === 'user' ? '我' : '银铃' }}</span>
             <span class="chat-text">{{ item.text }}</span>
           </div>
@@ -1792,7 +1862,7 @@ onBeforeUnmount(() => {
             class="nurse-input"
             type="text"
             maxlength="100"
-            placeholder="直接说：我吃药了吗 / 我不舒服"
+            placeholder="我不舒服…"
             @keyup.enter="sendNurseChat()"
           />
           <button type="button" class="nurse-send" :disabled="chatBusy" @click="sendNurseChat()">
@@ -1847,7 +1917,7 @@ onBeforeUnmount(() => {
           >
             <span class="family-avatar">{{ item.avatarText }}</span>
             <span class="family-name">{{ item.nickname }}</span>
-            <span class="family-relation">{{ item.relation }}</span>
+            <span class="family-relation">{{ relationLabel(item.relation) }}</span>
             <span class="family-call">打电话</span>
           </button>
         </div>
@@ -1940,6 +2010,16 @@ onBeforeUnmount(() => {
             <span class="talk-sub">{{ holding ? '再说一次 · 点按可结束' : '点一下 · 确认吃药' }}</span>
           </button>
 
+          <button
+            v-if="!confirmed"
+            type="button"
+            class="direct-confirm"
+            :disabled="processing || holding"
+            @click="directConfirm"
+          >
+            我已吃药（直接确认）
+          </button>
+
           <p v-if="processing" class="talk-status">正在识别语音…</p>
 
           <div v-if="fallbackVisible && !processing" class="fallback-zone">
@@ -2029,7 +2109,7 @@ onBeforeUnmount(() => {
           <div class="remind-label">该吃药了</div>
           <div class="remind-time">{{ remindTime }}</div>
           <div class="remind-name">{{ medicineName }}</div>
-          <div class="remind-dose">{{ medicineDose }}</div>
+          <div class="remind-dose">{{ medicineDose || '按医嘱服用' }}</div>
           <p class="remind-tip">吃完点下面的大按钮，说一句「我吃药了」</p>
           <button type="button" class="remind-primary" @click="confirmFromReminder">
             我吃了 · 现在打卡
@@ -2162,6 +2242,10 @@ onBeforeUnmount(() => {
   justify-content: space-between;
 }
 
+.elder-brand {
+  flex-shrink: 0;
+}
+
 .elder-title {
   font-size: 29px;
   font-weight: 750;
@@ -2173,6 +2257,7 @@ onBeforeUnmount(() => {
   margin-top: 6px;
   font-size: 17px;
   color: rgba(233, 255, 249, 0.72);
+  white-space: nowrap;
 }
 
 .elder-logout {
@@ -2985,6 +3070,40 @@ onBeforeUnmount(() => {
   color: rgba(255, 255, 255, 0.9);
 }
 
+/* 明文 HTTP 无法录音时的纯点击兜底：不依赖麦克风，直接确认服药 */
+.direct-confirm {
+  margin-top: 16px;
+  width: 100%;
+  max-width: 320px;
+  min-height: 56px;
+  padding: 14px 18px;
+  font-size: 19px;
+  font-weight: 700;
+  color: #0f766e;
+  background: #ffffff;
+  border: 2px solid #34d399;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.direct-confirm:active {
+  transform: scale(0.98);
+  background: #e6f4f2;
+}
+
+.direct-confirm:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.elder-page.contrast .direct-confirm {
+  color: #000000;
+  background: #ffffff;
+  border: 2px solid #000000;
+}
+
 .fallback-zone {
   margin-top: 16px;
   padding: 14px 16px;
@@ -3170,7 +3289,7 @@ onBeforeUnmount(() => {
 .sos-fallback-mask {
   position: fixed;
   inset: 0;
-  z-index: 80;
+  z-index: 4000;
   display: flex;
   align-items: center;
   justify-content: center;

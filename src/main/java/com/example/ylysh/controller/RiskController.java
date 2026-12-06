@@ -98,12 +98,18 @@ public class RiskController {
                         Comparator.nullsLast(Comparator.reverseOrder())))
                 .collect(Collectors.toMap(CommunityWorkOrder::getElderId, order -> order, (a, b) -> a));
 
+        // OPT-02：循环外一次性预取全体老人的融合信号（心率异常/跌倒/夜间外出），
+        // 原实现每位老人 3 次 DB 查询，N 位老人即 3N 次往返
+        Map<Long, RiskScoringService.Fusion> fusionByElder =
+                riskScoringService.prefetchFusion(elderIds, LocalDateTime.now());
+
         List<Map<String, Object>> elders = new ArrayList<>();
         for (Long elderId : elderIds) {
             List<VoiceRecord> records = recordsByElder.getOrDefault(elderId, List.of());
             Map<String, Object> item = riskScoringService.analyze(elderId,
                     elderNames.getOrDefault(elderId, "老人" + elderId),
-                    records, plansByElder.getOrDefault(elderId, List.of()));
+                    records, plansByElder.getOrDefault(elderId, List.of()),
+                    fusionByElder.get(elderId));
             item.put("openWorkOrder", openWorkOrderVo(openOrders.get(elderId)));
             elders.add(item);
         }

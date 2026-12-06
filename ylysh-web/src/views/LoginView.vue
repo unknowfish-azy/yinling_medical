@@ -9,9 +9,11 @@ import AuthShell from '../components/AuthShell.vue'
 import PrivacyConsentDialog from '../components/PrivacyConsentDialog.vue'
 import { PRIVACY_VERSION } from '../constants/privacyPolicy'
 import { DEMO_MODE } from '../config'
+import { useElderStore } from '../stores/elder'
 
 const router = useRouter()
 const route = useRoute()
+const elderStore = useElderStore()
 
 const mode = ref('login')
 const loading = ref(false)
@@ -91,6 +93,10 @@ async function afterLogin(data) {
   }
   const payload = data.data || {}
   setAuth(payload)
+  // 登录响应带了绑定列表就立即生效；随后再向 /api/family/elders 对齐一次，
+  // 避免旧会话或后台刚绑定时首页显示「未绑定老人」
+  if (Array.isArray(payload.elders)) elderStore.applyElders(payload.elders)
+  elderStore.ensureEldersLoaded({ force: true })
   if (payload.user?.privacyConsented === false) {
     pendingPayload.value = payload
     consentDeclined.value = false

@@ -153,7 +153,40 @@ class AuthorizationServiceTest {
                 CaregiverAuthorization.DOMAIN_RECORD, CaregiverAuthorization.ACTION_READ,
                 "voice_record", "10");
 
-        verify(accessLogMapper).insert(any(DataAccessLog.class));
+        // OPT-05：审计改为缓冲写入，flush 时批量落库；此处触发 flush 验证不丢审计
+        service.flushAuditBuffer();
+        verify(accessLogMapper).insertBatch(any(java.util.List.class));
+    }
+
+    @Test
+    @DisplayName("OPT-04 批量授权过滤与逐条判定一致：绑定生效放行")
+    void filterAllowedEldersKeepsBoundFamily() {
+        FamilyElder binding = binding(FamilyElder.ROLE_MEMBER);
+        when(familyElderService.list(any(Wrapper.class))).thenReturn(List.of(binding));
+        when(authorizationMapper.selectList(any(Wrapper.class))).thenReturn(List.of());
+
+        List<Long> allowed = service.filterAllowedElders(1L, UserContext.ROLE_FAMILY,
+                List.of(2L, 3L), CaregiverAuthorization.DOMAIN_RECORD,
+                CaregiverAuthorization.ACTION_READ);
+
+        org.junit.jupiter.api.Assertions.assertEquals(List.of(2L), allowed);
+    }
+
+    @Test
+    @DisplayName("OPT-04 显式授权过期时批量过滤同样拒绝")
+    void filterAllowedEldersRejectsExpiredGrant() {
+        when(familyElderService.list(any(Wrapper.class)))
+                .thenReturn(List.of(binding(FamilyElder.ROLE_PRIMARY)));
+        when(authorizationMapper.selectList(any(Wrapper.class)))
+                .thenReturn(List.of(grant(CaregiverAuthorization.DOMAIN_MEDICATION,
+                        CaregiverAuthorization.ACTION_READ,
+                        LocalDateTime.now().minusDays(2), LocalDateTime.now().minusDays(1))));
+
+        List<Long> allowed = service.filterAllowedElders(1L, UserContext.ROLE_FAMILY,
+                List.of(2L), CaregiverAuthorization.DOMAIN_MEDICATION,
+                CaregiverAuthorization.ACTION_READ);
+
+        assertTrue(allowed.isEmpty());
     }
 
     private FamilyElder binding(String role) {

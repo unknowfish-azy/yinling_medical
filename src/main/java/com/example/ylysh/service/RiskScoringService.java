@@ -19,11 +19,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -99,7 +102,26 @@ public class RiskScoringService {
      */
     public Map<String, Object> analyze(Long elderId, String elderName, List<VoiceRecord> records,
                                        List<MedicationPlan> plans) {
+        // 单老人入口（工具、测试等）保持原行为：逐人查询融合信号
         LocalDateTime now = LocalDateTime.now();
+        return analyzeInternal(elderId, elderName, records, plans, fusion(elderId, now), now);
+    }
+
+    /**
+     * OPT-02 批量入口：调用方已在循环外一次性预取融合信号时传入，
+     * 避免 N 位老人重复执行 3N 次体征/位置查询。
+     *
+     * @param preloaded {@link #prefetchFusion} 的返回值之一；为 null 时按「不可用」处理
+     */
+    public Map<String, Object> analyze(Long elderId, String elderName, List<VoiceRecord> records,
+                                       List<MedicationPlan> plans, Fusion preloaded) {
+        return analyzeInternal(elderId, elderName, records, plans,
+                preloaded == null ? Fusion.EMPTY : preloaded, LocalDateTime.now());
+    }
+
+    private Map<String, Object> analyzeInternal(Long elderId, String elderName, List<VoiceRecord> records,
+                                                List<MedicationPlan> plans, Fusion fusion,
+                                                LocalDateTime now) {
         // 契约：分母固定按 WINDOW_DAYS 天的应服剂次算（ElderRiskIndex 也只认这个窗口）。
         // 调用方传进来的记录窗口可能更长——周报 7 天、就诊报告 30/90 天、干预名单 30 天——
         // 不在这里裁掉多余记录，就会出现"7 天分子 ÷ 14 天分母"甚至"90 天分子 ÷ 14 天分母"，
@@ -122,7 +144,6 @@ public class RiskScoringService {
         double response = 100.0 - Math.min(100.0, pending * 12.0);
 
         // 多模态融合：语音不适表达 + 手环心率异常 + 跌倒，共同构成「情绪与体征」维度
-        Fusion fusion = fusion(elderId, now);
         double emotionDeduction = alert * 10.0 + fusion.heartAlerts7() * 8.0 + fusion.falls7() * 25.0;
         double emotion = 100.0 - Math.min(100.0, emotionDeduction);
 
@@ -377,8 +398,95 @@ public class RiskScoringService {
         return new Fusion(heart, falls, nightDates.size(), vitalsUnavailable, locationUnavailable);
     }
 
+    /**
+     * OPT-02：批量预取融合信号。
+     * <p>
+     * 一次聚合查询取齐心率异常/跌倒计数，一次位置查询统计夜间外出天数，替代每位老人 3 次查询。
+     * 失败语义与原 {@link #fusion} 一致：查询失败时对应维度整体标记「不可用」，绝不把失败当成 0。
+     *
+     * @return key = elderId；入参为空或无有效 ID 时返回空 Map
+     */
+    public Map<Long, Fusion> prefetchFusion(Collection<Long> elderIds, LocalDateTime now) {
+        List<Long> ids = elderIds == null ? List.of()
+                : elderIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty() || now == null) {
+            return Map.of();
+        }
+        LocalDateTime from = now.minusDays(7);
+        Map<Long, Integer> heart = new HashMap<>();
+        Map<Long, Integer> falls = new HashMap<>();
+        boolean vitalsUnavailable = false;
+        if (iotEventMapper != null) {
+            try {
+                fillCounts(iotEventMapper.selectMaps(Wrappers.<IotEvent>query()
+                                .select("elder_id", "COUNT(*) AS cnt")
+                                .in("elder_id", ids)
+                                .eq("event_type", "heart_rate")
+                                .in("level", List.of("warning", "danger"))
+                                .ge("create_time", from)
+                                .groupBy("elder_id")), heart);
+                fillCounts(iotEventMapper.selectMaps(Wrappers.<IotEvent>query()
+                                .select("elder_id", "COUNT(*) AS cnt")
+                                .in("elder_id", ids)
+                                .eq("event_type", "fall")
+                                .ge("create_time", from)
+                                .groupBy("elder_id")), falls);
+            } catch (Exception e) {
+                // 与单老人版一致：查询失败不能记成「没有异常」，整批标记不可用
+                vitalsUnavailable = true;
+                heart.clear();
+                falls.clear();
+                log.warn("批量体征事件查询失败，风险分本次不扣体征维度：{}", e.getMessage());
+            }
+        }
+        Map<Long, Integer> nightOut = new HashMap<>();
+        boolean locationUnavailable = false;
+        if (locationPointMapper != null) {
+            try {
+                List<ElderLocationPoint> points = locationPointMapper.selectList(
+                        Wrappers.<ElderLocationPoint>lambdaQuery()
+                                .in(ElderLocationPoint::getElderId, ids)
+                                .ge(ElderLocationPoint::getRecordTime, from));
+                Map<Long, Set<LocalDate>> nightDates = new HashMap<>();
+                for (ElderLocationPoint point : points) {
+                    if (point.getRecordTime() == null) {
+                        continue;
+                    }
+                    int hour = point.getRecordTime().getHour();
+                    if (hour >= NIGHT_START_HOUR || hour < NIGHT_END_HOUR) {
+                        nightDates.computeIfAbsent(point.getElderId(), key -> new HashSet<>())
+                                .add(point.getRecordTime().toLocalDate());
+                    }
+                }
+                nightDates.forEach((elderId, dates) -> nightOut.put(elderId, dates.size()));
+            } catch (Exception e) {
+                locationUnavailable = true;
+                nightOut.clear();
+                log.warn("批量夜间位置查询失败，风险分本次不扣夜间外出维度：{}", e.getMessage());
+            }
+        }
+        Map<Long, Fusion> result = new LinkedHashMap<>();
+        for (Long elderId : ids) {
+            result.put(elderId, new Fusion(heart.getOrDefault(elderId, 0),
+                    falls.getOrDefault(elderId, 0), nightOut.getOrDefault(elderId, 0),
+                    vitalsUnavailable, locationUnavailable));
+        }
+        return result;
+    }
+
+    /** 把 {@code selectMaps} 的聚合行（elder_id/cnt）填入目标 Map */
+    private void fillCounts(List<Map<String, Object>> rows, Map<Long, Integer> target) {
+        for (Map<String, Object> row : rows) {
+            Object elderRaw = row.get("elder_id");
+            Object cntRaw = row.get("cnt");
+            if (elderRaw instanceof Number && cntRaw instanceof Number) {
+                target.put(((Number) elderRaw).longValue(), ((Number) cntRaw).intValue());
+            }
+        }
+    }
+
     /** 融合信号快照；不可用时各项为 0，但要把「不可用」明确说出来 */
-    private record Fusion(int heartAlerts7, int falls7, int nightOut7,
+    public record Fusion(int heartAlerts7, int falls7, int nightOut7,
                           boolean vitalsUnavailable, boolean locationUnavailable) {
 
         static final Fusion EMPTY = new Fusion(0, 0, 0, false, false);
@@ -451,14 +559,21 @@ public class RiskScoringService {
                 .collect(Collectors.groupingBy(record -> record.getCreatedAt().toLocalDate()));
         List<Map<String, Object>> points = new ArrayList<>(WINDOW_DAYS);
         LocalDate today = LocalDate.now();
+        // 优化点 OPT-01：原实现逐日调用 doseTaskService.dueOn(...)，一次评分会打 14 次 DB。
+        // 改为循环外一次性按天批量取台账（内部只查一次 tasksBetween），再用 Map 在循环内 O(1) 取值，
+        // 分母口径完全不变（仍是应服剂次），只是把 14 次查询压成 1 次。
+        Map<LocalDate, DoseLedger.Due> dueByDay = (doseTaskService == null || elderId == null)
+                ? Map.of()
+                : doseTaskService.duePerDay(elderId, plans,
+                        today.minusDays(WINDOW_DAYS - 1L), today.plusDays(1));
         for (int i = WINDOW_DAYS - 1; i >= 0; i--) {
             LocalDate day = today.minusDays(i);
             List<VoiceRecord> dayRecords = byDay.getOrDefault(day, List.of());
             // 逐日也用应服剂次做分母：这一度是按记录条数算的，
             // 于是同一个老人的趋势线和 KPI 依从率能差出二十个百分点
-            int due = doseTaskService == null || elderId == null
+            int due = dueByDay.isEmpty()
                     ? DoseLedger.dueOn(plans, List.of(), day).count()
-                    : doseTaskService.dueOn(elderId, plans, day).count();
+                    : dueByDay.getOrDefault(day, new DoseLedger.Due(0, 0, 0)).count();
             MedicationMetrics.Snapshot snapshot = MedicationMetrics.of(dayRecords, due);
             long missed = snapshot.missed();
             Map<String, Object> point = new LinkedHashMap<>();

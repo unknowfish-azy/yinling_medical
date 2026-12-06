@@ -68,8 +68,10 @@ class RecordControllerTest {
         elder.setId(1L);
         elder.setName("王秀兰");
         elder.setPhone("13800000001");
-        when(authorizationService.canAccess(anyLong(), anyString(), anyLong(), anyString(), anyString()))
-                .thenReturn(true);
+        // OPT-04：列表授权改为批量接口，模拟「候选集全部放行」的最简场景
+        when(authorizationService.filterAllowedElders(anyLong(), anyString(), any(), anyString(), anyString()))
+                .thenAnswer(invocation -> new java.util.ArrayList<>(
+                        (java.util.Collection<Long>) invocation.getArgument(2)));
     }
 
     @AfterEach

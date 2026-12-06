@@ -154,11 +154,65 @@ kill "$(cat logs/app.pid)"          # Linux/macOS
 | `Unknown database 'ylysh_db'` | 库未创建 | `CREATE DATABASE ylysh_db DEFAULT CHARSET utf8mb4;` |
 | `JWT_SECRET 必须是...` | 未填或仍是占位符 | `openssl rand -base64 48` 生成后填入 |
 | `端口 8080 已被占用` | 旧实例未停 | Windows 用 `stop-app.ps1`；Linux 用 `kill $(cat logs/app.pid)` |
+| 8080 返回 403 / 页面提示“权限不足或安全令牌已失效” | 端口被**其他项目**的 Spring Boot 占用，请求被对方的鉴权拦截器拒绝 | 先 `.\scripts\stop-app.ps1 -Port 8080 -WhatIf` 确认占用者，再执行 `-Force` 停止后启动本项目 |
+| `Access denied for user 'root'@'localhost'` | 本地 MySQL 密码与 `application-dev.yml` 不一致 | 本地联调改用 `dev,eval`（独立 3307 实例、root 空密码），或把真实密码写入环境变量 |
 | `未找到 java` / 版本过低 | `JAVA_HOME` 未设置或指向旧 JDK | 设置 `JAVA_HOME` 后重开终端 |
 | 跳过凭据预检 | `~/.m2` 无 MySQL 驱动 | 执行 `mvn -DskipTests package` 拉取依赖，或手工放驱动 jar |
 | 启动后 health 非 UP | 数据库/Redis 依赖异常 | 看 `logs/app-*.out.log` 尾部 40 行 |
 
-## 10. systemd 示例（Linux 生产）
+## 10. 排障记录：8080 返回 403（端口被其他项目占用）
+
+**现象**
+
+- `http://localhost:8080/` 返回 `{"service":"SmartOpsAgent Backend","status":"RUNNING",...}`，不是银铃药守首页。
+- 前端登录请求 `POST /api/auth/elder/login` 返回 `403`，响应体：
+  `{"code":403,"message":"权限不足或安全令牌已失效，请刷新后重试"}`。
+- 响应头带有 `X-Task-ID` / `X-Run-ID` 等非本项目字段，说明请求没有进入银铃药守后端。
+
+**根因**
+
+8080 端口被 `D:\SmartOpsAgent\backend` 的 Spring Boot 开发进程占用
+（`com.smartops.SmartOpsApplication --spring.profiles.active=h2`，由 Maven `spring-boot:run` 启动）。
+银铃药守前端把 `/backend` 代理到 8080，于是登录请求被 SmartOps 的安全拦截器判定为未授权，返回 403。
+
+**定位命令**
+
+```powershell
+# 谁在监听 8080
+Get-NetTCPConnection -LocalPort 8080 -State Listen |
+  Select-Object LocalPort, OwningProcess
+Get-CimInstance Win32_Process -Filter "ProcessId = <PID>" |
+  Select-Object ProcessId, ParentProcessId, CommandLine
+
+# 本项目自带的安全探查（只读）
+.\scripts\stop-app.ps1 -Port 8080 -WhatIf
+```
+
+**修复步骤**
+
+```powershell
+# 1. 停止占用 8080 的其他项目进程（-WhatIf 已确认不是本项目时再加 -Force）
+.\scripts\stop-app.ps1 -Port 8080 -Force
+
+# 2. 启动银铃药守（本地联调使用独立 3307 数据库）
+mvn -q spring-boot:run `
+  "-Dspring-boot.run.jvmArguments=-Dfile.encoding=UTF-8" `
+  "-Dspring-boot.run.arguments=--spring.profiles.active=dev,eval --server.port=8080"
+
+# 3. 验证
+curl.exe -s http://localhost:8080/actuator/health
+curl.exe -s -X POST http://localhost:8080/api/auth/elder/login `
+  -H "Content-Type: application/json" `
+  --data "{\"username\":\"elder4\",\"password\":\"123456\"}"
+```
+
+验证通过标准：根路径返回银铃药守 HTML（`<title>银铃药守 · 家属看板</title>`），
+健康检查为 `UP`，老人端登录返回 `code:0` 与 token。
+
+> 注意：本地 3307 评估库的演示老人账号是 `elder4`（王秀兰）、`elder5`、`elder6`；
+> `elder1` 属于其他环境的数据，不能用于本地库登录验证。
+
+## 11. systemd 示例（Linux 生产）
 
 ```ini
 [Unit]

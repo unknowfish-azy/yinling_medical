@@ -35,7 +35,7 @@ import {
 import { getHomeOverview } from '../api/home'
 import { getPlanList } from '../api/plan'
 import { getRecordList } from '../api/record'
-import { getUser } from '../utils/auth'
+import { getToken, getUser } from '../utils/auth'
 import { renderMarkdown } from '../utils/markdown'
 import { useSpeech } from '../composables/useSpeech'
 import { useElderStore } from '../stores/elder'
@@ -47,9 +47,29 @@ import CareContextPanel from '../components/CareContextPanel.vue'
 const router = useRouter()
 const SESSION_KEY = 'home-agent-session-id'
 
-const { elders, activeElderId, activeElder, setActiveElder } = useElderStore()
+const { elders, activeElderId, activeElder, eldersLoaded, eldersLoading, eldersError, setActiveElder, ensureEldersLoaded } = useElderStore()
 const nickname = getUser()?.nickname || getUser()?.username || '家属'
 const showElderPicker = computed(() => (elders.value?.length || 0) > 1)
+// 绑定状态三种态：已绑定 / 正在同步 / 同步失败（可重试），避免先闪一下「未绑定老人」
+const bindingFailed = computed(
+  () => eldersError.value && !elders.value.length && !eldersLoading.value
+)
+const bindingName = computed(() => {
+  if (activeElder.value) return activeElder.value.name
+  if (eldersLoading.value && !eldersLoaded.value) return '正在同步绑定信息…'
+  if (bindingFailed.value) return '绑定信息同步失败'
+  if (elders.value.length) return '请选择老人'
+  return '未绑定老人'
+})
+const bindingMeta = computed(() => {
+  if (eldersLoading.value && !eldersLoaded.value) return '正在与云端核对绑定关系'
+  if (bindingFailed.value) return '网络异常，未取到最新绑定信息'
+  return `${elders.value.length} 位老人 · 数据实时同步`
+})
+
+function retryElders() {
+  ensureEldersLoaded({ force: true })
+}
 
 const greeting = computed(() => {
   const hour = new Date().getHours()
@@ -141,7 +161,11 @@ async function loadOverview() {
   }
 }
 
-onMounted(loadOverview)
+onMounted(() => {
+  // 首页直达（刷新/收藏夹/外部入口）时也主动对齐一次绑定关系，不依赖 App 的首次初始化
+  ensureEldersLoaded({ force: true })
+  loadOverview()
+})
 
 /* ---------------------------------------------------------------------------
    门户指标：今日用药时间轴 + 依从率/风险环形
@@ -160,6 +184,13 @@ function localTodayKey() {
 }
 
 async function loadTodayCare() {
+  // 退出登录时 activeElderId 会先归零，此时组件尚未卸载，不能再带着空 token 发请求
+  if (!getToken()) {
+    todayPlans.value = []
+    todayRecordMap.value = {}
+    careLoading.value = false
+    return
+  }
   careLoading.value = true
   try {
     const [planResult, recordResult] = await Promise.allSettled([
@@ -729,10 +760,16 @@ onBeforeUnmount(() => {
 
         <aside class="hero-side">
           <span class="hero-side-label">正在照看</span>
-          <strong class="hero-side-name">
-            {{ activeElder?.name || (elders.length ? '请选择老人' : '未绑定老人') }}
-          </strong>
-          <span class="hero-side-meta">{{ elders.length }} 位老人 · 数据实时同步</span>
+          <strong class="hero-side-name">{{ bindingName }}</strong>
+          <span class="hero-side-meta">{{ bindingMeta }}</span>
+          <button
+            v-if="bindingFailed"
+            type="button"
+            class="hero-sync-retry"
+            @click="retryElders"
+          >
+            重新同步
+          </button>
 
           <!-- 今日三格：把「今天吃了几次、吃了几次、还差几次」直接放进首屏；整格可点进对应页面 -->
           <div class="hero-vitals">
@@ -1407,6 +1444,23 @@ onBeforeUnmount(() => {
 .hero-side-meta {
   font-size: 11px;
   color: rgba(234, 255, 250, 0.6);
+}
+
+/* 绑定信息同步失败时给一个就地重试入口，不打断首屏其他操作 */
+.hero-sync-retry {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 4px 12px;
+  font-size: 12px;
+  color: #ecfffb;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.hero-sync-retry:hover {
+  background: rgba(255, 255, 255, 0.24);
 }
 
 .hero-vitals {

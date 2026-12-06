@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import { ackEmergency, getEmergencyList } from '../api/emergency'
 import { useEventStream } from '../composables/useEventStream'
 import { useSosAlarm } from '../composables/useSosAlarm'
+import { useSosState } from '../composables/useSosState'
 import { getToken } from '../utils/auth'
 import { formatTime } from '../utils/format'
 
@@ -15,6 +16,7 @@ const route = useRoute()
 const router = useRouter()
 
 const { muted, startAlarm, stopAlarm } = useSosAlarm()
+const { setSosDialogOpen, setSosBarVisible } = useSosState()
 
 // 呼救/用药状态变化时立即刷新，替代原来的 5 秒高频轮询
 useEventStream(() => poll())
@@ -197,11 +199,15 @@ function dismiss() {
 
 // 右上角 X 关闭同样视为「稍后处理」，本次会话内不再重复强弹
 watch(dialogVisible, (visible) => {
+  setSosDialogOpen(visible)
   if (!visible) {
     markDismissed()
     stopAlarm()
   }
 })
+
+// 顶部告警条出现时同步给悬浮数字人，避免其压住告警条按钮
+watch(showBar, (visible) => setSosBarVisible(visible), { immediate: true })
 
 watch(muted, (value) => {
   if (value) {
