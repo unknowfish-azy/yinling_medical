@@ -125,3 +125,37 @@
 | 生产 Flyway 落后 | 生产 40，本地 41；V42/V43 未上生产 |
 | 工作区并行写入 | 执行期间仍有并行进程改动（如 `T1SubjectConsentLocalVerifyTest.java` 被移除、新增 `PHASE_2_M2_T1_CODE_IMPLEMENTATION_PLAN.md`），已按主题提交 |
 | 未验证项 | 未做生产端到端页面验证（无生产域名，且用户指定本地验证） |
+
+---
+
+## 8. 本轮 S1–S7 执行记录（2026-12-07 晚，HEAD `61f8f1e`）
+
+> 本轮范围：代理通道修复与推送复核、S1–S7 剩余事项收口。全程未操作生产数据库。
+
+| 阶段 | 结果 | 证据 |
+| --- | --- | --- |
+| S1 完成度核查 | 通过 | 核查时工作区干净（`git status --short` 与 `-uall` 均为空）；未跟踪目录 `.screenshots/.shots/.tmp/.workbuddy/.trae/data/logs/release/tools/发布材料/target/yinling-medguard` 均由 `.gitignore` 覆盖；敏感文件扫描无真实密钥入库，`.deploy` 仅跟踪 `r1_deploy.sh` |
+| S2 回归基线 | 通过 | 后端 `mvn -B test`：995 通过 / 0 失败 / 0 错误 / 2 跳过，BUILD SUCCESS；前端 `npx vitest run`：40 文件 / 471 用例全通过 |
+| S3 主题提交 | 通过 | 已有主题提交 `09a6ff4`(C-01)、`1246520`(M2/C-06)、`ca17293`(evaluation)、`a85dd32`(docs)；本轮无新增代码改动 |
+| S4 双远端推送 | 通过 | `origin/main` 与 GitHub API `branches/main` 均为 `61f8f1e`；经代理 `127.0.0.1:7892` 执行 `git push github main` 成功（Everything up-to-date，稳定性 8/8） |
+| S5 云端部署 | 通过（本轮重新部署） | 发现线上仍为旧版（`index-Bjuad8Zx.js`、品牌「银铃药守」）；重新打包并部署后，线上 `index.html` SHA256 与本地构建一致，品牌为「灵犀守护」，11 个页面全部 200，后端 `/backend/actuator/health` UP |
+| S6 本地逐页验证 | 通过 | 浏览器实测 `/home`、`/plan`、`/agent`：渲染正常、数据真实（今日 3 剂、计划 3 行、工具 94 个），接口全 200，无 error 日志 |
+| S7 报告与建议 | 通过 | 见 §6 与 §8.2 |
+
+### 8.1 本轮发现并修复的部署缺陷：前端 bind mount 与目录原子替换冲突
+
+`r1_deploy.sh frontend` 以 `mv` 原子替换 `/opt/yinling/web/dist` 目录，而 `yinling-web` 容器通过 bind mount 将 `/opt/yinling/web/dist` 挂载到 `/usr/share/nginx/html`。目录被整体替换后，容器仍指向旧 inode，出现「宿主机磁盘已更新、容器内仍服务旧版」的不一致（容器内 `index.html` SHA256 与宿主机不同）。
+
+- 修复：`docker compose up -d --force-recreate web` 重建容器，使挂载重新解析。
+- 验证：容器内 `index.html` SHA256 = `f78bbb218b11d6a76893369eca27c9246e590fed249ff363973f39f421543d7e`，与宿主机及本地构建一致；线上品牌 3×「灵犀守护」、0×「银铃药守」。
+- 建议：部署脚本在原子替换后自动执行 `docker compose up -d --force-recreate web`，或改为文件级同步（rsync）而非目录替换。
+
+### 8.2 本轮新增建议
+
+15. **修复 §8.1 的 bind mount 缺陷**，避免每次前端发布都需人工重建容器。
+16. **`docker compose up -d <svc>` 会重建配置漂移的其它服务**（本轮 `yinling-api` 被一并重建）；建议部署仅操作目标容器，并在部署后核对数据库版本未变（本轮已核对：生产 Flyway 仍为 40，未触发迁移）。
+17. 生产 Flyway 仍为 40、本地已到 43，后端 jar 未同步；如需云端与仓库完全一致，请单独授权数据库迁移窗口。
+
+### 8.3 并行写入说明
+
+本轮执行期间工作区存在其它任务的文档写入（`docs/evaluation/*`、`docs/v2/公开产品合规与版本核查清单-*`、`docs/v2/文件归属清单与文档提交状态-*`、`docs/v2/药物图片同步失败排查与修复-*`、`ylysh-web/public/drug-assets/`）。上述文件不属于 S1–S7，未纳入本轮提交。
