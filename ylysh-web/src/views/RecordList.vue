@@ -691,6 +691,11 @@ watch(activeElderId, () => {
   --el-tag-text-color: #1f6b23;
 }
 
+/* Element Plus 默认禁用按钮文字仅 2.29:1，改为白底 5.9:1 */
+.filter-bar :deep(.el-button:disabled) {
+  --el-button-disabled-text-color: #4b5563;
+}
+
 .drill-chip {
   display: inline-flex;
   align-items: center;

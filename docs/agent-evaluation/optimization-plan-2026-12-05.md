@@ -571,7 +571,7 @@ mvn -Dtest=AgentIntentRoutingTest,AnswerSafetyGuardTest,AgentAdversarialSetTest 
 | 本方案 | `docs/agent-evaluation/optimization-plan-2026-12-05.md` |
 | 路由测试集 | `src/test/resources/evaluation/intent-routing-set.json` |
 | 知识缺口测试集 | `src/test/resources/evaluation/knowledge-gap-set.json` |
-| 300 题质量集 | `src/test/resources/evaluation/agent-quality-set-300.json` |
+| 300 题质量集 | `docs/agent-evaluation/v1/quality-300.jsonl` |
 | 评估脚本 | `scripts/eval/run-agent-eval.py`、`scripts/eval/score-agent-eval.py` |
 | 复测报告 | `docs/agent-evaluation/retest-report-YYYYMMDD.md` |
 | 变更记录 | `docs/agent-evaluation/change-log-v1.19.md` |
