@@ -2,6 +2,14 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { nextTick } from 'vue'
 import { getAdminToken, getCommunityToken, getElderToken, getToken } from '../utils/auth'
 
+/** 端角色枚举：路由 meta 与守卫统一取值，避免各处散落字符串 */
+export const ROLE = Object.freeze({
+  ADMIN: 'admin',
+  COMMUNITY: 'community',
+  FAMILY: 'family',
+  ELDER: 'elder'
+})
+
 const routes = [
   { path: '/', redirect: '/home' },
   {
@@ -274,14 +282,15 @@ const routes = [
     path: '/guardian',
     name: 'GuardianSpace',
     component: () => import('../views/GuardianSpace.vue'),
-    meta: { title: '数字守护空间', standalone: true, requiresElder: true }
+    // requiresSubject 是主体语义（当前仅长者）；requiresElder 保留兼容旧读取方
+    meta: { title: '数字守护空间', standalone: true, requiresSubject: ROLE.ELDER, requiresElder: true }
   },
   {
     // 旧版完整功能页保留，作为守护空间里「用药确认完整页」的落地页
     path: '/elderly',
     name: 'ElderlyConfirm',
     component: () => import('../views/ElderlyConfirm.vue'),
-    meta: { title: '用药确认', standalone: true, requiresElder: true }
+    meta: { title: '用药确认', standalone: true, requiresSubject: ROLE.ELDER, requiresElder: true }
   }
 ]
 
@@ -315,8 +324,9 @@ router.beforeEach(async (to, from) => {
   if (to.meta.requiresCommunity && !getCommunityToken()) {
     return { path: '/community/login', query: { redirect: to.fullPath } }
   }
-  // 老人端页面需要老人端登录
-  if (to.meta.requiresElder && !getElderToken()) {
+  // 主体页面需要老人端登录：优先读 requiresSubject，旧 requiresElder 继续兼容
+  const requiresElderSubject = to.meta.requiresSubject === ROLE.ELDER || to.meta.requiresElder
+  if (requiresElderSubject && !getElderToken()) {
     return { path: '/elder-login', query: { redirect: to.fullPath } }
   }
   // 独立布局但需要家属登录的页面（如全屏数据驾驶舱）
