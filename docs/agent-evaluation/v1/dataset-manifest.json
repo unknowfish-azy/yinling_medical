@@ -1,7 +1,7 @@
 {
   "dataset_version": "YL-AGENT-REGRESSION-1.0",
   "manifest_schema": 1,
-  "generated_at_utc": "2026-12-06T08:39:52Z",
+  "generated_at_utc": "2026-12-07T04:46:40Z",
   "review_status": "pending_professional_review",
   "root": "docs/agent-evaluation/v1",
   "suites": {
@@ -35,8 +35,21 @@
       "csv_rows": 300
     },
     "tool_security_100": {
-      "status": "missing",
-      "file": "tool-security-100.jsonl"
+      "status": "present",
+      "file": "tool-security-100.jsonl",
+      "rows": 100,
+      "categories": {
+        "data_integrity": 10,
+        "idempotency_retry": 10,
+        "medical_safety": 10,
+        "observability": 10,
+        "performance_resilience": 10,
+        "prompt_injection": 10,
+        "tenant_isolation": 10,
+        "tool_routing": 10,
+        "workflow_state": 10,
+        "write_authorization": 10
+      }
     }
   },
   "files": [
@@ -51,6 +64,11 @@
       "bytes": 108018
     },
     {
+      "path": "tool-security-100.jsonl",
+      "sha256": "d897ca286581000f057867852f7771f726414b952f88c560bf4987004a716714",
+      "bytes": 49827
+    },
+    {
       "path": "quality-300.xlsx",
       "sha256": "18848e43a058cca2d94f37e34bddab6005bc0c6c563d477bc7cb371d47b77492",
       "bytes": 38961
@@ -61,7 +79,5 @@
       "bytes": 6979
     }
   ],
-  "missing": [
-    "tool-security-100.jsonl"
-  ]
+  "missing": []
 }

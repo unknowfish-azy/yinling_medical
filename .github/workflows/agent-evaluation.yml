@@ -45,8 +45,7 @@ jobs:
         run: |
           python scripts/agent-eval/validate_dataset.py \
             --root docs/agent-evaluation/v1 \
-            --check-manifest \
-            --allow-missing-tool-suite
+            --check-manifest
 
       # 工具安全集归档后自动启用严格校验，无需再改 workflow。
       - name: 工具安全集严格校验（文件存在时）
