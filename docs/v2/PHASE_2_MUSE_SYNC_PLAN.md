@@ -128,7 +128,30 @@ Muse 正文位于跨域 iframe（`xln6xwv3gxoxthxl.cf.metaaiusercontent.com`）�
 5. **知识库与评测单独立项**：300 题语义评测、检索评测、幻觉门禁属于「能力证明」，与「架构改造」混在一起会导致两边都收不了口。
 6. **不做的事**：不合并 Agent/数字孪生/3D/知识图谱改造进 Phase 2；不追根治架构性 P0（C-01~C-10 只按已确认口径做过渡控制）；不直接操作生产库。
 
-## 5. 待确认项
+## 5. 阶段 A 执行记录（2026-12-07）
+
+存量冻结已按主题分 4 个提交完成，工作区仅剩 1 个并行进程产物未处理。
+
+| 提交 | 主题 | 内容 |
+| --- | --- | --- |
+| `381060d` | docs(v2) | Phase 0 审计 9 份、PHASE 1/2 计划、Muse 同步方案、评测报告 |
+| `6ab9456` | test(agent) | `tool-security-100.jsonl`（100 条，校验 PASS）+ manifest + CI 门禁收紧 |
+| `b66e9e4` | feat(p0) | 79 处 `Map` 请求体强类型化、SOS 设备身份/归属/限流、MCP/EDA 写权限、用药计划校验 |
+| `8149f0b` | chore(db) | 重复 V40 修正为 `V41__emergency_delivery_status.sql` |
+
+验证（提交前在相同内容上执行）：
+
+- 后端 `mvn -B test`：**990 通过 / 0 失败 / 2 跳过**，BUILD SUCCESS（基线 964 → 990）。
+- 前端 `npx vitest run`：**40 文件 / 470 用例全通过**；`npm run build` 成功，构建产物已清理。
+- `validate_dataset.py --check-manifest`：PASS（I-R1 实物核实）。
+
+遗留与风险：
+
+1. `.deploy/server/r1_deploy.sh` 仍 `EXPECTED_FLYWAY=40`，`.deploy/` 被 `.gitignore` 排除，无法随提交修正；V41 上线后部署 preflight 会误判，需授权单独处理（强制添加该单文件，或改为入库的部署脚本）。
+2. 并行进程在 15:17 新写 `docs/v2/PHASE_2_BACKLOG_REGISTER.md`（未提交），非本阶段授权范围，待确认后再处理。
+3. 未 push、未部署生产。
+
+## 6. 待确认项
 
 | # | 待确认 | 影响 |
 | --- | --- | --- |
