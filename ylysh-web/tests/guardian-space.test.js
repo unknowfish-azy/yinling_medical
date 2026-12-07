@@ -47,6 +47,19 @@ const authMock = vi.hoisted(() => ({
   getElderUser: vi.fn()
 }))
 
+// GuardianSpace 已改从主体层取当前老人，测试用同一份响应式引用模拟切换
+const elderStoreMock = await vi.hoisted(async () => {
+  const { ref, computed } = await import('vue')
+  const activeElderId = ref(1)
+  const activeElderName = ref('王秀兰')
+  const activeElder = computed(() =>
+    activeElderId.value == null || activeElderId.value === 0
+      ? null
+      : { id: activeElderId.value, name: activeElderName.value }
+  )
+  return { activeElderId, activeElderName, activeElder }
+})
+
 const speechMock = await vi.hoisted(async () => {
   const { ref } = await import('vue')
   return {
@@ -75,6 +88,9 @@ vi.mock('../src/utils/auth', () => ({
   clearElderAuth: authMock.clearElderAuth,
   getElderUser: () => authMock.getElderUser()
 }))
+vi.mock('../src/stores/elder', () => ({
+  useElderStore: () => elderStoreMock
+}))
 vi.mock('../src/composables/useSpeech', () => ({
   useSpeech: (options) => {
     speechMock.handlers = options
@@ -92,6 +108,11 @@ vi.mock('../src/components/Avatar3D.vue', () => ({
 
 const GuardianSpace = (await import('../src/views/GuardianSpace.vue')).default
 const Avatar3D = (await import('../src/components/Avatar3D.vue')).default
+
+beforeEach(() => {
+  elderStoreMock.activeElderId.value = 1
+  elderStoreMock.activeElderName.value = '王秀兰'
+})
 
 const router = createRouter({
   history: createMemoryHistory(),
@@ -347,6 +368,20 @@ describe('数字守护空间 · 紧急呼救', () => {
     expect(api.triggerSos).toHaveBeenCalledWith('王秀兰', 1)
     expect(wrapper.find('.g-bubble').text()).toContain('呼救已发出')
     expect(wrapper.find('.g-key-sos').classes()).not.toContain('armed')
+    wrapper.unmount()
+  })
+
+  it('主体切换后呼救参数跟随当前主体', async () => {
+    const wrapper = await mountSpace()
+    elderStoreMock.activeElderId.value = 2
+    elderStoreMock.activeElderName.value = '李建国'
+    await nextTick()
+
+    await wrapper.find('.g-key-sos').trigger('click')
+    await wrapper.find('.g-key-sos').trigger('click')
+    await flushPromises()
+
+    expect(api.triggerSos).toHaveBeenCalledWith('李建国', 2)
     wrapper.unmount()
   })
 
@@ -610,7 +645,8 @@ describe('数字守护空间 · 状态与偏好', () => {
   })
 
   it('缺少老人身份时用兜底称呼，不渲染空名字', async () => {
-    authMock.getElderUser.mockReturnValue(null)
+    elderStoreMock.activeElderId.value = null
+    elderStoreMock.activeElderName.value = ''
     const wrapper = await mountSpace()
 
     expect(wrapper.find('.g-brand').exists()).toBe(true)

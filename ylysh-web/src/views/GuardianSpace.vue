@@ -23,20 +23,21 @@ import { getPendingRecord, confirmVoiceText } from '../api/record'
 import { getTodayPlans } from '../api/elder'
 import { getNurseContext, nurseChat } from '../api/elderNurse'
 import { triggerSos } from '../api/emergency'
-import { clearElderAuth, getElderUser } from '../utils/auth'
+import { clearElderAuth } from '../utils/auth'
 import { useSpeech } from '../composables/useSpeech'
+import { useCareSubject } from '../composables/useCareSubject'
 
 const router = useRouter()
 const route = useRoute()
-const elderUser = getElderUser()
-const elderName = elderUser?.name || '老人'
-const elderId = elderUser?.id ?? null
+const { subjectId, subjectLabel } = useCareSubject()
+const elderId = subjectId
+const elderName = computed(() => subjectLabel.value || '老人')
 
 /* ---------------- 守护模式：地址栏预览优先，其次读家属保存的本地配置 ---------------- */
 const modeKey = computed(() => {
   const raw = route.query?.mode
   if (typeof raw === 'string' && raw.trim()) return normalizeCareMode(raw)
-  return readCareMode(elderId)
+  return readCareMode(elderId.value)
 })
 const mode = computed(() => getCareMode(modeKey.value))
 // 带 ?mode= 进入视为体验预览：只影响当前页面，不写本地配置
@@ -218,7 +219,7 @@ async function sendSos() {
   sosBusy.value = true
   bubbleText.value = '正在呼叫家属…'
   try {
-    const body = await triggerSos(elderName, elderId)
+    const body = await triggerSos(elderName.value, elderId.value)
     if (body?.code === 0) {
       bubbleText.value = '呼救已发出，家属马上会收到通知。您先坐下休息，别着急。'
       if (voiceOn.value) speak(bubbleText.value)
@@ -238,7 +239,7 @@ async function sendSos() {
 
 /* ---------------- 语音问答 ---------------- */
 const chatBusy = ref(false)
-const sessionId = `guardian-${elderId || 'unknown'}-${Date.now()}`
+const sessionId = computed(() => `guardian-${elderId.value || 'unknown'}-${Date.now()}`)
 
 function toggleVoiceChat() {
   if (chatBusy.value) return
@@ -256,7 +257,7 @@ async function sendQuestion(text) {
   chatBusy.value = true
   bubbleText.value = `您问的是：${content}`
   try {
-    const data = await nurseChat(content, sessionId)
+    const data = await nurseChat(content, sessionId.value)
     const reply = data?.reply || '我在听，您慢慢说。'
     bubbleText.value = reply
     if (voiceOn.value) {
