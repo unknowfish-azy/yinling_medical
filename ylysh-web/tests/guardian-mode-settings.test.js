@@ -26,9 +26,15 @@ const messageMock = vi.hoisted(() => ({
   success: vi.fn()
 }))
 
+const requestMock = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn()
+}))
+
 vi.mock('../src/stores/elder', () => ({
   useElderStore: () => storeMock
 }))
+vi.mock('../src/api/request', () => ({ default: requestMock }))
 vi.mock('element-plus', () => ({ ElMessage: messageMock }))
 
 const GuardianModeSettings = (await import('../src/views/GuardianModeSettings.vue')).default
@@ -57,6 +63,8 @@ describe('守护模式配置 · 渲染与选择', () => {
     storeMock.ensureEldersLoaded.mockClear()
     messageMock.warning.mockClear()
     messageMock.success.mockClear()
+    requestMock.get.mockResolvedValue({ data: { code: 0, data: {} } })
+    requestMock.post.mockResolvedValue({ data: { code: 0 } })
   })
 
   afterEach(() => {
@@ -122,6 +130,8 @@ describe('守护模式配置 · 未绑定老人', () => {
     storeMock.ensureEldersLoaded.mockClear()
     messageMock.warning.mockClear()
     messageMock.success.mockClear()
+    requestMock.get.mockResolvedValue({ data: { code: 0, data: {} } })
+    requestMock.post.mockResolvedValue({ data: { code: 0 } })
   })
 
   afterEach(() => {

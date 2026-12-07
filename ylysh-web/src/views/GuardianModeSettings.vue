@@ -10,22 +10,28 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useElderStore } from '../stores/elder'
 import { careModeOptions, getCareMode, readCareMode, saveCareMode } from '../config/careModes'
+import { loadCareMode, persistCareMode } from '../api/careMode'
 
 const { activeElder, activeElderId, ensureEldersLoaded } = useElderStore()
 
 const selectedKey = ref(readCareMode(activeElder.value?.id ?? activeElderId.value))
 const selectedMode = computed(() => getCareMode(selectedKey.value))
 
+async function refreshCareMode(id) {
+  selectedKey.value = await loadCareMode(id)
+}
+
 // 切换照护对象时同步读取该老人的模式，避免把上一位老人的选择带过去
 watch(
   () => activeElder.value?.id ?? null,
   (id) => {
-    selectedKey.value = readCareMode(id)
+    refreshCareMode(id)
   }
 )
 
 onMounted(() => {
   ensureEldersLoaded()
+  refreshCareMode(activeElder.value?.id ?? activeElderId.value)
 })
 
 function chooseMode(key) {
@@ -35,6 +41,7 @@ function chooseMode(key) {
     return false
   }
   selectedKey.value = saveCareMode(elder.id, key)
+  persistCareMode(elder.id, key)
   ElMessage.success(`已为 ${elder.name || '该老人'} 切换为${getCareMode(key).label}`)
   return true
 }

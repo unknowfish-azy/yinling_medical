@@ -235,10 +235,13 @@ export function careModeStorageKey(elderId) {
   return `guardian-care-mode:${Number.isFinite(id) && id > 0 ? id : 'guest'}`
 }
 
-/** 读取某位老人的守护模式，读不到时回落长者守护 */
-export function readCareMode(elderId) {
+/**
+ * 读取某位老人的守护模式，读不到时回落长者守护。
+ * serverMode 有值时优先使用（Phase 2 服务端就绪后），为空或非法时仍按本地值处理。
+ */
+export function readCareMode(elderId, serverMode) {
   try {
-    return normalizeCareMode(localStorage.getItem(careModeStorageKey(elderId)))
+    return normalizeCareMode(serverMode ?? localStorage.getItem(careModeStorageKey(elderId)))
   } catch {
     return DEFAULT_CARE_MODE
   }
