@@ -988,17 +988,25 @@ watch([robotSpeaking, sending], () => {
   else if (!open.value) scheduleWakeStart()
 })
 
-watch(route.path, () => {
-  backendSuggestions.value = []
-  // 切页时收起临时的浮层，并按新页面给一句主动提示
-  quickMenuOpen.value = false
-  settingsOpen.value = false
-  selectedText.value = ''
-  refreshPendingAlerts().then(() => showPageHint(pageHint()))
-  // 切换页面时同步页面上下文，下一次提问会带上新的页面标识
-  // 从登录页等独立页面进入家庭端后，重新拉起常驻唤醒
-  scheduleWakeStart()
-})
+// 数据源必须是 getter（route.path 是取值表达式，直接传会得到字符串而监听失效）；
+// 首屏刷新与提示由 onMounted 负责，这里只响应后续切页，故 immediate 为 false；
+// route.path 是字符串，无需 deep。回调参数顺序为 Vue 规范的新值、旧值。
+watch(
+  () => route.path,
+  (newPath, oldPath) => {
+    if (newPath === oldPath) return
+    backendSuggestions.value = []
+    // 切页时收起临时的浮层，并按新页面给一句主动提示
+    quickMenuOpen.value = false
+    settingsOpen.value = false
+    selectedText.value = ''
+    refreshPendingAlerts().then(() => showPageHint(pageHint()))
+    // 切换页面时同步页面上下文，下一次提问会带上新的页面标识
+    // 从登录页等独立页面进入家庭端后，重新拉起常驻唤醒
+    scheduleWakeStart()
+  },
+  { immediate: false, deep: false }
+)
 
 watch(messages, () => {
   if (saveTimer) window.clearTimeout(saveTimer)
