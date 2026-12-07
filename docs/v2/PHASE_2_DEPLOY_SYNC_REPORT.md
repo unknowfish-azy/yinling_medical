@@ -2,7 +2,7 @@
 
 - 执行时间：2026-12-07
 - 执行人：Trae Agent
-- 结论：**代码同步与前端部署完成，双远端一致，本地站点验证通过；后端 jar 因数据库约束暂缓**
+- 结论：**代码同步与前端部署完成，GitHub/AtomGit 双远端一致，本地站点验证通过；后端 jar 因数据库约束暂缓**
 
 ---
 
@@ -30,7 +30,7 @@
 | `ca17293` | docs(evaluation): 刷新基线与对抗验证报告 |
 | `1246520` | feat(consent): M2/C-06 同意事项枚举、V43 subject_consent 迁移与回滚/校验脚本 |
 
-**双远端推送结果**
+**双远端推送结果（GitHub / AtomGit）**
 
 | 远端 | 推送 | 推送后 HEAD |
 | --- | --- | --- |
@@ -137,7 +137,7 @@
 | S1 完成度核查 | 通过 | 核查时工作区干净（`git status --short` 与 `-uall` 均为空）；未跟踪目录 `.screenshots/.shots/.tmp/.workbuddy/.trae/data/logs/release/tools/发布材料/target/yinling-medguard` 均由 `.gitignore` 覆盖；敏感文件扫描无真实密钥入库，`.deploy` 仅跟踪 `r1_deploy.sh` |
 | S2 回归基线 | 通过 | 后端 `mvn -B test`：995 通过 / 0 失败 / 0 错误 / 2 跳过，BUILD SUCCESS；前端 `npx vitest run`：40 文件 / 471 用例全通过 |
 | S3 主题提交 | 通过 | 已有主题提交 `09a6ff4`(C-01)、`1246520`(M2/C-06)、`ca17293`(evaluation)、`a85dd32`(docs)；本轮无新增代码改动 |
-| S4 双远端推送 | 通过 | `origin/main` 与 GitHub API `branches/main` 均为 `61f8f1e`；经代理 `127.0.0.1:7892` 执行 `git push github main` 成功（Everything up-to-date，稳定性 8/8） |
+| S4 双远端推送 | 通过 | `origin/main` 与 GitHub API `branches/main` 均为 `61f8f1e`；经代理 `127.0.0.1:7890` 执行 `git push github main` 成功（Everything up-to-date，稳定性 8/8） |
 | S5 云端部署 | 通过（本轮重新部署） | 发现线上仍为旧版（`index-Bjuad8Zx.js`、品牌「银铃药守」）；重新打包并部署后，线上 `index.html` SHA256 与本地构建一致，品牌为「灵犀守护」，11 个页面全部 200，后端 `/backend/actuator/health` UP |
 | S6 本地逐页验证 | 通过 | 浏览器实测 `/home`、`/plan`、`/agent`：渲染正常、数据真实（今日 3 剂、计划 3 行、工具 94 个），接口全 200，无 error 日志 |
 | S7 报告与建议 | 通过 | 见 §6 与 §8.2 |
@@ -156,6 +156,28 @@
 16. **`docker compose up -d <svc>` 会重建配置漂移的其它服务**（本轮 `yinling-api` 被一并重建）；建议部署仅操作目标容器，并在部署后核对数据库版本未变（本轮已核对：生产 Flyway 仍为 40，未触发迁移）。
 17. 生产 Flyway 仍为 40、本地已到 43，后端 jar 未同步；如需云端与仓库完全一致，请单独授权数据库迁移窗口。
 
-### 8.3 并行写入说明
+### 8.3 部署脚本 bind mount 自愈改造与多场景验证（落实建议 15）
+
+按建议 15 修改 [r1_deploy.sh](file:///e:/ICT/Medical/.deploy/server/r1_deploy.sh)，实现「检测 → 自动重建 → 复核」闭环：
+
+- 新增 `web_mount_in_sync()`：以 `stat -c '%d %i'`（st_dev+st_ino）与 `sha256sum` 双重比对宿主 `web/dist/index.html` 与容器内 `/usr/share/nginx/html/index.html`。bind mount 共享 superblock，故 dev/ino 可直接比较；sha 作为内容兜底。
+- 新增 `recreate_web()`：从容器标签 `com.docker.compose.project / config_files / service` 动态解析 compose 项目与服务，执行 `docker compose -p <proj> -f <file> up -d --force-recreate <svc>`，避免硬编码服务名。
+- 新增 `ensure_web_mount()`：一致则 `ok`；漂移则 `warn` 并自动重建，随后 30×2s 轮询复核，超时返回失败。
+- 集成点：`preflight` 的 P05b（只读检测）、`update_frontend` 的 F02（发布后自愈）、`verify` 的 V00（验证前门禁）、`rollback` 的 D02b（回滚后自愈）；新增子命令 `web-mount`（手动检测/修复）。
+- 说明：`update_frontend` 已是文件级 `cp -a`，本身不会新引发漂移；自愈逻辑用于修复历史遗留漂移及任何外部整目录替换。
+
+**多场景真机验证（47.110.73.0，脚本 623 行，远端 `bash -n` 通过）**
+
+| 场景 | 操作 | 结果 |
+| --- | --- | --- |
+| A 一致状态 | `bash r1_deploy.sh web-mount` | PASS：dev/ino=64769 1059821、sha 一致 |
+| B 纯 inode 漂移 | `cp -a dist → rm -rf dist → mv` 整目录替换（sha 不变） | 容器内 `index.html` 不可读 → `web-mount` 检测并重建 → dev/ino 一致、根路径 200 |
+| C 内容漂移 | 整目录替换为含修改的 `index.html` | 检测 sha 漂移 → 重建 → 一致；随后恢复原始 dist 并再次重建一致 |
+| D 完整发布流程 | 漂移态下执行 `frontend /tmp/web-dist.tar.gz` | F01 更新后 F02 自动检测漂移并重建，退出码 0 |
+| E 检查/验证集成 | `check`（P05b）、`verify`（V00） | P05b PASS、V00 PASS（V09「非法 JSON 返回 200」为既有问题，与本次改动无关；P10b Flyway=40 为既有生产差异） |
+
+**关键现象**：整目录替换（`rm -rf` + `mv`）后，容器挂载仍绑定旧 inode，容器内路径直接不可读（`No such file or directory`），而非仅显示旧内容——说明 bind mount 绑定的是挂载时刻的 dentry/inode，路径字符串变化不会自动重新解析。
+
+### 8.4 并行写入说明
 
 本轮执行期间工作区存在其它任务的文档写入（`docs/evaluation/*`、`docs/v2/公开产品合规与版本核查清单-*`、`docs/v2/文件归属清单与文档提交状态-*`、`docs/v2/药物图片同步失败排查与修复-*`、`ylysh-web/public/drug-assets/`）。上述文件不属于 S1–S7，未纳入本轮提交。

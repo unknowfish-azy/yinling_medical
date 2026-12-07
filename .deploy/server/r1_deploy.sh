@@ -12,6 +12,7 @@
 #   bash r1_deploy.sh backup                       # 仅备份 jar/dist/DB/compose
 #   bash r1_deploy.sh switch /opt/yinling/app/app.jar.new   # 原子替换并健康门禁
 #   bash r1_deploy.sh frontend /path/web-dist.tar.gz        # 可选，更新静态资源
+#   bash r1_deploy.sh web-mount                     # 检测 bind mount 漂移并自动重建容器
 #   bash r1_deploy.sh verify                       # 部署后功能/接口/性能验证
 #   bash r1_deploy.sh rollback /opt/yinling/backups/deploy-YYYYmmdd-HHMMSS
 #   bash r1_deploy.sh all /opt/yinling/app/app.jar.new      # check+backup+switch+verify+archive
@@ -51,6 +52,7 @@ die() {
 }
 
 say() { printf '\n[%s][%s] %s\n' "$(date '+%F %T')" "$STEP" "$*"; }
+warn() { printf 'WARN %-8s %s %s\n' "$1" "$2" "${3:-}"; }
 
 usage() {
   sed -n '9,20p' "$0" | sed 's/^# \{0,1\}//'
@@ -116,6 +118,13 @@ preflight() {
     st=$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null || echo false)
     [ "$st" = "true" ] && ok P05 "容器 $c 运行中" || bad P05 "容器 $c 未运行" "docker ps -a | grep $c"
   done
+
+  # P05b 前端 bind mount 一致性（只读检测，不改动）
+  if web_mount_in_sync; then
+    ok P05b "yinling-web bind mount 与宿主 dist 一致"
+  else
+    bad P05b "yinling-web bind mount 漂移或不可读" "bash $0 web-mount 可自动重建"
+  fi
 
   # P06 端口：80 必须是 docker-proxy；3306/8080 不得映射到宿主机
   if ss -lntp 2>/dev/null | awk '$4 ~ /:80$/' | grep -q docker-proxy; then
@@ -308,6 +317,76 @@ switch_jar() {
 }
 
 # -----------------------------------------------------------------------------
+# 前端 bind mount 一致性检测与自愈
+#
+# 背景：/opt/yinling/web/dist 以 bind mount 挂到 yinling-web 的
+#       /usr/share/nginx/html。若曾用「整目录 rename/replace」方式更新，
+#       容器挂载仍指向旧 inode，宿主路径已指向新 inode，出现内容漂移；
+#       文件级 cp 无法修复既存漂移，必须重建容器重新挂载。
+# -----------------------------------------------------------------------------
+web_compose_meta() {
+  docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.project.config_files"}} {{index .Config.Labels "com.docker.compose.service"}}' yinling-web 2>/dev/null
+}
+
+_container_index_sha() {
+  docker exec yinling-web sha256sum /usr/share/nginx/html/index.html 2>/dev/null | awk '{print $1}'
+}
+
+_container_index_ino() {
+  docker exec yinling-web stat -c '%d %i' /usr/share/nginx/html/index.html 2>/dev/null
+}
+
+# 一致返回 0，漂移/异常返回 1
+web_mount_in_sync() {
+  local hs cs hi ci
+  hs=$(sha256sum "$APP_DIR/web/dist/index.html" 2>/dev/null | awk '{print $1}')
+  cs=$(_container_index_sha)
+  [ -n "$hs" ] && [ -n "$cs" ] || return 1
+  [ "$hs" = "$cs" ] || return 1
+  hi=$(stat -c '%d %i' "$APP_DIR/web/dist/index.html" 2>/dev/null)
+  ci=$(_container_index_ino)
+  if [ -n "$hi" ] && [ -n "$ci" ] && [ "$hi" != "$ci" ]; then
+    return 1
+  fi
+  return 0
+}
+
+recreate_web() {
+  local meta proj file svc
+  meta=$(web_compose_meta)
+  read -r proj file svc <<< "$meta"
+  if [ -z "$proj" ] || [ -z "$file" ] || [ -z "$svc" ]; then
+    warn recreate "无法解析 yinling-web 的 compose 元数据" "检查容器标签"
+    return 1
+  fi
+  say "重建容器：docker compose -p $proj -f $file up -d --force-recreate $svc"
+  docker compose -p "$proj" -f "$file" up -d --force-recreate "$svc"
+}
+
+# 检测并在漂移时自动重建；一致返回 0，修复失败返回 1
+ensure_web_mount() {
+  local label=${1:-web-mount} hs cs hi ci tries
+  hs=$(sha256sum "$APP_DIR/web/dist/index.html" 2>/dev/null | awk '{print $1}')
+  hi=$(stat -c '%d %i' "$APP_DIR/web/dist/index.html" 2>/dev/null)
+  if web_mount_in_sync; then
+    ok "$label" "bind mount 一致（dev/ino=${hi:-?} sha=${hs:0:12}）"
+    return 0
+  fi
+  cs=$(_container_index_sha); ci=$(_container_index_ino)
+  warn "$label" "bind mount 漂移：host(dev/ino=${hi:-?} sha=${hs:-缺失}) container(dev/ino=${ci:-缺失} sha=${cs:-缺失})" "自动重建容器"
+  recreate_web || return 1
+  for tries in $(seq 1 30); do
+    sleep 2
+    if web_mount_in_sync; then
+      ok "${label}-repair" "重建后 bind mount 已一致（约 $((tries * 2))s）"
+      return 0
+    fi
+  done
+  warn "$label" "重建后仍漂移（等待 60s）" "需人工介入"
+  return 1
+}
+
+# -----------------------------------------------------------------------------
 # 可选：前端静态资源更新（R1 不需要；目录为 bind mount，不能整目录 rename）
 # -----------------------------------------------------------------------------
 update_frontend() {
@@ -329,6 +408,7 @@ update_frontend() {
   docker exec yinling-web nginx -t >/dev/null 2>&1 || die "nginx -t 失败" 30
   docker exec yinling-web nginx -s reload >/dev/null 2>&1 || die "nginx reload 失败" 30
   ok F01 "前端已更新并 reload，index SHA256=$(sha256sum "$APP_DIR/web/dist/index.html" | awk '{print $1}')"
+  ensure_web_mount F02 || die "前端更新后 bind mount 仍漂移，需人工介入" 30
 }
 
 # -----------------------------------------------------------------------------
@@ -339,6 +419,8 @@ verify() {
   local out=/tmp/r1verify-$TS
   mkdir -p "$out"
   say "验证输出目录 $out"
+
+  ensure_web_mount V00 || die "容器 bind mount 漂移且自动重建失败，禁止继续验证" 40
 
   local code
   code=$(curl -s -m 10 -o "$out/health.json" -w '%{http_code}' "$BASE/actuator/health")
@@ -453,6 +535,7 @@ rollback() {
     rm -rf "$tmp"
     docker exec yinling-web nginx -t >/dev/null 2>&1 && docker exec yinling-web nginx -s reload >/dev/null 2>&1
     ok D02 "前端 dist 已回滚"
+    ensure_web_mount D02b || die "回滚后 bind mount 漂移，需人工介入" 50
   fi
 
   echo "数据库未被 R1 修改，通常无需恢复。若确需恢复（会覆盖当前数据）："
@@ -515,6 +598,9 @@ case "${1:-}" in
     ;;
   verify)
     verify || exit 40
+    ;;
+  web-mount)
+    ensure_web_mount WEB || exit 30
     ;;
   rollback)
     shift
