@@ -43,7 +43,8 @@ class FlywayMigrationTest {
                 MYSQL.getJdbcUrl(), MYSQL.getUsername(), MYSQL.getPassword());
              Statement statement = connection.createStatement()) {
             for (String table : List.of("shedlock", "alert_rule", "iot_event_hourly", "notify_preference",
-                    "operation_idempotency", "caregiver_authorization", "data_access_log")) {
+                    "operation_idempotency", "caregiver_authorization", "data_access_log", "care_subject",
+                    "subject_consent")) {
                 try (ResultSet rs = statement.executeQuery(
                         "SELECT COUNT(*) FROM information_schema.tables "
                                 + "WHERE table_schema = DATABASE() AND table_name = '" + table + "'")) {
