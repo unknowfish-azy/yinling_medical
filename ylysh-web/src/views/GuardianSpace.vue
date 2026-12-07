@@ -13,6 +13,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import Avatar3D from '../components/Avatar3D.vue'
+import StateBlock from '../components/StateBlock.vue'
 import {
   DEFAULT_CARE_MODE,
   getCareMode,
@@ -407,7 +408,11 @@ function logout() {
         </article>
         <article class="g-twin-card">
           <h2>环境与设备</h2>
-          <p>未接入设备 · 不推断未采集数据</p>
+          <StateBlock
+            type="empty"
+            title="未接入设备 · 不推断未采集数据"
+            compact
+          />
         </article>
         <article class="g-twin-card">
           <h2>照护关系</h2>

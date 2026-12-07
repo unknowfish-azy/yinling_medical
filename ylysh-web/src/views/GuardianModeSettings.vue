@@ -11,11 +11,14 @@ import { ElMessage } from 'element-plus'
 import { useElderStore } from '../stores/elder'
 import { careModeOptions, getCareMode, readCareMode, saveCareMode } from '../config/careModes'
 import { loadCareMode, persistCareMode } from '../api/careMode'
+import StateBlock from '../components/StateBlock.vue'
 
 const { activeElder, activeElderId, ensureEldersLoaded } = useElderStore()
 
 const selectedKey = ref(readCareMode(activeElder.value?.id ?? activeElderId.value))
 const selectedMode = computed(() => getCareMode(selectedKey.value))
+const loading = ref(true)
+const loadError = ref('')
 
 async function refreshCareMode(id) {
   selectedKey.value = await loadCareMode(id)
@@ -29,9 +32,17 @@ watch(
   }
 )
 
-onMounted(() => {
-  ensureEldersLoaded()
-  refreshCareMode(activeElder.value?.id ?? activeElderId.value)
+onMounted(async () => {
+  loading.value = true
+  loadError.value = ''
+  try {
+    await ensureEldersLoaded()
+    await refreshCareMode(activeElder.value?.id ?? activeElderId.value)
+  } catch (error) {
+    loadError.value = error?.message || '守护模式加载失败'
+  } finally {
+    loading.value = false
+  }
 })
 
 function chooseMode(key) {
@@ -60,7 +71,15 @@ function chooseMode(key) {
       </div>
     </header>
 
-    <div class="ms-grid">
+    <StateBlock v-if="loading" type="loading" title="正在读取守护模式…" />
+    <StateBlock
+      v-else-if="loadError"
+      type="error"
+      :title="loadError"
+      description="请稍后重试，或检查网络后重新进入"
+    />
+
+    <div v-if="!loading && !loadError" class="ms-grid">
       <button
         v-for="option in careModeOptions"
         :key="option.key"
@@ -76,7 +95,7 @@ function chooseMode(key) {
       </button>
     </div>
 
-    <div class="ms-detail">
+    <div v-if="!loading && !loadError" class="ms-detail">
       <h2>{{ selectedMode.label }} · 照护策略</h2>
       <ul class="ms-policies">
         <li v-for="policy in selectedMode.policies" :key="policy.label">

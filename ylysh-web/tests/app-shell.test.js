@@ -82,7 +82,7 @@ describe('家属端外壳', () => {
   it('渲染图标栏、顶部进度条与主内容区', () => {
     const wrapper = mountShell()
     expect(wrapper.find('.sidebar').exists()).toBe(true)
-    expect(wrapper.findAll('.rail-item')).toHaveLength(5)
+    expect(wrapper.findAll('.rail-item')).toHaveLength(6)
     expect(wrapper.find('.route-progress').exists()).toBe(true)
     expect(wrapper.find('.main').exists()).toBe(true)
     wrapper.unmount()
@@ -94,12 +94,23 @@ describe('家属端外壳', () => {
     await railItems[0].trigger('click')
     await nextTick()
     expect(wrapper.find('.menu-flyout').exists()).toBe(true)
-    expect(wrapper.findAll('.side-menu .el-menu-item')).toHaveLength(9)
+    expect(wrapper.findAll('.side-menu .el-menu-item')).toHaveLength(8)
     expect(wrapper.find('.menu-glow').exists()).toBe(true)
 
     await railItems[2].trigger('click')
     await nextTick()
     expect(wrapper.findAll('.side-menu .el-menu-item')).toHaveLength(8)
+    wrapper.unmount()
+  })
+
+  it('被守护者空间独立成组，入口不与成人管理混排', async () => {
+    const wrapper = mountShell()
+    const railItems = wrapper.findAll('.rail-item')
+    await railItems[5].trigger('click')
+    await nextTick()
+    const items = wrapper.findAll('.side-menu .el-menu-item')
+    expect(items).toHaveLength(1)
+    expect(items[0].text()).toContain('数字守护空间入口')
     wrapper.unmount()
   })
 

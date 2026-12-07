@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 import {
   AlarmClock,
   ArrowDown,
+  Avatar,
   Bell,
   Camera,
   ChatDotRound,
@@ -124,7 +125,7 @@ const todayText = new Date().toLocaleDateString('zh-CN', {
 
 /* ---------------------------------------------------------------------------
    导航：图标栏 + 分组抽屉
-   28 个入口平铺在侧栏里扫读成本太高。左侧只留 5 个分组图标，
+   28 个入口平铺在侧栏里扫读成本太高。左侧只留 6 个分组图标，
    点开后在旁边滑出该组页面列表，主内容区因此能多出 160px。
    ------------------------------------------------------------------------- */
 const menuGroups = [
@@ -135,7 +136,6 @@ const menuGroups = [
     desc: '看板与智能体',
     icon: HomeFilled,
     items: [
-      { path: '/home', label: '数字守护空间入口', icon: HomeFilled },
       { path: '/dashboard', label: '成人管理总览', icon: DataBoard },
       { path: '/agent', label: 'AI 守护伙伴', icon: ChatDotRound },
       { path: '/tasks', label: '协同任务中心', icon: Tickets },
@@ -203,6 +203,15 @@ const menuGroups = [
       { path: '/elders', label: '老人绑定', icon: User },
       { path: '/audit', label: '隐私与访问记录', icon: Lock }
     ]
+  },
+  {
+    // 被守护者空间：与成人管理空间在导航上明确分离，入口复用老人端极简守护页
+    key: 'guardian',
+    title: '被守护者空间',
+    short: '守护空间',
+    desc: '被守护者视角',
+    icon: Avatar,
+    items: [{ path: '/home', label: '数字守护空间入口', icon: HomeFilled }]
   }
 ]
 
