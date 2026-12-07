@@ -33,6 +33,11 @@ BK=${BK:-$APP_DIR/backups/deploy-$TS}
 BASE=${BASE:-http://127.0.0.1/backend}
 EXPECTED_FLYWAY=${EXPECTED_FLYWAY:-41}
 EXPECTED_ENTRIES=${EXPECTED_ENTRIES:-202}
+STATE_DIR=${STATE_DIR:-$APP_DIR/state}
+BASELINE=$STATE_DIR/web-mount-baseline.tsv
+WSTATE=$STATE_DIR/web-mount-watch.state
+MOUNT_WATCH_INTERVAL=${MOUNT_WATCH_INTERVAL:-60}
+MOUNT_WATCH_RETRY=${MOUNT_WATCH_RETRY:-30}
 STEP=init
 PASS=0
 FAIL=0
@@ -124,6 +129,15 @@ preflight() {
     ok P05b "yinling-web bind mount 与宿主 dist 一致"
   else
     bad P05b "yinling-web bind mount 漂移或不可读" "bash $0 web-mount 可自动重建"
+  fi
+
+  # P05c 看护基准快照状态（只读）
+  if [ -s "$BASELINE" ]; then
+    local bl_age=$(( ($(date +%s) - $(stat -c %Y "$BASELINE" 2>/dev/null || date +%s)) / 86400 ))
+    [ "$bl_age" -le 7 ] && ok P05c "看护基准快照存在（${bl_age} 天前）" \
+      || bad P05c "看护基准快照已 ${bl_age} 天未更新" "bash $0 mount-baseline-save 或检查 timer"
+  else
+    bad P05c "看护基准快照不存在" "bash $0 mount-baseline-save 初始化"
   fi
 
   # P06 端口：80 必须是 docker-proxy；3306/8080 不得映射到宿主机
@@ -337,17 +351,14 @@ _container_index_ino() {
 }
 
 # 一致返回 0，漂移/异常返回 1
+# 目录级 bind mount 下以内容 sha256 为准；宿主文件被 cp -a 覆盖导致 inode 变化
+# 并不代表内容漂移，不能据此重建容器（会中断老人端访问）。
 web_mount_in_sync() {
-  local hs cs hi ci
+  local hs cs
   hs=$(sha256sum "$APP_DIR/web/dist/index.html" 2>/dev/null | awk '{print $1}')
   cs=$(_container_index_sha)
   [ -n "$hs" ] && [ -n "$cs" ] || return 1
   [ "$hs" = "$cs" ] || return 1
-  hi=$(stat -c '%d %i' "$APP_DIR/web/dist/index.html" 2>/dev/null)
-  ci=$(_container_index_ino)
-  if [ -n "$hi" ] && [ -n "$ci" ] && [ "$hi" != "$ci" ]; then
-    return 1
-  fi
   return 0
 }
 
@@ -359,21 +370,33 @@ recreate_web() {
     warn recreate "无法解析 yinling-web 的 compose 元数据" "检查容器标签"
     return 1
   fi
+  # 重建冷却：避免部署期间连续 --force-recreate 反复中断老人端访问
+  local stamp=$APP_DIR/.web_recreate_stamp now last
+  now=$(date +%s)
+  last=$(cat "$stamp" 2>/dev/null || echo 0)
+  if [ "$last" -gt 0 ] && [ $((now - last)) -lt 120 ]; then
+    warn recreate "冷却中（距上次重建 $((now - last))s < 120s）" "跳过重建以避免反复中断，请稍后重试"
+    return 1
+  fi
+  date +%s > "$stamp"
   say "重建容器：docker compose -p $proj -f $file up -d --force-recreate $svc"
   docker compose -p "$proj" -f "$file" up -d --force-recreate "$svc"
 }
 
 # 检测并在漂移时自动重建；一致返回 0，修复失败返回 1
 ensure_web_mount() {
-  local label=${1:-web-mount} hs cs hi ci tries
+  local label=${1:-web-mount} hs cs tries
   hs=$(sha256sum "$APP_DIR/web/dist/index.html" 2>/dev/null | awk '{print $1}')
-  hi=$(stat -c '%d %i' "$APP_DIR/web/dist/index.html" 2>/dev/null)
-  if web_mount_in_sync; then
-    ok "$label" "bind mount 一致（dev/ino=${hi:-?} sha=${hs:0:12}）"
-    return 0
-  fi
-  cs=$(_container_index_sha); ci=$(_container_index_ino)
-  warn "$label" "bind mount 漂移：host(dev/ino=${hi:-?} sha=${hs:-缺失}) container(dev/ino=${ci:-缺失} sha=${cs:-缺失})" "自动重建容器"
+  # 先容忍容器内文件瞬态不可读（bind mount 传播/更新期间），最多等待 10s
+  for tries in 1 2 3 4 5; do
+    if web_mount_in_sync; then
+      ok "$label" "bind mount 一致（sha=${hs:0:12}）"
+      return 0
+    fi
+    sleep 2
+  done
+  cs=$(_container_index_sha)
+  warn "$label" "bind mount 漂移：host(sha=${hs:-缺失}) container(sha=${cs:-缺失})" "自动重建容器"
   recreate_web || return 1
   for tries in $(seq 1 30); do
     sleep 2
@@ -384,6 +407,113 @@ ensure_web_mount() {
   done
   warn "$label" "重建后仍漂移（等待 60s）" "需人工介入"
   return 1
+}
+
+# -----------------------------------------------------------------------------
+# bind mount 周期看护：持久化基准快照 + 周期采样（供 systemd timer 调用）
+# 横向：宿主 dist vs 容器 html（inode 漂移，复用 web_mount_in_sync）
+# 纵向：实时指纹 vs 基准快照（内容漂移/未授权变更）
+# 基准与状态放在 $STATE_DIR，不能放 web/dist 内（会随 dist 被替换/暴露）
+# -----------------------------------------------------------------------------
+# 指纹以「内容」为准（sha256/大小/文件清单），不纳入 inode 与 mtime：
+# bind mount 下 cp -a 覆盖会改变 inode，但容器内内容同步更新，此时不应重建容器
+_snapshot() {
+  local idx sha size assets_fp assets_cnt
+  idx=$APP_DIR/web/dist/index.html
+  sha=$(sha256sum "$idx" 2>/dev/null | awk '{print $1}')
+  size=$(stat -c '%s' "$idx" 2>/dev/null)
+  assets_fp=$( cd "$APP_DIR/web/dist" 2>/dev/null && find assets -type f -printf '%p\t%s\n' 2>/dev/null | sort | sha256sum | awk '{print $1}' )
+  assets_cnt=$(find "$APP_DIR/web/dist/assets" -type f 2>/dev/null | wc -l)
+  printf 'index.html\t%s\t%s\n' "${sha:-?}" "${size:-?}"
+  printf 'assets\t%s\t%s\n' "${assets_fp:-?}" "$assets_cnt"
+}
+
+# 固化基准快照（原子替换，避免采样读到半写文件）
+baseline_save() {
+  mkdir -p "$STATE_DIR" || return 1
+  _snapshot > "$BASELINE.tmp" || return 1
+  mv "$BASELINE.tmp" "$BASELINE" || return 1
+  ok baseline "基准快照已固化（$(awk -F'\t' '$1=="index.html"{print "sha="substr($2,1,12)" size="$3}' "$BASELINE")）"
+}
+
+# 采样指纹：仅取关键列，用于抖动去重
+_fingerprint() { _snapshot | awk -F'\t' '{print $1"|"$2}' | sha256sum | awk '{print $1}'; }
+
+# 纵向：实时 vs 基准；0 一致 / 1 漂移 / 2 无基准
+live_vs_baseline_drift() {
+  [ -s "$BASELINE" ] || return 2
+  [ "$(_snapshot)" = "$(cat "$BASELINE")" ] && return 0
+  return 1
+}
+
+_state_get() { awk -F= -v k="$1" '$1==k{print $2}' "$WSTATE" 2>/dev/null | tail -1; }
+
+_state_set() {
+  mkdir -p "$STATE_DIR" || return 1
+  local tmp=$WSTATE.tmp k v
+  : > "$tmp"
+  if [ -f "$WSTATE" ]; then
+    while IFS='=' read -r k v; do
+      if [ "$k" != "$1" ] && [ -n "$k" ]; then printf '%s=%s\n' "$k" "$v" >> "$tmp"; fi
+    done < "$WSTATE"
+  fi
+  printf '%s=%s\n' "$1" "$2" >> "$tmp"
+  mv "$tmp" "$WSTATE"
+}
+
+_emit_watch() {
+  local fp=$1 type=$2 last
+  last=$(_state_get last_fingerprint)
+  [ "$fp" = "$last" ] && return 0
+  warn watch "检测到 $type 漂移（fingerprint=${fp:0:12}）" "自动重建并刷新基准"
+  _state_set last_fingerprint "$fp"
+}
+
+# 重建后必须刷新基准，否则下一轮采样会再次判漂移形成重建风暴
+_recreate_and_refresh() {
+  local tries=0
+  recreate_web || return 1
+  while [ "$tries" -lt "$MOUNT_WATCH_RETRY" ]; do
+    sleep 2
+    tries=$((tries + 1))
+    if web_mount_in_sync; then
+      baseline_save || return 1
+      _state_set last_recreate "$(date '+%F %T')"
+      ok watch-repair "重建完成、复核一致并已刷新基准（约 $((tries * 2))s）"
+      return 0
+    fi
+  done
+  warn watch "重建后仍漂移（等待 $((MOUNT_WATCH_RETRY * 2))s）" "需人工介入"
+  return 1
+}
+
+# 单次采样：横向 inode 漂移优先，其次纵向基准漂移
+watch_once() {
+  local fp rc
+  fp=$(_fingerprint)
+  if ! web_mount_in_sync; then
+    _emit_watch "$fp" inode-mount
+    _recreate_and_refresh || return 1
+    return 0
+  fi
+  live_vs_baseline_drift; rc=$?
+  case "$rc" in
+    2) baseline_save; _state_set last_fingerprint "$fp"; say "看护初始化基准快照"; return 0 ;;
+    0) _state_set last_fingerprint "$fp"; return 0 ;;
+    # 横向 sha 已一致：说明容器内容随宿主同步更新（正常发布/cp -a 覆盖），
+    # 并非挂载漂移，只需刷新基准，禁止重建（避免中断老人端访问）
+    1) baseline_save; _state_set last_fingerprint "$fp"
+       ok watch-baseline "内容已更新，基准已刷新（fingerprint=${fp:0:12}）"; return 0 ;;
+  esac
+}
+
+# 常驻循环（调试用；生产用 systemd timer 调 mount-watch-once）
+watch_loop() {
+  say "bind mount 看护循环启动（间隔 ${MOUNT_WATCH_INTERVAL}s）"
+  while :; do
+    watch_once || warn watch "单次采样处理失败" "下一轮重试"
+    sleep "$MOUNT_WATCH_INTERVAL"
+  done
 }
 
 # -----------------------------------------------------------------------------
@@ -601,6 +731,15 @@ case "${1:-}" in
     ;;
   web-mount)
     ensure_web_mount WEB || exit 30
+    ;;
+  mount-baseline-save)
+    baseline_save || exit 30
+    ;;
+  mount-watch-once)
+    watch_once || exit 30
+    ;;
+  mount-watch)
+    watch_loop
     ;;
   rollback)
     shift
