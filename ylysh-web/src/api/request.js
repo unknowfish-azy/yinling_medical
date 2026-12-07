@@ -3,12 +3,13 @@ import { ElMessage } from 'element-plus'
 import { API_BASE } from '../config'
 import { clearAdminAuth, clearAuth, clearCommunityAuth, clearElderAuth, getAdminToken, getCommunityToken, getElderToken, getToken } from '../utils/auth'
 
-/** 老人端专属接口：待确认查询、语音确认、数字人播报 */
-function isElderApi(url = '') {
+/** 老人端专属接口：待确认查询、语音确认、照片核验、数字人播报 */
+export function isElderApi(url = '') {
   return (
     url.includes('/api/voice/') ||
     url.includes('/api/avatar/') ||
     url.includes('/api/elder/') ||
+    url.includes('/api/evidence/') ||
     url.includes('/api/record/pending')
   )
 }
@@ -30,6 +31,31 @@ function isAdminPlatformApi(url = '') {
 
 /** 管理后台内嵌平台能力对应的独立路由（不在 /admin 前缀下，但同样使用管理员令牌） */
 const ADMIN_PLATFORM_PAGES = ['/model', '/cloud', '/device']
+
+/**
+ * 按接口前缀与当前页面选择令牌。
+ * 抽成纯函数便于单测：页面路径与四类令牌来源都由调用方传入。
+ */
+export function resolveToken(
+  url,
+  pathname = '',
+  sources = {
+    admin: getAdminToken,
+    elder: getElderToken,
+    community: getCommunityToken,
+    family: getToken
+  }
+) {
+  const communityModelApi =
+    String(url || '').startsWith('/api/model/') && pathname.startsWith('/community')
+  const adminPlatformPage =
+    pathname.startsWith('/admin') || ADMIN_PLATFORM_PAGES.includes(pathname)
+  const adminPlatformApi = adminPlatformPage && isAdminPlatformApi(url)
+  if (isAdminApi(url) || adminPlatformApi) return sources.admin()
+  if (isElderApi(url)) return sources.elder()
+  if (isCommunityApi(url) || communityModelApi) return sources.community()
+  return sources.family()
+}
 
 /** 各角色登录页：已经在这类页面时不再跳转，避免 401 把管理端/社区端/老人端登录页踢回家属登录页 */
 const LOGIN_PAGES = ['/login', '/admin/login', '/community/login', '/elder-login']
@@ -68,20 +94,7 @@ request.interceptors.request.use((config) => {
     config.headers.setContentType(null)
   }
   // 老人端接口用老人 token，社区接口用社区 token，管理后台用管理员 token，其余用家属 token
-  // 模型中心同时服务家属端与社区端：在社区工作台内访问 /api/model 时需使用社区 token
-  const communityModelApi =
-    String(config.url || '').startsWith('/api/model/') && window.location.pathname.startsWith('/community')
-  // 管理后台内嵌的平台能力页面对应 /model、/cloud、/device 三个独立路由，同样要用管理员令牌
-  const adminPlatformPage =
-    window.location.pathname.startsWith('/admin') || ADMIN_PLATFORM_PAGES.includes(window.location.pathname)
-  const adminPlatformApi = adminPlatformPage && isAdminPlatformApi(config.url)
-  const token = isAdminApi(config.url) || adminPlatformApi
-    ? getAdminToken()
-    : isElderApi(config.url)
-      ? getElderToken()
-      : isCommunityApi(config.url) || communityModelApi
-        ? getCommunityToken()
-        : getToken()
+  const token = resolveToken(config.url, window.location.pathname)
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }

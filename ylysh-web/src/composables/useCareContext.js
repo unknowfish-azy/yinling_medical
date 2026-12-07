@@ -4,7 +4,7 @@ import { getPlanList } from '../api/plan'
 import { getEmergencyList } from '../api/emergency'
 import { getRecordList } from '../api/record'
 import { getToken } from '../utils/auth'
-import { useElderStore } from '../stores/elder'
+import { useCareSubjectStore } from '../stores/careSubject'
 
 /**
  * 「待关注」统一数据源（模块级单例）
@@ -141,8 +141,8 @@ async function refreshContext({ force = false } = {}) {
     resetCareContext()
     return
   }
-  const { activeElderId } = useElderStore()
-  const elderId = activeElderId.value || null
+  const { subjectId } = useCareSubjectStore()
+  const elderId = subjectId.value || null
   const key = elderId == null ? 'all' : String(elderId)
   if (inflight && inflightKey === key && !force) return inflight
 
