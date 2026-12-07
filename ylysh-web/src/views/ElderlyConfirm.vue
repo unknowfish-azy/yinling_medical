@@ -50,7 +50,7 @@ const elderUser = getElderUser()
 const elderName = elderUser?.name || '老人'
 const elderId = elderUser?.id ?? null
 
-// 家属主动提醒：数字护士朗读，老人点「我知道了」后家属端收到回执
+// 家属主动提醒：数字健康助手朗读，老人点「我知道了」后家属端收到回执
 const familyReminder = ref(null)
 const reminderBusy = ref(false)
 let reminderTimer = null
@@ -197,7 +197,7 @@ async function doCheckin(mood) {
   }
 }
 
-// 数字护士：情境、对话、亲情留言与满意度
+// 数字健康助手：情境、对话、亲情留言与满意度
 const nurseContext = ref(null)
 const nurseMessages = ref([])
 const chatInput = ref('')
@@ -220,7 +220,7 @@ const sessionId = `elder-${elderId || 'unknown'}-${Date.now()}`
 let idleTimer = null
 let wakeLock = null
 
-// 数字护士语音输入：独立于"我吃药了"的语音指令，避免两套识别互相抢占麦克风
+// 数字健康助手语音输入：独立于"我吃药了"的语音指令，避免两套识别互相抢占麦克风
 let chatRecognition = null
 let chatResumeTimer = null
 const chatListening = ref(false)
@@ -291,7 +291,7 @@ const moodText = computed(
 const typing = computed(() => displayText.value.length < avatarText.value.length)
 
 /**
- * 护士口型：与「小铃」共用 useLipSync 的张嘴量，只是这张脸画得大一圈，
+ * 护士口型：与「小犀」共用 useLipSync 的张嘴量，只是这张脸画得大一圈，
  * 半径按 1.35 放大，两个形象说话时的开合比例才一致。
  */
 const nurseMouth = computed(() => {
@@ -466,7 +466,7 @@ async function loadTodayPlans() {
   }
 }
 
-/** 加载数字护士情境与亲情留言；首屏不主动发声，避免打扰老人 */
+/** 加载数字健康助手情境与亲情留言；首屏不主动发声，避免打扰老人 */
 async function loadNurse() {
   try {
     const [contextData, messageData] = await Promise.all([
@@ -493,7 +493,7 @@ async function refreshNurseContext() {
   }
 }
 
-/** 和数字护士对话：先显示原话，再显示回复并朗读 */
+/** 和数字健康助手对话：先显示原话，再显示回复并朗读 */
 async function sendNurseChat(text) {
   const content = (typeof text === 'string' ? text : chatInput.value).trim()
   if (!content || chatBusy.value) return
@@ -528,13 +528,13 @@ async function sendNurseChat(text) {
     await Promise.all([refreshNurseContext(), loadTodayPlans(), loadPending()])
   } catch {
     chatLog.value = [...chatLog.value, { role: 'nurse', text: '我没听清，您再说一次好吗？' }].slice(-6)
-    ElMessage.warning('数字护士暂时没听清，请再说一次')
+    ElMessage.warning('数字健康助手暂时没听清，请再说一次')
   } finally {
     chatBusy.value = false
   }
 }
 
-/** 语音输入：说一句话自动转成文字并发送给数字护士 */
+/** 语音输入：说一句话自动转成文字并发送给数字健康助手 */
 function startChatVoice() {
   if (!speechSupported || chatListening.value || chatBusy.value) return
   if (holding.value) {
@@ -1690,7 +1690,7 @@ onBeforeUnmount(() => {
     <div class="elder-shell">
       <header class="elder-header">
         <div class="elder-brand">
-          <div class="elder-title">银铃药守</div>
+          <div class="elder-title">灵犀守护</div>
           <div class="elder-sub">{{ elderName }} · 今日用药</div>
         </div>
         <div class="a11y-tools">
@@ -1827,7 +1827,7 @@ onBeforeUnmount(() => {
             <span v-if="avatarMood === 'comfort'" class="avatar-heart">♥</span>
           </div>
           <div class="nurse-head">
-            <div class="nurse-title">数字护士 · 银铃</div>
+            <div class="nurse-title">数字健康助手 · 灵犀</div>
             <div class="nurse-mood">{{ moodText }} · {{ avatarProvider }}</div>
           </div>
           <span v-if="nurseContext" class="nurse-streak">{{ nurseContext.streakText }}</span>
@@ -1852,7 +1852,7 @@ onBeforeUnmount(() => {
 
         <div v-if="visibleChatLog.length" class="nurse-chat">
           <div v-for="(item, index) in visibleChatLog.slice(-4)" :key="index" class="chat-line" :class="item.role">
-            <span class="chat-role">{{ item.role === 'user' ? '我' : '银铃' }}</span>
+            <span class="chat-role">{{ item.role === 'user' ? '我' : '灵犀' }}</span>
             <span class="chat-text">{{ item.text }}</span>
           </div>
         </div>
@@ -1893,7 +1893,7 @@ onBeforeUnmount(() => {
             {{ chatBusy ? '思考中' : '发送' }}
           </button>
         </div>
-        <p v-if="chatListening" class="nurse-voice-hint">请说话，说完会自动发送给数字护士</p>
+        <p v-if="chatListening" class="nurse-voice-hint">请说话，说完会自动发送给数字健康助手</p>
 
         <div class="nurse-secondary">
           <button type="button" class="nurse-link" :disabled="avatarBusy" @click="broadcast('remind')">
@@ -2331,7 +2331,7 @@ onBeforeUnmount(() => {
   border-color: transparent;
 }
 
-/* 窄屏：标题与适老工具分两行，避免「银铃药守」被工具条挤成两行 */
+/* 窄屏：标题与适老工具分两行，避免「灵犀守护」被工具条挤成两行 */
 @media (max-width: 560px) {
   .elder-header {
     flex-direction: column;
@@ -3816,7 +3816,7 @@ onBeforeUnmount(() => {
   transform: scale(0.98);
 }
 
-/* 数字护士对话卡 */
+/* 数字健康助手对话卡 */
 .nurse-card {
   display: flex;
   flex-direction: column;

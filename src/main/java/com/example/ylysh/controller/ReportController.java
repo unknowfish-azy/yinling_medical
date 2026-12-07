@@ -165,7 +165,7 @@ public class ReportController {
                 "level", risk.get("level"),
                 "factors", risk.get("factors"),
                 "suggestions", risk.get("suggestions")));
-        data.put("disclaimer", "本报告由银铃药守根据老人端确认记录自动生成，仅作就诊沟通参考，不替代医生诊断。");
+        data.put("disclaimer", "本报告由灵犀守护根据老人端确认记录自动生成，仅作就诊沟通参考，不替代医生诊断。");
         return Result.ok(data);
     }
 

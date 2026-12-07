@@ -227,11 +227,11 @@ care:
       answer-temperature: ${CARE_AGENT_LLM_ANSWER_TEMPERATURE:0.2}
     # 数字人形象与唤醒配置：前端启动时读取，换社区/换形象只改这里
     persona:
-      name: ${CARE_AGENT_PERSONA_NAME:小铃}
-      avatar: ${CARE_AGENT_PERSONA_AVATAR:数字护士·银铃}
+      name: ${CARE_AGENT_PERSONA_NAME:小犀}
+      avatar: ${CARE_AGENT_PERSONA_AVATAR:数字健康助手·灵犀}
       voice: ${CARE_AGENT_PERSONA_VOICE:华为云 SIS · 小琪}
       # 唤醒词，逗号分隔；少于 2 字的会被忽略，全部无效时回退内置词表
-      wake-words: ${CARE_AGENT_PERSONA_WAKE_WORDS:小铃,银铃,药守,小银}
+      wake-words: ${CARE_AGENT_PERSONA_WAKE_WORDS:小犀,灵犀,守护,小灵}
       # 欢迎语模板，可用 {name} 与 {elder} 占位；留空使用默认句式
       greeting: ${CARE_AGENT_PERSONA_GREETING:}
       # 华为云 SIS 音色枚举名；无效值自动回退 CHINESE_XIAOQI_COMMON

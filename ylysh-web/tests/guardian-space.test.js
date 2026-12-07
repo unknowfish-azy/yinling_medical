@@ -153,10 +153,10 @@ describe('数字守护空间 · 首屏渲染', () => {
   it('渲染品牌、服务状态、数据来源与今日进度', async () => {
     const wrapper = await mountSpace()
 
-    expect(wrapper.find('.g-brand h1').text()).toBe('银铃药守')
+    expect(wrapper.find('.g-brand h1').text()).toBe('灵犀守护')
     expect(wrapper.find('.g-brand p').text()).toContain('数字守护空间')
     expect(wrapper.find('.g-status strong').text()).toBe('守护服务已连接')
-    expect(wrapper.find('.g-meta').text()).toContain('数据来源：用药提醒 · 今日计划 · 数字护士')
+    expect(wrapper.find('.g-meta').text()).toContain('数据来源：用药提醒 · 今日计划 · 数字健康助手')
     expect(wrapper.find('.g-summary').text()).toContain('今天共 3 次药，已确认 1 次，还剩 2 次')
     // 更新时间不再停留在占位符
     expect(wrapper.find('.g-meta').text()).not.toContain('更新于 --:--')
@@ -202,7 +202,7 @@ describe('数字守护空间 · 首屏渲染', () => {
     wrapper.unmount()
   })
 
-  it('首屏问候语来自数字护士情境', async () => {
+  it('首屏问候语来自数字健康助手情境', async () => {
     const wrapper = await mountSpace()
     expect(api.getNurseContext).toHaveBeenCalledTimes(1)
     expect(wrapper.find('.g-bubble').text()).toBe('早上好，该吃今天的第一次药了')
@@ -469,7 +469,7 @@ describe('数字守护空间 · 语音问答', () => {
     wrapper.unmount()
   })
 
-  it('识别结束后把问题交给数字护士，并朗读回复', async () => {
+  it('识别结束后把问题交给数字健康助手，并朗读回复', async () => {
     const wrapper = await mountSpace()
 
     speechMock.handlers.onResult('我吃药了吗', true)
@@ -493,7 +493,7 @@ describe('数字守护空间 · 语音问答', () => {
     wrapper.unmount()
   })
 
-  it('数字护士异常时提示重说一遍', async () => {
+  it('数字健康助手异常时提示重说一遍', async () => {
     api.nurseChat.mockRejectedValue(createRawError('boom'))
     const wrapper = await mountSpace()
 
@@ -699,7 +699,7 @@ describe('数字守护空间 · 边界与降级', () => {
     wrapper.unmount()
   })
 
-  it('数字护士情境拉取失败不影响三键主流程', async () => {
+  it('数字健康助手情境拉取失败不影响三键主流程', async () => {
     api.getNurseContext.mockRejectedValue(createRawError('boom'))
     const wrapper = await mountSpace()
 
@@ -827,7 +827,7 @@ describe('数字守护空间 · 边界与降级', () => {
     wrapper.unmount()
   })
 
-  it('空问题不会发给数字护士', async () => {
+  it('空问题不会发给数字健康助手', async () => {
     const wrapper = await mountSpace()
 
     speechMock.handlers.onResult('   ', true)
@@ -837,7 +837,7 @@ describe('数字守护空间 · 边界与降级', () => {
     wrapper.unmount()
   })
 
-  it('数字护士未回复正文时使用兜底回答', async () => {
+  it('数字健康助手未回复正文时使用兜底回答', async () => {
     api.nurseChat.mockResolvedValue(createNurseChatResult({ reply: '' }))
     const wrapper = await mountSpace()
 
@@ -997,7 +997,7 @@ describe('数字守护空间 · 多人群守护模式', () => {
     wrapper.unmount()
   })
 
-  it('非长者模式不被数字护士问候覆盖，保留人群问候语', async () => {
+  it('非长者模式不被数字健康助手问候覆盖，保留人群问候语', async () => {
     localStorage.setItem('guardian-care-mode:1', 'child')
     const wrapper = await mountSpace()
 

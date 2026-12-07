@@ -29,12 +29,12 @@ class VoiceCommandParserTest {
         assertEquals("看看她今天吃药了吗",
                 VoiceCommandParser.normalize("小玲，那个，帮我看看她今天吃药了吗"));
         assertEquals("提醒她吃药",
-                VoiceCommandParser.normalize("小铃 麻烦你 提醒她吃药 谢谢"));
+                VoiceCommandParser.normalize("小犀 麻烦你 提醒她吃药 谢谢"));
         assertEquals("打开预警页面",
-                VoiceCommandParser.normalize("晓铃，请帮我打开预警页面"));
+                VoiceCommandParser.normalize("小西，请帮我打开预警页面"));
         // 口水话在唤醒词前面时，也要先剥掉再找名字
         assertEquals("看看她今天吃药了吗",
-                VoiceCommandParser.normalize("那个，小铃，帮我看看她今天吃药了吗"));
+                VoiceCommandParser.normalize("那个，小犀，帮我看看她今天吃药了吗"));
         // 「请问」整体剥掉，不能只去掉「请」留下「问」
         assertEquals("她今天吃药了吗",
                 VoiceCommandParser.normalize("请问她今天吃药了吗"));

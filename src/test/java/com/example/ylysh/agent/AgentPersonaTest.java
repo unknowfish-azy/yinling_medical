@@ -25,7 +25,7 @@ class AgentPersonaTest {
 
     @Test
     void wakeWordsAreTrimmedDedupedAndFiltered() {
-        AgentPersona persona = new AgentPersona("小铃", "形象", "音色", "",
+        AgentPersona persona = new AgentPersona("小犀", "形象", "音色", "",
                 "阿福，小美、阿福; 一 阿福 ");
         // 「一」只有一个字被过滤，重复的「阿福」只留一次
         assertEquals(List.of("阿福", "小美"), persona.wakeWords());
@@ -33,7 +33,7 @@ class AgentPersonaTest {
 
     @Test
     void allInvalidWakeWordsFallBackToDefaults() {
-        AgentPersona persona = new AgentPersona("小铃", "", "", "", "甲,乙");
+        AgentPersona persona = new AgentPersona("小犀", "", "", "", "甲,乙");
         assertEquals(AgentPersona.DEFAULT_WAKE_WORDS, persona.wakeWords());
     }
 
@@ -74,14 +74,14 @@ class AgentPersonaTest {
     void customOnlyConfigDoesNotMatchBuiltInAliases() {
         // 只配了「阿福」时，内置词的同音变体不应再命中，否则等于没换唤醒词
         AgentPersona persona = new AgentPersona("阿福", "", "", "", "阿福");
-        assertFalse(WakeWordDetector.detect("小玲今天吃药了吗",
+        assertFalse(WakeWordDetector.detect("小西今天吃药了吗",
                 WakeWordDetector.DEFAULT_MIN_COMMAND, persona.wakeWords()).woke());
     }
 
     @Test
     void builtInAliasStillWorksWhenBaseWordConfigured() {
-        AgentPersona persona = new AgentPersona("小铃", "", "", "", "小铃,银铃");
-        WakeWordDetector.Result result = WakeWordDetector.detect("小玲 我妈最近依从率怎么样",
+        AgentPersona persona = new AgentPersona("小犀", "", "", "", "小犀,灵犀");
+        WakeWordDetector.Result result = WakeWordDetector.detect("小西 我妈最近依从率怎么样",
                 WakeWordDetector.DEFAULT_MIN_COMMAND, persona.wakeWords());
         assertTrue(result.woke());
         assertEquals("我妈最近依从率怎么样", result.command());

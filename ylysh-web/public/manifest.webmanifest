@@ -1,7 +1,7 @@
 {
-  "name": "银铃药守 · 居家用药守护",
-  "short_name": "银铃药守",
-  "description": "面向独居老人的用药安全与家属协同守护系统",
+  "name": "灵犀守护 · 全人群健康照护与用药安全平台",
+  "short_name": "灵犀守护",
+  "description": "面向全人群、全场景的多模态 AI 健康照护与用药安全平台",
   "lang": "zh-CN",
   "start_url": "/",
   "scope": "/",

@@ -390,7 +390,7 @@ function exportCsv() {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `银铃药守效果评估_${new Date().toISOString().slice(0, 10)}.csv`
+  link.download = `灵犀守护效果评估_${new Date().toISOString().slice(0, 10)}.csv`
   link.click()
   URL.revokeObjectURL(url)
 }
@@ -476,7 +476,7 @@ onBeforeUnmount(() => {
       <span class="more-sub">
         干预工单 {{ interventionSummary.count || 0 }} 个 ·
         净效应 {{ didEstimate.available ? (didEstimate.absolute > 0 ? '+' : '') + didEstimate.absolute + ' 个百分点' : '样本不足' }} ·
-        待联系 {{ upliftItems.length }} 人 · 数字护士 {{ nurseTotal }} 次对话 · 全指标 {{ rows.length }} 项
+        待联系 {{ upliftItems.length }} 人 · 数字健康助手 {{ nurseTotal }} 次对话 · 全指标 {{ rows.length }} 项
       </span>
       <span class="more-arrow">⌄</span>
     </button>
@@ -695,7 +695,7 @@ onBeforeUnmount(() => {
 
     <section class="panel">
       <div class="panel-head">
-        <div class="panel-title">数字护士服务数据（近 30 天）</div>
+        <div class="panel-title">数字健康助手服务数据（近 30 天）</div>
         <div class="intervene-summary">
           <span>对话 <b>{{ nurseTotal }}</b> 次</span>
           <span>升级求助 <b class="bad">{{ nurseStats.escalated || 0 }}</b> 次</span>
@@ -710,7 +710,7 @@ onBeforeUnmount(() => {
         </span>
       </div>
       <div class="generated">
-        统计老人真实对话与操作；升级求助指数字护士识别到不适、摔倒或找家人后，已通知家属并视情况生成社区工单。
+        统计老人真实对话与操作；升级求助指数字健康助手识别到不适、摔倒或找家人后，已通知家属并视情况生成社区工单。
       </div>
     </section>
 

@@ -17,7 +17,7 @@ function goBack() {
   <div class="privacy-page">
     <header class="page-bar">
       <button type="button" class="back" @click="goBack">← 返回</button>
-      <span class="brand">银铃药守</span>
+      <span class="brand">灵犀守护</span>
     </header>
     <main class="paper">
       <PrivacyPolicyContent />

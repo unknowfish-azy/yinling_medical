@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import AgentAvatar from '../src/components/AgentAvatar.vue'
 
-describe('智能体形象「小铃」', () => {
+describe('智能体形象「小犀」', () => {
   it('思考时头顶挂三点，无障碍标签说明当前状态', () => {
     const wrapper = mount(AgentAvatar, { props: { state: 'thinking', size: 62 } })
 
     expect(wrapper.classes()).toContain('is-thinking')
     expect(wrapper.find('.av-dots').exists()).toBe(true)
-    expect(wrapper.find('svg').attributes('aria-label')).toBe('小铃，正在核对数据')
+    expect(wrapper.find('svg').attributes('aria-label')).toBe('小犀，正在核对数据')
   })
 
   it('朗读时微笑换成会张合的口型', () => {
@@ -84,7 +84,7 @@ describe('智能体形象「小铃」', () => {
     const happy = mount(AgentAvatar, { props: { mood: 'happy' } })
     expect(happy.classes()).toContain('is-mood-happy')
     expect(happy.find('.av-mouth-happy').exists()).toBe(true)
-    expect(happy.find('svg').attributes('aria-label')).toBe('小铃，在线待机，开心')
+    expect(happy.find('svg').attributes('aria-label')).toBe('小犀，在线待机，开心')
 
     const alert = mount(AgentAvatar, { props: { mood: 'alert' } })
     expect(alert.classes()).toContain('is-mood-alert')

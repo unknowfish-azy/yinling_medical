@@ -56,7 +56,7 @@ function useDemo() {
   <AuthShell
     portal="管理后台"
     tone="cool"
-    title="用制度与技术，守住每一份养老数据"
+    title="用制度与技术，守住每一份健康照护数据"
     subtitle="账号治理、分级权限与全量审计留痕，让社区协作安全、可追溯。"
     :features="['账号与角色分级治理', '敏感操作全量审计', '数据库迁移与系统观测']"
   >

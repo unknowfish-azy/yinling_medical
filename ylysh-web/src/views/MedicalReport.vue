@@ -192,7 +192,7 @@ onMounted(loadElders)
       <header class="sheet-head">
         <div>
           <h1>居家用药与健康摘要</h1>
-          <p class="sheet-sub">银铃药守 · 可进化照护决策智能体（用药安全验证场景）</p>
+          <p class="sheet-sub">灵犀守护 · 可进化照护决策智能体（用药安全验证场景）</p>
         </div>
         <div class="sheet-meta">
           <div>生成时间：{{ report.generatedAt }}</div>

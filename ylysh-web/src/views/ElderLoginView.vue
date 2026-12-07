@@ -65,7 +65,7 @@ async function submit() {
       <div class="brand">
         <div class="logo">药</div>
         <div>
-          <h1>银铃药守</h1>
+          <h1>灵犀守护</h1>
           <p>数字守护空间 · 长者守护</p>
         </div>
       </div>

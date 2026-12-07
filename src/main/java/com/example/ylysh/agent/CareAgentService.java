@@ -162,8 +162,8 @@ public class CareAgentService {
         long start = System.currentTimeMillis();
         AgentRole.Role role = AgentRole.of(roleKey);
         Map<String, Object> objectContext = pageContext == null ? Map.of() : pageContext;
-        // 文本层唤醒：老人常先说"小铃"再提问。命中就把唤醒词去掉再规划，
-        // 只剩唤醒词时直接反问要做什么，不要让"小铃"两个字进到意图识别里被当成越界问题。
+        // 文本层唤醒：老人常先说"小犀"再提问。命中就把唤醒词去掉再规划，
+        // 只剩唤醒词时直接反问要做什么，不要让"小犀"两个字进到意图识别里被当成越界问题。
         WakeWordDetector.Result wake = WakeWordDetector.detect(message,
                 WakeWordDetector.DEFAULT_MIN_COMMAND, persona.wakeWords());
         if (wake.woke() && wake.command().isBlank()) {
@@ -380,7 +380,7 @@ public class CareAgentService {
         Map<String, Object> objectContext = pageContext == null ? Map.of() : pageContext;
         try {
             // 唤醒词与同步通道保持同一套语义：老人端与首页悬浮助手走的是流式，
-            // 只喊「小铃」时必须回一句反问，而不是把它当成问题去跑综合体检。
+            // 只喊「小犀」时必须回一句反问，而不是把它当成问题去跑综合体检。
             WakeWordDetector.Result wake = WakeWordDetector.detect(message,
                     WakeWordDetector.DEFAULT_MIN_COMMAND, persona.wakeWords());
             if (wake.woke() && wake.command().isBlank()) {

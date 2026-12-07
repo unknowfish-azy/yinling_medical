@@ -14,7 +14,7 @@ function unwrap(response) {
   return body.data
 }
 
-/** 发起「提醒吃药」：老人端数字护士朗读，确认后回执 */
+/** 发起「提醒吃药」：老人端数字健康助手朗读，确认后回执 */
 export async function createReminder(payload) {
   return unwrap(await request.post('/api/family/reminders', payload))
 }

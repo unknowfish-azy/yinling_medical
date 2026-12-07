@@ -25,7 +25,7 @@ const testing = ref(false)
 const logsLoading = ref(false)
 const logs = ref([])
 
-// 亲情留言：家属写一句，老人端数字护士朗读
+// 亲情留言：家属写一句，老人端数字健康助手朗读
 const elders = ref([])
 const messageForm = reactive({ elderId: null, content: '' })
 const messages = ref([])
@@ -75,7 +75,7 @@ async function sendMessage() {
   try {
     await leaveFamilyMessage(messageForm.elderId, content)
     messageForm.content = ''
-    ElMessage.success('留言已发送，老人打开数字护士就会听到')
+    ElMessage.success('留言已发送，老人打开数字健康助手就会听到')
     loadMessages()
   } catch (error) {
     ElMessage.error(error?.friendlyMessage || '留言发送失败')
@@ -431,7 +431,7 @@ onMounted(() => {
     <el-alert class="privacy-entry" type="info" :closable="false" show-icon>
       <template #title>
         隐私与协议
-        <router-link to="/privacy" class="privacy-link">查看《银铃药守隐私协议》→</router-link>
+        <router-link to="/privacy" class="privacy-link">查看《灵犀守护隐私协议》→</router-link>
       </template>
       <span>健康与用药数据仅在家庭/社区授权范围内使用，可随时查看协议全文。</span>
     </el-alert>
@@ -737,7 +737,7 @@ onMounted(() => {
       <template #header>
         <div class="card-head">
           <span>亲情留言</span>
-          <el-tag type="success" effect="plain" size="small">数字护士朗读</el-tag>
+          <el-tag type="success" effect="plain" size="small">数字健康助手朗读</el-tag>
         </div>
       </template>
       <div class="message-form">

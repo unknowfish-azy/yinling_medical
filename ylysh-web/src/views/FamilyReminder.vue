@@ -106,7 +106,7 @@ async function send() {
     })
     // 发送期间切换了老人：不要清空新页面的输入，也不要把回执插到新老人列表
     if (String(activeElderId.value) !== String(elderId)) return
-    ElMessage.success(`已提醒${activeElder.value?.name || '老人'}，老人端数字护士会朗读`)
+    ElMessage.success(`已提醒${activeElder.value?.name || '老人'}，老人端数字健康助手会朗读`)
     lastAck.value = null
     message.value = ''
     reminders.value = [data, ...reminders.value].slice(0, 20)
@@ -158,7 +158,7 @@ onMounted(load)
       <div>
         <h2>提醒与关怀</h2>
         <p class="sub">
-          不止是事后看告警：这里可以直接提醒老人吃药或说一句话，老人端数字护士会朗读，
+          不止是事后看告警：这里可以直接提醒老人吃药或说一句话，老人端数字健康助手会朗读，
           老人点「我知道了」后您会收到回执。只保留最近 12 小时内的待确认提醒，避免第二天重复打扰。
         </p>
       </div>
@@ -175,7 +175,7 @@ onMounted(load)
         <div class="panel-head">
           <div>
             <span class="panel-title">给{{ activeElder?.name || '老人' }}发一条提醒</span>
-            <span class="panel-sub">数字护士会念给他听</span>
+            <span class="panel-sub">数字健康助手会念给他听</span>
           </div>
           <span class="live-badge">实时回执</span>
         </div>

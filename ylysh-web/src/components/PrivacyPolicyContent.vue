@@ -13,7 +13,7 @@ defineProps({
       <h1>{{ PRIVACY_TITLE }}</h1>
       <p class="meta">版本 {{ PRIVACY_VERSION }} · 更新于 {{ PRIVACY_UPDATED_AT }}</p>
       <p class="lead">
-        银铃药守用于家庭用药照护。我们只在你授权后处理必要信息，
+        灵犀守护用于家庭用药照护。我们只在你授权后处理必要信息，
         所有健康数据都需要你或家属确认后才会用于用药计划。
       </p>
     </header>

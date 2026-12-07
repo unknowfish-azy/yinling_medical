@@ -129,7 +129,7 @@ export function createTodayPlansWithAllStates() {
   })
 }
 
-/* ---------------- 数字护士（GET /api/elder/nurse/context、POST /chat） ---------------- */
+/* ---------------- 数字健康助手（GET /api/elder/nurse/context、POST /chat） ---------------- */
 
 /** 快捷指令项 */
 export function createNurseSuggestion(overrides = {}) {

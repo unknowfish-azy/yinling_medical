@@ -413,8 +413,8 @@ onBeforeUnmount(() => {
       <div class="title-wrap">
         <span class="brand-mark">药</span>
         <div class="title-text">
-          <h1>银铃药守 · 居家照护态势驾驶舱</h1>
-          <p class="title-sub">智慧养老用药安全 · 实时数据监测</p>
+          <h1>灵犀守护 · 全人群健康照护与用药安全态势驾驶舱</h1>
+          <p class="title-sub">多模态 AI 主动照护 · 居家 / 社区 / 机构全场景实时监测</p>
         </div>
         <span class="title-tag">Huawei Cloud ICT</span>
       </div>

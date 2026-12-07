@@ -1,4 +1,4 @@
-# 银铃药守 · 后端接口文档
+# 灵犀守护 · 后端接口文档
 
 > 面向居家养老的可进化照护决策智能体与协同处置平台
 > 接口分组按「感知 → 证据 → 决策 → 执行 → 结局 → 进化」闭环组织
@@ -238,21 +238,21 @@ due = taken + missed + skipped + unconfirmed
 
 ### 4.1.1 唤醒词（文本层）
 
-`POST /api/agent/wake`，请求 `{ "text": "小铃，今天吃药了吗" }`：
+`POST /api/agent/wake`，请求 `{ "text": "小犀，今天吃药了吗" }`：
 
 ```json
 {
-  "woke": true, "command": "今天吃药了吗", "matched": "小铃", "confidence": 100,
-  "note": "", "wakeWords": ["小铃", "银铃", "药守", "小银"],
+  "woke": true, "command": "今天吃药了吗", "matched": "小犀", "confidence": 100,
+  "note": "", "wakeWords": ["小犀", "灵犀", "守护", "小灵"],
   "mode": "text-after-asr",
   "limitation": "文本层唤醒：作用在语音识别结果上，不做声学唤醒词检测…"
 }
 ```
 
 - `/api/agent/chat` 内部也走同一套检测：命中就去掉唤醒词再规划，响应额外带 `wakeWord` / `wakeConfidence`；
-  只说唤醒词（如"小铃。"）时不进入意图识别，直接反问"请再说一句要做什么"并给 3 条示例；
+  只说唤醒词（如"小犀。"）时不进入意图识别，直接反问"请再说一句要做什么"并给 3 条示例；
 - 同音变体（小玲 / 晓铃 / 小灵）走**白名单**，命中给 80 分置信度。**没有用"差一个字"的通用模糊匹配**——
-  两字中文词几乎总能找到只差一字的组合，"今天吃药了吗"会被"药守"唤醒，这是实测踩过的坑；
+  两字中文词几乎总能找到只差一字的组合，"今天吃药了吗"会被"守护"唤醒，这是实测踩过的坑；
 - 边界：这不是声学唤醒。真正的端侧唤醒词检测需要 KWS 模型 + 麦克风常驻，
   当前阶段用"ASR 之后判断有没有叫助手"解决同一个业务问题，成本和功耗低两个数量级。
 
@@ -305,7 +305,7 @@ due = taken + missed + skipped + unconfirmed
     "count": 13,
     "protocol": "2025-06-18",
     "supportedProtocols": ["2025-06-18", "2025-03-26", "2024-11-05"],
-    "serverInfo": { "name": "ylysh-care-agent", "title": "银铃药守 · 居家用药照护智能体", "version": "1.0" },
+    "serverInfo": { "name": "lingxi-care-agent", "title": "灵犀守护 · 全人群健康照护智能体", "version": "1.0" },
     "endpoint": "POST /api/agent/mcp"
   }
 }

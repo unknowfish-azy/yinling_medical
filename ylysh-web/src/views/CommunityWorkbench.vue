@@ -2028,9 +2028,9 @@ onBeforeUnmount(() => {
     <div class="app-shell">
       <aside class="side-rail">
         <div class="rail-brand">
-          <div class="rail-logo">铃</div>
+          <div class="rail-logo">犀</div>
           <div class="rail-brand-text">
-            <b>银铃药守</b>
+            <b>灵犀守护</b>
             <span>社区协同工作台</span>
           </div>
         </div>

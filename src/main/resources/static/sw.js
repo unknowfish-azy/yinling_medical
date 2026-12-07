@@ -1,5 +1,5 @@
-/* 银铃药守家属端 Service Worker：PWA 离线壳 + 系统通知点击回到告警页 */
-const CACHE_NAME = 'yinling-shell-v2'
+/* 灵犀守护家属端 Service Worker：PWA 离线壳 + 系统通知点击回到告警页 */
+const CACHE_NAME = 'lingxi-shell-v1'
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/icons/icon-192.png',
@@ -69,7 +69,7 @@ self.addEventListener('message', (event) => {
     body: data.body || '',
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
-    tag: data.tag || 'yinling',
+    tag: data.tag || 'lingxi',
     data: { url: data.url || '/emergency' }
   })
 })

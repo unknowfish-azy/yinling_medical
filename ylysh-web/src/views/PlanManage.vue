@@ -466,7 +466,7 @@ async function handleMaterialize() {
 watch(doseElderId, () => loadDoseBoard())
 
 // 弹窗打开期间让全局语音唤醒让位：避免两个识别实例抢麦，
-// 用户此时用弹窗内的「小铃 · 语音添加用药」说话即可
+// 用户此时用弹窗内的「小犀 · 语音添加用药」说话即可
 watch(dialogVisible, (value) => {
   window.dispatchEvent(new CustomEvent('yinling-voice-busy', { detail: { busy: Boolean(value) } }))
 })

@@ -14,8 +14,8 @@ import java.util.regex.Pattern;
  * <p>
  * 语音识别结果和键盘输入不一样，常见三类噪声：
  * <ul>
- *   <li><b>唤醒词与口水话</b>：「小铃，那个，帮我看看……」——不剥掉会把意图识别带偏；</li>
- *   <li><b>同音字</b>：「小铃」被识别成「小玲 / 小灵 / 小林」；</li>
+ *   <li><b>唤醒词与口水话</b>：「小犀，那个，帮我看看……」——不剥掉会把意图识别带偏；</li>
+ *   <li><b>同音字</b>：「小犀」被识别成「小西 / 小希 / 小熙」；</li>
  *   <li><b>中文数字</b>：浏览器识别常输出「八点」「两片」，而工具参数解析只认阿拉伯数字。</li>
  * </ul>
  * 这里只做「把话整理成模型和规则都能稳定理解的形状」，不改写用户语义，
@@ -87,7 +87,7 @@ public final class VoiceCommandParser {
         if (text.isEmpty()) {
             return "";
         }
-        // 先剥口水话再找唤醒词：用户常说「那个，小铃，帮我……」，顺序反过来就找不到名字
+        // 先剥口水话再找唤醒词：用户常说「那个，小犀，帮我……」，顺序反过来就找不到名字
         text = stripFillers(text);
         text = stripWakeWord(text, wakeWords);
         text = stripFillers(text);
@@ -166,7 +166,7 @@ public final class VoiceCommandParser {
         return spoken(reply, 170);
     }
 
-    /** 去掉「小铃 / 小玲 / 银铃」等唤醒词；只处理句首，正文提到产品名不算 */
+    /** 去掉「小犀 / 小西 / 灵犀」等唤醒词；只处理句首，正文提到产品名不算 */
     public static String stripWakeWord(String text, Collection<String> wakeWords) {
         if (text == null || text.isBlank()) {
             return "";
@@ -176,7 +176,10 @@ public final class VoiceCommandParser {
             words.addAll(wakeWords);
         }
         // ASR 高频同音写法：不依赖配置，避免换名字后这些写法就识别不了
-        words.addAll(List.of("小铃", "小玲", "小灵", "晓铃", "晓玲", "小林", "小琳", "银铃", "银玲"));
+        words.addAll(List.of("小犀", "小西", "小希", "小熙", "小溪", "小锡",
+                "灵犀", "灵西", "灵希", "灵溪", "凌西", "凌希",
+                "守护", "首护", "守户",
+                "小灵", "小玲", "晓玲", "小凌", "小龄"));
         WakeWordDetector.Result result = WakeWordDetector.detect(text, 0, new LinkedHashSet<>(words));
         if (result.woke()) {
             return result.command();

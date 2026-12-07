@@ -3,7 +3,7 @@
  * 「新增用药计划」弹窗里的语音数字人。
  *
  * 交互链路：点一次「开始语音」（浏览器要求用户手势才能开麦）→ 常驻监听 →
- * 喊「小玲/小铃」唤醒 → 说「帮我添加阿司匹林，早上八点，一次一片」→
+ * 喊「小犀」唤醒（同音写法也会认）→ 说「帮我添加阿司匹林，早上八点，一次一片」→
  * 自动解析并回填表单（不自动提交，用户核对后自己点「提交」）。
  *
  * 识别器静默一段时间会自己结束，这里在 onend 里自动重启，保证随时能喊醒。
@@ -30,7 +30,7 @@ const awake = ref(false)
 const subtitle = ref('')
 const errorHint = ref('')
 const lastDraft = ref(null)
-const hint = ref('点「开始语音」，喊“小玲”，再说“帮我添加阿司匹林，早上八点，一次一片”')
+const hint = ref('点「开始语音」，喊“小犀”，再说“帮我添加阿司匹林，早上八点，一次一片”')
 
 const avatarState = computed(() => {
   if (voiceSpeaking.value) return 'speaking'
@@ -41,7 +41,7 @@ const avatarState = computed(() => {
 const statusText = computed(() => {
   if (!supported) return '浏览器不支持'
   if (!active.value) return '待开启'
-  return awake.value ? '已唤醒 · 正在听' : '监听中 · 喊“小玲”唤醒'
+  return awake.value ? '已唤醒 · 正在听' : '监听中 · 喊“小犀”唤醒'
 })
 
 const chips = computed(() => {
@@ -166,7 +166,7 @@ function handleSentence(sentence) {
 function handleCommand(text) {
   if (/(取消|算了|不用了|停止|退出)/.test(text)) {
     awake.value = false
-    hint.value = '已退出语音添加，需要时再喊“小玲”'
+    hint.value = '已退出语音添加，需要时再喊“小犀”'
     say('好的，已退出语音添加')
     return
   }
@@ -270,7 +270,7 @@ function toggle() {
   subtitle.value = ''
   active.value = true
   broadcastVoiceBusy(true)
-  hint.value = '监听中，请先喊“小玲”唤醒我'
+  hint.value = '监听中，请先喊“小犀”唤醒我'
   openRecognition()
 }
 
@@ -290,7 +290,7 @@ onBeforeUnmount(() => {
 
     <div class="voice-copy">
       <div class="voice-head">
-        <span class="voice-title">小铃 · 语音添加用药</span>
+        <span class="voice-title">小犀 · 语音添加用药</span>
         <span class="voice-status" :class="{ on: active }">{{ statusText }}</span>
       </div>
       <p class="voice-hint">{{ hint }}</p>

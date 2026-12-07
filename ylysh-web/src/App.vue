@@ -1025,7 +1025,7 @@ onBeforeUnmount(() => {
       <button type="button" class="brand" title="回到智能入口" @click="router.push('/home')">
         <span class="logo">药</span>
         <span class="brand-text">
-          <span class="brand-title">银铃药守</span>
+          <span class="brand-title">灵犀守护</span>
           <span class="brand-sub">家属看板</span>
         </span>
       </button>

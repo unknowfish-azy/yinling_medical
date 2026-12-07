@@ -47,11 +47,11 @@ const greeting = computed(() => (entryState.name ? `欢迎回来，${entryState.
           <span class="wave"></span>
           <span class="ring ring-1"></span>
           <span class="ring ring-2"></span>
-          <div class="badge">铃</div>
+          <div class="badge">犀</div>
         </div>
 
         <div class="brand-line">
-          银铃药守<span class="portal">{{ entryState.portal }}</span>
+          灵犀守护<span class="portal">{{ entryState.portal }}</span>
         </div>
 
         <p class="greeting">{{ greeting }}</p>

@@ -1437,7 +1437,7 @@ onMounted(() => {
       <div class="side-brand">
         <div class="side-logo">管</div>
         <div class="side-brand-text">
-          <div class="side-title">银铃药守</div>
+          <div class="side-title">灵犀守护</div>
           <div class="side-sub">SYSTEM CONSOLE</div>
         </div>
         <button type="button" class="side-close" aria-label="关闭导航" @click="closeMobileNav">

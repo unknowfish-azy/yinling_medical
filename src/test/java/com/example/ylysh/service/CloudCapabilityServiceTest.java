@@ -62,7 +62,7 @@ class CloudCapabilityServiceTest {
     @DisplayName("真实调用成功时四项能力均为调用正常并记录耗时")
     void probeAllShouldMarkReadyWhenCallsSucceed() {
         when(huaweiCloudService.synthesize(anyString())).thenReturn(new byte[]{1, 2, 3, 4});
-        when(huaweiCloudService.speechToText(any(File.class))).thenReturn("银铃药守提醒您按时服药");
+        when(huaweiCloudService.speechToText(any(File.class))).thenReturn("灵犀守护提醒您按时服药");
         when(huaweiOcrService.recognizeRawText(any(byte[].class))).thenReturn("阿莫西林胶囊 0.25g");
         when(moderationService.checkText(anyString()))
                 .thenReturn(new ModerationResult(ModerationService.PASS, "normal", "pass", null));
@@ -74,7 +74,7 @@ class CloudCapabilityServiceTest {
             assertEquals("ready", item.get("status"));
             assertTrue(((Number) item.get("latencyMs")).longValue() >= 0);
         });
-        assertEquals("识别结果：银铃药守提醒您按时服药", capability(result, "asr").get("output"));
+        assertEquals("识别结果：灵犀守护提醒您按时服药", capability(result, "asr").get("output"));
         assertTrue(String.valueOf(capability(result, "ocr").get("output")).contains("阿莫西林胶囊"));
     }
 

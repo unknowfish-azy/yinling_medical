@@ -36,7 +36,7 @@
 | 登录身份 | `createElderUser` |
 | 待确认记录 | `createPendingRecord`、`createPendingRecordWithoutPlan` |
 | 今日计划 | `createTodayPlanItem`、`createTodayPlans`、`createTodayPlansWithAllStates`、`PLAN_STATE_TEXT` |
-| 数字护士 | `createNurseSuggestion`、`createNurseContext`、`createNurseAction`、`createNurseChatResult` |
+| 数字健康助手 | `createNurseSuggestion`、`createNurseContext`、`createNurseAction`、`createNurseChatResult` |
 | 确认 / 呼救 | `createConfirmResult`、`createSosResult` |
 | 异常场景 | `createApiError`、`createNetworkError`、`createTimeoutError`、`createBareRejection`、`createRawError` |
 | 通用工具 | `createMany`、`defineFactory`、`createPaged`、`createTreeNode`、`createTree`、`createElderBundle` |
@@ -235,7 +235,7 @@ createTodayPlansWithAllStates()                         // 5 条，覆盖 5 种�
 
 `state` 与后端 `resolveState()` 的对应：`taken / missed / attention / pending / upcoming`。
 
-### 6.5 数字护士（GET /api/elder/nurse/context、POST /api/elder/nurse/chat）
+### 6.5 数字健康助手（GET /api/elder/nurse/context、POST /api/elder/nurse/chat）
 
 来源：`ElderNurseService.context()` / `reply()`。
 
@@ -403,7 +403,7 @@ beforeEach(() => {
 | --- | --- | --- | --- |
 | `pending` | `object \| null` | `null` | 待确认记录；默认对齐后端「无记录返回 null」 |
 | `todayPlans` | `object` | `createTodayPlans()` | 今日计划聚合体 |
-| `nurseContext` | `object` | `createNurseContext()` | 数字护士首屏情境 |
+| `nurseContext` | `object` | `createNurseContext()` | 数字健康助手首屏情境 |
 | `nurseChat` | `object` | `createNurseChatResult()` | 一次对话结果 |
 | `confirm` | `object` | `createConfirmResult()` | 语音确认结果 |
 | `sos` | `object` | `createSosResult()` | 呼救结果 |

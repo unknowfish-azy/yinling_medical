@@ -218,7 +218,7 @@ async function remindElder(row) {
       confirmButtonText: '发送',
       cancelButtonText: '取消',
       inputType: 'textarea',
-      inputValue: '今天记得按时吃药，吃完跟小铃说一声。'
+      inputValue: '今天记得按时吃药，吃完跟小犀说一声。'
     })
     content = (result.value || '').trim()
   } catch (error) {

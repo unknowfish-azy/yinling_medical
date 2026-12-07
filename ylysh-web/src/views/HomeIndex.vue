@@ -743,14 +743,14 @@ onBeforeUnmount(() => {
         <div class="hero-copy">
           <div class="home-eyebrow">
             <span class="live-dot"></span>
-            居家守护中
+            全人群 · 全场景 · 多模态 AI 健康照护
             <span class="home-date">{{ dateText }}</span>
           </div>
           <h1 class="home-title">
             {{ greeting }}，<span class="hero-name">{{ nickname }}</span>
           </h1>
           <p class="home-desc">
-            说一句话就能带你到对应页面，也可以直接问我用药情况、漏服风险和老人状态。
+            面向老人、儿童、慢病与孕产等人群，覆盖居家、社区与机构场景；语音、图像、文本多模态 AI 主动照护与用药安全，说一句话即可直达功能或咨询健康问题。
           </p>
           <div class="hero-actions">
             <button type="button" class="hero-btn primary" v-magnetic="0.16" data-ripple @click="openAgent">问问照护智能体</button>

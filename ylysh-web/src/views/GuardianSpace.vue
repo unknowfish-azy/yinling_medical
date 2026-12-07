@@ -6,7 +6,7 @@
  * 与 /elderly 的区别：这一页只做三件事——用药确认、紧急呼救、语音问答，
  * 每次只呈现一个主要任务，避免老人面对一屏功能不知所措。
  *
- * 数据全部来自既有接口（待确认记录、今日计划、数字护士情境），不新增后端、不动数据库；
+ * 数据全部来自既有接口（待确认记录、今日计划、数字健康助手情境），不新增后端、不动数据库；
  * 没有待确认记录时不展示任何「已服药」结论，数据来源与更新时间常驻可见。
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -266,7 +266,7 @@ async function sendQuestion(text) {
     }
   } catch {
     bubbleText.value = '我没听清，您再说一次好吗？'
-    ElMessage.warning('数字护士暂时没听清，请再说一次')
+    ElMessage.warning('数字健康助手暂时没听清，请再说一次')
   } finally {
     chatBusy.value = false
   }
@@ -277,7 +277,7 @@ async function refreshAll() {
   const reachable = await loadPending(true)
   online.value = reachable
   await Promise.all([loadToday(), loadNurseContext()])
-  dataSource.value = '用药提醒 · 今日计划 · 数字护士'
+  dataSource.value = '用药提醒 · 今日计划 · 数字健康助手'
   markUpdated()
   loading.value = false
 }
@@ -302,7 +302,7 @@ onBeforeUnmount(() => {
   stopSpeak()
 })
 
-// 数字护士情境只在首屏用一次问候语，之后不再覆盖老人正在看的回复
+// 数字健康助手情境只在首屏用一次问候语，之后不再覆盖老人正在看的回复
 let contextGreetingApplied = false
 
 async function loadNurseContext() {
@@ -334,9 +334,9 @@ function logout() {
   <div class="guardian-page" :class="[fontScaleClass, mode.themeClass, { contrast: highContrast }]">
     <header class="g-top">
       <div class="g-brand">
-        <span class="g-logo">铃</span>
+        <span class="g-logo">犀</span>
         <div>
-          <h1>银铃药守</h1>
+          <h1>灵犀守护</h1>
           <p>{{ mode.eyebrow }} · {{ mode.label }}</p>
         </div>
       </div>
@@ -359,7 +359,7 @@ function logout() {
           role="communicate"
           @unsupported="onUnsupported"
         />
-        <div v-else class="g-fallback-avatar" aria-hidden="true">铃</div>
+        <div v-else class="g-fallback-avatar" aria-hidden="true">犀</div>
         <p class="g-state">{{ listening ? '正在聆听您说话' : speaking ? '正在为您播报' : '随时为您服务' }}</p>
       </section>
 

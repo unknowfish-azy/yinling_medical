@@ -307,7 +307,7 @@ const {
     stopVoiceInput()
     handleSend(text, { fromVoice: true })
   },
-  // 只喊了一声「小铃」：当作唤起，把光标放回输入框，不提交空问题
+  // 只喊了一声「小犀」：当作唤起，把光标放回输入框，不提交空问题
   onWake: () => {
     if (voiceMode.value) {
       ElMessage.info('我在，请接着说')
@@ -332,7 +332,7 @@ const voiceLiveText = computed(() => {
   if (sending.value) return '正在执行，请稍等'
   if (speaking.value) return '正在朗读答复'
   if (listening.value) {
-    return awake.value ? '正在聆听，请直接说' : '说「小铃」唤醒我'
+    return awake.value ? '正在聆听，请直接说' : '说「小犀」唤醒我'
   }
   return '准备聆听…'
 })
@@ -379,7 +379,7 @@ function toggleVoiceMode() {
   }
   voiceMode.value = true
   lastVoiceText.value = ''
-  ElMessage.success('连续对话已开启，先说「小铃」唤醒我')
+  ElMessage.success('连续对话已开启，先说「小犀」唤醒我')
   startVoiceInput({ handsFree: true })
 }
 
@@ -472,7 +472,7 @@ async function regenerate(message) {
 }
 
 /** 数字人形象名与欢迎语来自后端配置，前端只兜底默认值 */
-const personaName = ref('小铃')
+const personaName = ref('小犀')
 const personaGreeting = ref('')
 
 function welcomeText() {
@@ -482,14 +482,14 @@ function welcomeText() {
       .replaceAll('{name}', personaName.value)
       .replaceAll('{elder}', '当前老人')
   }
-  return `您好，我是${personaName.value}，银铃药守的照护决策智能体。我会记住对话上下文，调用 13 个照护工具核对用药、依从率、异常记录、位置轨迹与风险分，回答附完整调用依据；写操作（如转社区工单）会先请你确认。`
+  return `您好，我是${personaName.value}，灵犀守护的照护决策智能体。我会记住对话上下文，调用 13 个照护工具核对用药、依从率、异常记录、位置轨迹与风险分，回答附完整调用依据；写操作（如转社区工单）会先请你确认。`
 }
 
 async function loadPersona() {
   try {
     const data = await getAgentPersona()
     if (data && data.name) {
-      personaName.value = data.name || '小铃'
+      personaName.value = data.name || '小犀'
       personaGreeting.value = data.greeting || ''
     }
   } catch {
@@ -1326,7 +1326,7 @@ onBeforeUnmount(() => {
             <div class="bubble typing">正在调用工具查询真实数据…</div>
           </div>
 
-          <!-- 首次进入时的能力链路，占住留白同时说明小铃的工作方式 -->
+          <!-- 首次进入时的能力链路，占住留白同时说明小犀的工作方式 -->
           <div v-if="messages.length <= 1" class="chat-onboarding">
             <span class="flow-step">用药记录</span>
             <span class="flow-arrow">→</span>
@@ -1443,7 +1443,7 @@ onBeforeUnmount(() => {
               @change="handleImage"
             />
             <span v-if="!speechSupported" class="voice-tip">当前浏览器不支持语音识别，可正常文字提问</span>
-            <span v-else-if="voiceMode" class="voice-tip">连续对话中：说「小铃」唤醒，说完自动发送，答复读完自动续听</span>
+            <span v-else-if="voiceMode" class="voice-tip">连续对话中：说「小犀」唤醒，说完自动发送，答复读完自动续听</span>
             <span v-else class="voice-tip">支持普通话语音提问，回复可一键朗读；点「连续对话」可免手操作</span>
           </div>
 

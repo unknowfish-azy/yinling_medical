@@ -22,7 +22,7 @@ public class OpenApiConfig {
     public OpenAPI yinlingMedGuardOpenApi() {
         return new OpenAPI()
                 .info(new Info()
-                        .title("银铃药守 API")
+                        .title("灵犀守护 API")
                         .version("v1.0")
                         .description("适老化用药安全与社区协同关怀系统。三端接口按令牌中的 role 隔离："
                                 + "family-家属端、elder-老人端、community-社区工作台。"

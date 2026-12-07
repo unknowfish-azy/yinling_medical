@@ -4,13 +4,13 @@ defineProps({
   title: { type: String, default: '让风险主动浮现，让干预协同发生' },
   subtitle: {
     type: String,
-    default: 'AI 多人群数字孪生主动守护平台，以老年多重用药安全为首个验证场景。'
+    default: '面向全人群、全场景的多模态 AI 健康照护与用药安全平台。'
   },
   features: {
     type: Array,
     default: () => ['数字孪生主动感知风险', '多智能体协同干预', '家庭 · 社区 · 专业角色共治']
   },
-  brand: { type: String, default: '银铃药守' },
+  brand: { type: String, default: '灵犀守护' },
   // 管理端/社区端使用冷色玻璃，家属端与老人端保持暖纸
   tone: { type: String, default: 'warm' }
 })
@@ -23,7 +23,7 @@ defineProps({
       <div class="brand-orb orb-b"></div>
 
       <div class="brand-top">
-        <div class="brand-logo">铃</div>
+        <div class="brand-logo">犀</div>
         <div class="brand-name">
           {{ brand }}
           <span>{{ portal }}</span>
@@ -56,7 +56,7 @@ defineProps({
 
     <main class="auth-main">
       <div class="mobile-brand">
-        <div class="brand-logo small">铃</div>
+        <div class="brand-logo small">犀</div>
         <div>
           <div class="mobile-name">{{ brand }}</div>
           <div class="mobile-portal">{{ portal }}</div>

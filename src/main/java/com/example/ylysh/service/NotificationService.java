@@ -205,7 +205,7 @@ public class NotificationService {
         NotifyPreference pref = preferenceOf(userId);
         List<Map<String, Object>> results = new ArrayList<>();
         String bizKey = "test:" + userId + ":" + System.currentTimeMillis();
-        String title = "银铃药守测试通知";
+        String title = "灵犀守护测试通知";
         String content = "这是一条测试消息，收到说明通知通道配置正确。";
         List<String> channels = channelsOf(pref);
         if (channels.isEmpty()) {
@@ -852,7 +852,7 @@ public class NotificationService {
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("msg_type", "text");
-            payload.put("content", Map.of("text", title + "\n" + content + "\n— 银铃药守 · 居家用药安全"));
+            payload.put("content", Map.of("text", title + "\n" + content + "\n— 灵犀守护 · 居家用药安全"));
             String body = restClient.post()
                     .uri(webhook)
                     .contentType(MediaType.APPLICATION_JSON)

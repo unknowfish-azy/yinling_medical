@@ -94,7 +94,7 @@ export function stopSpeak() {
  *
  * 两种模式：
  * 1. 默认：点一次说一句，识别结果回填输入框，和以前一致；
- * 2. handsFree：常驻聆听，喊「小铃」唤醒后连续对话，插话即打断播报，
+ * 2. handsFree：常驻聆听，喊「小犀」唤醒后连续对话，插话即打断播报，
  *    识别器静默断开会自动重连。唤醒窗口 2 分钟，避免环境人声一直被当成指令。
  */
 export function useSpeech({ onResult, onWake } = {}) {

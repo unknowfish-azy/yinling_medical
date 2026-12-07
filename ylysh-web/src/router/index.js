@@ -138,7 +138,7 @@ const routes = [
     meta: { title: '用药记录列表' }
   },
   {
-    // 家属主动提醒：老人端数字护士朗读并回执
+    // 家属主动提醒：老人端数字健康助手朗读并回执
     path: '/remind',
     name: 'FamilyReminder',
     component: () => import('../views/FamilyReminder.vue'),
@@ -357,7 +357,7 @@ router.beforeEach(async (to, from) => {
 
 router.afterEach((to) => {
   const title = to.meta.title
-  document.title = title ? `${title} · 银铃药守` : '银铃药守 · AI 多人群数字孪生守护平台'
+  document.title = title ? `${title} · 灵犀守护` : '灵犀守护 · 全人群全场景多模态 AI 健康照护与用药安全平台'
 })
 
 export default router

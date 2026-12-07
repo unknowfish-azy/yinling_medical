@@ -303,7 +303,7 @@ describe('createTodayPlansWithAllStates', () => {
   })
 })
 
-/* ---------------- 数字护士 ---------------- */
+/* ---------------- 数字健康助手 ---------------- */
 
 describe('createNurseSuggestion', () => {
   it('Given 不传参 When 调用 Then 返回默认快捷指令', () => {

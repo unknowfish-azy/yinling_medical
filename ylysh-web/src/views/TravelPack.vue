@@ -32,7 +32,7 @@ const qrText = computed(() => {
   if (!hasData.value) return ''
   const clinical = data.value.clinical || {}
   const lines = [
-    '银铃药守 · 就医摘要',
+    '灵犀守护 · 就医摘要',
     `姓名：${data.value.elder.name || ''}`,
     `年龄：${data.value.elder.age ?? '—'}`,
     `过敏：${clinical.allergies || '未记录'}`,
@@ -158,7 +158,7 @@ function printPack() {
   <div class="top">
     <div>
       <h1>就医随身包</h1>
-      <p class="sub">银铃药守 · 家属整理 · 生成于 ${escapeHtml(pack.generatedAt)} · 本页不替代医院病历与医嘱</p>
+      <p class="sub">灵犀守护 · 家属整理 · 生成于 ${escapeHtml(pack.generatedAt)} · 本页不替代医院病历与医嘱</p>
     </div>
     <div class="qr">
       ${qrUrl.value ? `<img src="${escapeHtml(qrUrl.value)}" alt="就医摘要二维码" />` : ''}
@@ -282,7 +282,7 @@ onMounted(load)
           <div>
             <h1>就医随身包</h1>
             <p class="pack-sub">
-              银铃药守 · 家属整理 · 生成于 {{ data.generatedAt }} · 本页不替代医院病历与医嘱
+              灵犀守护 · 家属整理 · 生成于 {{ data.generatedAt }} · 本页不替代医院病历与医嘱
             </p>
           </div>
           <div class="qr-box">

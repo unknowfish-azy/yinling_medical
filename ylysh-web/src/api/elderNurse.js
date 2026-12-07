@@ -1,7 +1,7 @@
 import request from './request'
 
 // GET /api/elder/nurse/context
-// 数字护士首屏情境：问候、今日进度、下一顿、连续天数、未读留言与快捷指令
+// 数字健康助手首屏情境：问候、今日进度、下一顿、连续天数、未读留言与快捷指令
 export async function getNurseContext() {
   const response = await request.get('/api/elder/nurse/context')
   return response?.data?.data ?? {}

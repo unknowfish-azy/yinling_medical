@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /**
- * 数字护士文本路由（utils/nurseText.js）单元测试
+ * 数字健康助手文本路由（utils/nurseText.js）单元测试
  *
  * 回归点：老人说「我没吃药」时，不能再被旧正则 `没有|没吃|忘` 当成疑问句，
  * 而要识别为未服药反馈；带「吗」的问句仍走查询。
@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest'
 import { isMedicationNegation, isMedicationQuestion } from '../src/utils/nurseText'
 
-describe('数字护士文本路由 · 未服药反馈', () => {
+describe('数字健康助手文本路由 · 未服药反馈', () => {
   it('识别明确的未服药陈述', () => {
     expect(isMedicationNegation('我没吃药')).toBe(true)
     expect(isMedicationNegation('我还没吃药')).toBe(true)
@@ -50,7 +50,7 @@ describe('数字护士文本路由 · 未服药反馈', () => {
   })
 })
 
-describe('数字护士文本路由 · 服药查询', () => {
+describe('数字健康助手文本路由 · 服药查询', () => {
   it('识别常见疑问说法', () => {
     expect(isMedicationQuestion('我吃药了吗')).toBe(true)
     expect(isMedicationQuestion('我吃过了吗')).toBe(true)

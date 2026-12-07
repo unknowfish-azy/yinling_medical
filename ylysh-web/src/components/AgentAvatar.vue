@@ -14,7 +14,7 @@ export function nextAvatarId() {
 
 <script setup>
 /**
- * 智能体形象「小铃」——二次元人形，全身立绘 + 头肩特写两个视角。
+ * 智能体形象「小犀」——二次元人形，全身立绘 + 头肩特写两个视角。
  *
  * 设计约束：
  * 1. 纯 SVG + CSS 自绘，不引外部图片：要能随角色换色、随状态做动作；
@@ -33,7 +33,7 @@ const props = defineProps({
   state: { type: String, default: 'idle' },
   /** full 时是高度（宽度按比例算），portrait 时是正方形边长 */
   size: { type: Number, default: 44 },
-  label: { type: String, default: '小铃' },
+  label: { type: String, default: '小犀' },
   /** full 全身立绘 / portrait 头肩特写 */
   variant: { type: String, default: 'portrait' },
   /** 情绪：neutral 中性 / happy 高兴 / alert 提醒（与智能体的 emotion 联动） */
@@ -277,7 +277,7 @@ const browRightShift = computed(() => {
           <circle cx="84" cy="33" r="2" :fill="palette.deep" />
         </g>
 
-        <!-- 铃铛胸针：名字的来处 -->
+        <!-- 犀角徽记：名字的来处 -->
         <g class="av-bell">
           <path d="M56 118q0-6 4-6t4 6z" fill="#f6c453" />
           <circle cx="60" cy="119.5" r="1.5" fill="#dda62c" />

@@ -31,14 +31,14 @@ class VoiceKnowledgeConsistencyTest {
     @DisplayName("语音口语/同音转写与文本问法应命中同一条知识")
     void voiceTranscriptShouldMatchSameKnowledgeAsText() {
         Map<String, String> pairs = new LinkedHashMap<>();
-        pairs.put("小铃，褥疮怎么护理", "褥疮怎么护理");
+        pairs.put("小犀，褥疮怎么护理", "褥疮怎么护理");
         pairs.put("那个，心衰平时要注意什么", "心衰平时要注意什么");
         pairs.put("小玲，老人脑梗有什么表现", "老人脑梗有什么表现");
         pairs.put("喂，她尿潴留了怎么办", "她尿潴留了怎么办");
-        pairs.put("小铃，老人尿裤子怎么办", "老人尿裤子怎么办");
+        pairs.put("小犀，老人尿裤子怎么办", "老人尿裤子怎么办");
 
         pairs.forEach((voice, text) -> {
-            String normalized = VoiceCommandParser.normalize(voice, List.of("小铃"));
+            String normalized = VoiceCommandParser.normalize(voice, List.of("小犀"));
             List<Map<String, Object>> voiceHits = knowledge.search(normalized, 3);
             List<Map<String, Object>> textHits = knowledge.search(text, 3);
             assertFalse(voiceHits.isEmpty(), voice + " 语音转写后应有知识命中");
@@ -52,7 +52,7 @@ class VoiceKnowledgeConsistencyTest {
     @DisplayName("语音知识问法应路由到 knowledge.search，与文本共用关键词全集")
     void voiceKnowledgeQuestionsShouldRouteToKnowledgeTool() {
         List<String> questions = List.of(
-                "小铃，褥疮怎么护理",
+                "小犀，褥疮怎么护理",
                 "老人心衰要注意什么",
                 "脑梗有什么前兆",
                 "尿潴留怎么办",
@@ -60,7 +60,7 @@ class VoiceKnowledgeConsistencyTest {
                 "打呼噜憋醒要查吗");
 
         for (String voice : questions) {
-            String normalized = VoiceCommandParser.normalize(voice, List.of("小铃"));
+            String normalized = VoiceCommandParser.normalize(voice, List.of("小犀"));
             assertTrue(AgentIntentPlanner.tools(normalized).contains("knowledge.search"),
                     "语音「" + normalized + "」应走知识检索，实际为 "
                             + AgentIntentPlanner.tools(normalized));

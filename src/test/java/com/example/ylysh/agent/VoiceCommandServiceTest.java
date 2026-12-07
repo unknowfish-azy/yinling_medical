@@ -34,7 +34,7 @@ class VoiceCommandServiceTest {
         huaweiCloudService = Mockito.mock(HuaweiCloudService.class);
         toolRegistry = Mockito.mock(AgentToolRegistry.class);
         AuditLogService auditLogService = Mockito.mock(AuditLogService.class);
-        AgentPersona persona = new AgentPersona("小铃", "数字护士", "华为云", "", "小铃,银铃,药守");
+        AgentPersona persona = new AgentPersona("小犀", "数字护士", "华为云", "", "小犀,灵犀,守护");
         when(toolRegistry.describe()).thenReturn(List.of());
         service = new VoiceCommandService(careAgentService, huaweiCloudService,
                 toolRegistry, persona, auditLogService);
@@ -43,7 +43,7 @@ class VoiceCommandServiceTest {
     @Test
     @DisplayName("「打开预警页面」直接返回导航，不进入问答")
     void navigationBypassesChat() {
-        Map<String, Object> data = service.handle(Map.of("text", "小铃，帮我打开预警页面"));
+        Map<String, Object> data = service.handle(Map.of("text", "小犀，帮我打开预警页面"));
 
         assertEquals("NAVIGATE", data.get("kind"));
         assertEquals("/alerts", ((Map<?, ?>) data.get("navigation")).get("path"));
@@ -111,7 +111,7 @@ class VoiceCommandServiceTest {
         assertEquals("browser", status.get("mode"));
         assertEquals(true, status.get("browserAsr"));
         assertEquals(true, status.get("degraded"));
-        assertTrue(((List<?>) status.get("wakeWords")).contains("小铃"));
+        assertTrue(((List<?>) status.get("wakeWords")).contains("小犀"));
         assertTrue((Integer) status.get("knowledgeKeywords") > 100,
                 "语音状态应暴露与文本共用的知识关键词规模：" + status.get("knowledgeKeywords"));
     }

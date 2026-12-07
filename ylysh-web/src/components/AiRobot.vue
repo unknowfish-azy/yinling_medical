@@ -104,7 +104,7 @@ const viewportHeight = ref(typeof window === 'undefined' ? 800 : window.innerHei
 const speakEnabled = ref(getRobotItem(`${STORAGE_PREFIX}_speak`, '0') === '1')
 // 语音批：连续对话、每日播报、大字与音色偏好，全部按用户维度持久化
 const continuousEnabled = ref(getRobotItem(`${STORAGE_PREFIX}_continuous`, '0') === '1')
-/** 全局语音唤醒：常驻监听唤醒词，面板收起时也能喊「小玲」叫出来 */
+/** 全局语音唤醒：常驻监听唤醒词，面板收起时也能喊「小犀」叫出来 */
 const wakeEnabled = ref(getRobotItem(`${STORAGE_PREFIX}_wake`, '1') === '1')
 const wakeListening = ref(false)
 const dailyBriefEnabled = ref(getRobotItem(`${STORAGE_PREFIX}_daily_brief`, '0') === '1')
@@ -189,7 +189,7 @@ let fallbackStartedAt = 0
 
 /**
  * 全局语音唤醒：独立于问答收音的常驻监听。
- * 面板收起、切换页面时都保持，只要听到「小玲」就打开面板接话。
+ * 面板收起、切换页面时都保持，只要听到「小犀」就打开面板接话。
  */
 let wakeRecognition = null
 let wakeGeneration = 0
@@ -220,14 +220,14 @@ const elderName = computed(() => {
 // 数字人形象与唤醒配置：后端 care.agent.persona.* 是唯一来源，
 // 前端只保留一份兜底默认值，避免接口未就绪时名字变成空
 const persona = ref({
-  name: '小铃',
-  avatar: '数字护士·银铃',
+  name: '小犀',
+  avatar: '数字健康助手·灵犀',
   voice: '',
   wakeWords: [],
   greeting: ''
 })
-const personaName = computed(() => persona.value.name || '小铃')
-const personaInitial = computed(() => (personaName.value || '铃').slice(0, 1))
+const personaName = computed(() => persona.value.name || '小犀')
+const personaInitial = computed(() => (personaName.value || '犀').slice(0, 1))
 /** 配置词优先，再并上内置同音写法：换名字后仍能容忍 ASR 的常见转写 */
 const personaWakeWords = computed(() => {
   const configured = Array.isArray(persona.value.wakeWords) ? persona.value.wakeWords : []
@@ -652,7 +652,7 @@ async function loadPersona() {
     const data = await getAgentPersona()
     if (data && data.name) {
       persona.value = {
-        name: data.name || '小铃',
+        name: data.name || '小犀',
         avatar: data.avatar || '',
         voice: data.voice || '',
         wakeWords: Array.isArray(data.wakeWords) ? data.wakeWords : [],
@@ -876,7 +876,7 @@ onMounted(async () => {
       setRobotItem(`${STORAGE_PREFIX}_speak`, '1')
     }
   }
-  // 全局语音唤醒：首次手势后常驻监听，任何家庭端页面喊「小玲」都能叫出来
+  // 全局语音唤醒：首次手势后常驻监听，任何家庭端页面喊「小犀」都能叫出来
   armWakeWord()
 })
 
@@ -982,7 +982,7 @@ watch(open, (value) => {
 })
 
 // 生成期间必须收麦，否则自己的声音会被识别成下一句指令；
-// 播报期间则保留唤醒监听，让用户能喊「小玲」直接打断（回声由 bargeGuard 兜一层）
+// 播报期间则保留唤醒监听，让用户能喊「小犀」直接打断（回声由 bargeGuard 兜一层）
 watch([robotSpeaking, sending], () => {
   if (sending.value) stopWakeListening()
   else if (!open.value) scheduleWakeStart()
@@ -1725,7 +1725,7 @@ function toggleDailyBrief(event) {
 // ------------------------------------------------------------------
 
 // ------------------------------------------------------------------
-// 全局语音唤醒：任何家庭端页面、面板收起时都能喊「小玲」
+// 全局语音唤醒：任何家庭端页面、面板收起时都能喊「小犀」
 // ------------------------------------------------------------------
 
 /** 复用同一个 AudioContext：反复新建会耗浏览器句柄，且首次创建有延迟 */
@@ -1808,8 +1808,8 @@ function stopWakeListening() {
 
 /**
  * 唤醒命中后的分流：
- * 1. 「小玲，打开预警」→ 直接跳页，不绕大模型；
- * 2. 「小玲，帮我添加阿司匹林」→ 打开面板，把整句交给智能体执行；
+ * 1. 「小犀，打开预警」→ 直接跳页，不绕大模型；
+ * 2. 「小犀，帮我添加阿司匹林」→ 打开面板，把整句交给智能体执行；
  * 3. 只喊名字 → 打开面板并开始收音，等下一句。
  */
 function handleWake(text) {
@@ -2187,7 +2187,7 @@ function previewLocalVoice() {
     preferredURI: selectedVoiceURI.value
   })
   window.speechSynthesis.cancel()
-  const utterance = new SpeechSynthesisUtterance('您好，我是小铃，以后就用这个声音陪您聊天。')
+  const utterance = new SpeechSynthesisUtterance('您好，我是小犀，以后就用这个声音陪您聊天。')
   utterance.lang = config.lang
   utterance.rate = config.rate || 1.02
   if (voice) utterance.voice = voice
@@ -2229,11 +2229,11 @@ function startListening() {
       else interim += chunk
     }
     const full = finalized + interim
-    // 只保留唤醒词之后的内容：「嗯、小铃，我妈妈今天吃药了吗」→「我妈妈今天吃药了吗」
+    // 只保留唤醒词之后的内容：「嗯、小犀，我妈妈今天吃药了吗」→「我妈妈今天吃药了吗」
     const { hit, rest, wakeOnly } = extractAfterWake(full, personaWakeWords.value)
     if (hit) {
       if (wakeOnly) {
-        // 单喊一声只是叫她出来，别把「小铃」当成问题发出去
+        // 单喊一声只是叫她出来，别把「小犀」当成问题发出去
         open.value = true
         return
       }
@@ -2409,7 +2409,7 @@ function stopSpeaking() {
 }
 
 /**
- * 用户主动打断（喊「小玲」、点开麦克风、关朗读）：
+ * 用户主动打断（喊「小犀」、点开麦克风、关朗读）：
  * 先把正在播的那条答复标成「播报已打断」，再闭嘴。
  * 与 stopSpeaking 分开，是因为换音色、切老人、新播报顶掉旧播报都不算打断。
  */
@@ -2934,7 +2934,7 @@ function onFabClick() {
             <input type="checkbox" :checked="lipCloseupEnabled" @change="toggleLipCloseup" />
           </label>
           <label class="setting-row">
-            <span>语音唤醒<small>任何页面喊「小玲」即可唤醒，直接说要办的事</small></span>
+            <span>语音唤醒<small>任何页面喊「小犀」即可唤醒，直接说要办的事</small></span>
             <input type="checkbox" :checked="wakeEnabled" @change="toggleWakeWord" />
           </label>
           <label class="setting-row">
@@ -3200,7 +3200,7 @@ function onFabClick() {
 
     <!-- 划词提问：选中页面文字后浮出入口 -->
     <button v-if="selectedText && !open" type="button" class="selection-chip" @click="askSelection">
-      问小铃：{{ selectedText.slice(0, 14) }}{{ selectedText.length > 14 ? '…' : '' }}
+      问小犀：{{ selectedText.slice(0, 14) }}{{ selectedText.length > 14 ? '…' : '' }}
     </button>
 
     <!-- 长按快捷指令：常用动作一步直达 -->
@@ -3241,8 +3241,8 @@ function onFabClick() {
           'style-real': avatarStyle === 'real'
         }
       ]"
-      :aria-label="open ? '收起 照护决策智能体' : (wakeCueActive ? '已唤醒，请说指令' : (wakeListening ? '语音唤醒监听中，喊小玲即可打开 照护决策智能体' : '打开 照护决策智能体'))"
-      :title="wakeListening ? '喊「小玲」即可唤醒' : ''"
+      :aria-label="open ? '收起 照护决策智能体' : (wakeCueActive ? '已唤醒，请说指令' : (wakeListening ? '语音唤醒监听中，喊小犀即可打开 照护决策智能体' : '打开 照护决策智能体'))"
+      :title="wakeListening ? '喊「小犀」即可唤醒' : ''"
       :aria-expanded="open"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"

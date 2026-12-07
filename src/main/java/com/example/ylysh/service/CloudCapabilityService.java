@@ -39,7 +39,7 @@ public class CloudCapabilityService {
     public static final String MODERATION = "moderation";
 
     /** 自检用的短文本，同时作为 ASR 的输入音频 */
-    private static final String SAMPLE_TEXT = "银铃药守提醒您，早上八点记得按时服药。";
+    private static final String SAMPLE_TEXT = "灵犀守护提醒您，早上八点记得按时服药。";
     /** 自检用的药盒名称，绘制成图片后交给 OCR */
     private static final String SAMPLE_MEDICINE = "阿莫西林胶囊";
 
@@ -177,7 +177,7 @@ public class CloudCapabilityService {
     private void probeModeration() {
         long start = System.currentTimeMillis();
         try {
-            ModerationResult result = moderationService.checkText("银铃药守提醒您按时服药");
+            ModerationResult result = moderationService.checkText("灵犀守护提醒您按时服药");
             if (result == null) {
                 record(MODERATION, new ProbeResult(false, elapsed(start), null, "内容审核未返回结果", now()));
                 return;

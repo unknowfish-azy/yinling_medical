@@ -4,7 +4,7 @@
  * 同意记录会按该版本号写入 family_user.privacy_version。
  */
 export const PRIVACY_VERSION = '2026-12-06'
-export const PRIVACY_TITLE = '银铃药守隐私协议'
+export const PRIVACY_TITLE = '灵犀守护隐私协议'
 export const PRIVACY_UPDATED_AT = '2026年12月6日'
 
 export const PRIVACY_SECTIONS = [

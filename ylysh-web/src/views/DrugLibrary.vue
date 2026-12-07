@@ -79,6 +79,13 @@
         @keydown.enter.prevent="openDetail(item.name)"
         @keydown.space.prevent="openDetail(item.name)"
       >
+        <img
+          class="drug-thumb"
+          :src="drugImage(item.ingredient)"
+          :alt="`${item.name} 药品图片`"
+          loading="lazy"
+        />
+
         <div class="card-top">
           <h2>{{ item.name }}</h2>
           <el-tag v-if="item.criticality === 'L1'" size="small" type="danger" effect="light">
@@ -144,6 +151,12 @@
 
       <div v-else-if="detail" class="drawer-body">
         <div class="drawer-head">
+          <img
+            class="drawer-thumb"
+            :src="drugImage(detail.drug.ingredient)"
+            :alt="`${detail.drug.name} 药品图片`"
+            loading="lazy"
+          />
           <div>
             <h2>{{ detail.drug.name }}</h2>
             <p class="drawer-sub">
@@ -284,6 +297,34 @@ const size = ref(12)
 const summary = ref('')
 const detail = ref(null)
 const detailName = ref('')
+/** 药品图片静态清单：按 ingredient 建立映射，缺失或异常统一回落占位图 */
+const PLACEHOLDER_IMAGE = '/drug-assets/images/placeholder.svg'
+const drugImageMap = ref(new Map())
+
+function drugImage(ingredient) {
+  const key = String(ingredient || '').trim()
+  const entry = key ? drugImageMap.value.get(key) : null
+  return entry?.status === 'ok' && entry.image ? entry.image : PLACEHOLDER_IMAGE
+}
+
+async function loadDrugImages() {
+  if (typeof fetch !== 'function') return
+  try {
+    const res = await fetch('/drug-assets/manifest.json', { cache: 'no-cache' })
+    if (!res.ok) return
+    const data = await res.json()
+    const list = Array.isArray(data) ? data : data?.items
+    if (!Array.isArray(list)) return
+    const next = new Map()
+    for (const item of list) {
+      if (!item?.ingredient) continue
+      next.set(String(item.ingredient).trim(), item)
+    }
+    drugImageMap.value = next
+  } catch {
+    // 静态清单缺失不影响知识库主流程，卡片与抽屉统一显示占位图
+  }
+}
 /** 输入框里的字；只有回车/防抖后才写进 filters.keyword，避免每敲一下就发请求 */
 const keywordInput = ref('')
 const filters = reactive({ keyword: '', category: '', level: '', sort: 'mastery' })
@@ -542,6 +583,7 @@ function onResize() {
 
 onMounted(() => {
   hydrateFromQuery(route?.query || {})
+  loadDrugImages()
   load()
   const drug = route?.query?.drug
   if (drug) openDetail(String(drug))
@@ -697,6 +739,16 @@ onBeforeUnmount(() => {
   border-left-color: #0d9488;
 }
 
+.drug-thumb {
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+  border-radius: 14px;
+  background: #f1f5f9;
+  display: block;
+  margin-bottom: 12px;
+}
+
 .card-top {
   display: flex;
   align-items: center;
@@ -806,6 +858,16 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+}
+
+.drawer-thumb {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+  background: #f8fafc;
+  border: 1px solid #eef2f6;
 }
 
 .drawer-head h2 {
@@ -1138,6 +1200,11 @@ onBeforeUnmount(() => {
   color: var(--app-text, #102724);
 }
 
+.drug-thumb {
+  border-radius: var(--app-radius-md, 14px);
+  background: var(--app-surface-2, #faf7ef);
+}
+
 .card-meta {
   margin: 6px 0 12px;
   font-size: 11.5px;
@@ -1179,6 +1246,11 @@ onBeforeUnmount(() => {
   font-size: 12px;
   line-height: 1.6;
   color: var(--app-text-muted, #8a9a94);
+}
+
+.drawer-thumb {
+  background: var(--app-surface-2, #faf7ef);
+  border-color: var(--app-border, rgba(16, 39, 36, 0.09));
 }
 
 .mastery-block {

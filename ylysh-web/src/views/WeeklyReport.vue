@@ -219,7 +219,7 @@ onBeforeUnmount(() => {
       <template v-if="report && report.elderName">
         <header class="report-header">
           <div>
-            <div class="brand">银铃药守 · MedGuard</div>
+            <div class="brand">灵犀守护 · MedGuard</div>
             <h1>{{ report.elderName }} 的健康周报</h1>
             <div class="period">{{ report.startDate }} 至 {{ report.endDate }}</div>
           </div>

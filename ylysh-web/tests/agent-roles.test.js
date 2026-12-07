@@ -138,8 +138,8 @@ describe('照护决策智能体：形象', () => {
 
     expect(wrapper.find('.header-avatar').exists()).toBe(true)
     expect(wrapper.find('.message.agent .avatar').exists()).toBe(true)
-    expect(wrapper.find('.avatar-badge').text()).toContain('小铃')
-    expect(wrapper.find('.header-avatar svg').attributes('aria-label')).toContain('小铃')
+    expect(wrapper.find('.avatar-badge').text()).toContain('小犀')
+    expect(wrapper.find('.header-avatar svg').attributes('aria-label')).toContain('小犀')
   })
 
   it('提问期间切到思考态，答复到达后回到待机', async () => {

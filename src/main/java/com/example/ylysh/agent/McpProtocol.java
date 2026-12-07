@@ -23,7 +23,7 @@ public final class McpProtocol {
     /** 服务名，平台侧按这个名字识别 */
     public static final String SERVER_NAME = "ylysh-care-agent";
 
-    public static final String TITLE = "银铃药守 · 居家用药照护智能体";
+    public static final String TITLE = "灵犀守护 · 居家用药照护智能体";
 
     /** 最新协议版本；客户端没指定或指定了不认识的版本时回落这里 */
     public static final String LATEST_PROTOCOL = "2025-06-18";

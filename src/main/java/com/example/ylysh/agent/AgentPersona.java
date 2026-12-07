@@ -22,10 +22,10 @@ import java.util.Map;
 @Component
 public class AgentPersona {
 
-    public static final String DEFAULT_NAME = "小铃";
-    public static final String DEFAULT_AVATAR = "数字护士·银铃";
+    public static final String DEFAULT_NAME = "小犀";
+    public static final String DEFAULT_AVATAR = "数字健康助手·灵犀";
     public static final String DEFAULT_VOICE = "华为云 SIS · 小琪";
-    public static final List<String> DEFAULT_WAKE_WORDS = List.of("小铃", "银铃", "药守", "小银");
+    public static final List<String> DEFAULT_WAKE_WORDS = List.of("小犀", "灵犀", "守护", "小灵");
 
     /** 唤醒词最短长度：1 个字几乎句句命中 */
     private static final int MIN_WAKE_WORD_LENGTH = 2;
@@ -42,7 +42,7 @@ public class AgentPersona {
                         @Value("${care.agent.persona.avatar:" + DEFAULT_AVATAR + "}") String avatar,
                         @Value("${care.agent.persona.voice:" + DEFAULT_VOICE + "}") String voice,
                         @Value("${care.agent.persona.greeting:}") String greeting,
-                        @Value("${care.agent.persona.wake-words:小铃,银铃,药守,小银}") String wakeWords) {
+                        @Value("${care.agent.persona.wake-words:小犀,灵犀,守护,小灵}") String wakeWords) {
         this.name = clean(name, DEFAULT_NAME);
         this.avatar = clean(avatar, DEFAULT_AVATAR);
         this.voice = clean(voice, DEFAULT_VOICE);
