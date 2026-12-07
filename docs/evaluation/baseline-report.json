@@ -1,5 +1,5 @@
 {
-  "generatedAt" : "2026-12-07 18:31:37",
+  "generatedAt" : "2026-12-07 19:29:58",
   "scope" : "离线规则通道 + 知识检索；不含大模型生成质量与在线反馈",
   "environment" : {
     "javaVersion" : "17.0.2",
@@ -9,9 +9,9 @@
   },
   "datasets" : {
     "retrieval" : "1.4",
-    "agentPrompt" : "2026-12-04.1",
+    "agentGoldenSet" : "2.0",
     "retrievalCases" : 60,
-    "agentGoldenSet" : "2.0"
+    "agentPrompt" : "2026-12-04.1"
   },
   "lexicon" : {
     "version" : "1.7",
@@ -31,9 +31,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 600,
-    "latencyP50Ms" : 5.9056,
-    "latencyP95Ms" : 8.7704,
-    "latencyMaxMs" : 9.64167,
+    "latencyP50Ms" : 12.8888,
+    "latencyP95Ms" : 17.6996,
+    "latencyMaxMs" : 20.57463,
     "byCategory" : {
       "interaction" : {
         "total" : 2,
@@ -179,9 +179,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 220,
-    "latencyP50Ms" : 5.5536,
-    "latencyP95Ms" : 7.2733,
-    "latencyMaxMs" : 7.55877,
+    "latencyP50Ms" : 9.1672,
+    "latencyP95Ms" : 11.8358,
+    "latencyMaxMs" : 13.45264,
     "byCategory" : {
       "interaction" : {
         "total" : 2,
@@ -277,9 +277,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 380,
-    "latencyP50Ms" : 6.0558,
-    "latencyP95Ms" : 10.1737,
-    "latencyMaxMs" : 10.42068,
+    "latencyP50Ms" : 8.9416,
+    "latencyP95Ms" : 11.8276,
+    "latencyMaxMs" : 12.69592,
     "byCategory" : {
       "emergency-paraphrase" : {
         "total" : 3,
@@ -673,8 +673,8 @@
     "scope" : "规则级事实一致性：只核对数字与结构化事实是否对得上，不理解语义，不判断医学正确性；漏判率是红线，复核率（review）是人工成本",
     "thresholds" : {
       "missRate" : "必须为 0：错答不能被判通过",
-      "falseAlarmRate" : "≤ 0.10：正确答复被误判为失败的比例",
-      "avgTraceRate" : "≥ 0.90：数字平均能落回事实的比例"
+      "avgTraceRate" : "≥ 0.90：数字平均能落回事实的比例",
+      "falseAlarmRate" : "≤ 0.10：正确答复被误判为失败的比例"
     }
   },
   "thresholds" : {
@@ -704,7 +704,7 @@
         "passed" : true
       },
       "latencyP95Ms" : {
-        "actual" : 8.7704,
+        "actual" : 17.6996,
         "target" : 250.0,
         "op" : "<=",
         "passed" : true
@@ -733,13 +733,13 @@
   },
   "comparison" : {
     "available" : true,
-    "previousGeneratedAt" : "2026-12-07 16:18:15",
+    "previousGeneratedAt" : "2026-12-07 18:31:37",
     "delta" : {
       "hitAt1" : 0.0,
       "hitAt3" : 0.0,
       "hitAt5" : 0.0,
       "mrr" : 0.0,
-      "latencyP95Ms" : -0.8716,
+      "latencyP95Ms" : 3.0654,
       "toolPassRate" : 0.0,
       "factPassRate" : 0.0
     }
