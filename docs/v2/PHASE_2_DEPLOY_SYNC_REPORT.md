@@ -181,3 +181,45 @@
 ### 8.4 并行写入说明
 
 本轮执行期间工作区存在其它任务的文档写入（`docs/evaluation/*`、`docs/v2/公开产品合规与版本核查清单-*`、`docs/v2/文件归属清单与文档提交状态-*`、`docs/v2/药物图片同步失败排查与修复-*`、`ylysh-web/public/drug-assets/`）。上述文件不属于 S1–S7，未纳入本轮提交。
+
+### 8.5 bind mount 周期看护扩展（基准快照 + 周期采样 + systemd timer）
+
+在 §8.3 一次性自愈的基础上，扩展为「周期采样 + 持久化基准快照」的常驻看护，使历史漂移与未授权内容变更能被自动发现并处置。
+
+**判据演进（适配并行版本）**：工作区存在对 `r1_deploy.sh` 的并行修改，`web_mount_in_sync()` 已改为**以内容 sha256 为准**（不再比对 `st_dev/st_ino`），并加入 **120s 重建冷却**（`$APP_DIR/.web_recreate_stamp`）。理由：bind mount 下 `cp -a` 覆盖会改变 inode 但容器内内容同步更新，若据 inode 重建会中断老人端访问。本轮周期看护遵循该策略，指纹同样**内容导向**。
+
+**新增内容**（[r1_deploy.sh](file:///e:/ICT/Medical/.deploy/server/r1_deploy.sh)，提交 `aff227c`）：
+
+- 子命令：`mount-baseline-save`（固化基准）、`mount-watch-once`（单次采样）、`mount-watch`（常驻循环，调试用）。
+- 基准/状态文件：`$STATE_DIR/web-mount-baseline.tsv`、`$STATE_DIR/web-mount-watch.state`（`$APP_DIR/state`，不放入 `web/dist`，避免随 dist 被替换或对外暴露）。
+- 指纹 `_snapshot()`：`index.html` 的 sha256+大小 + `assets` 的（相对路径,大小）清单哈希与文件数；不纳入 inode/mtime。
+- `baseline_save()`：原子写入（`.tmp` + `mv`），避免采样读到半写文件。
+- `watch_once()` 判定分支：
+  - 横向 `web_mount_in_sync` 失败（容器 sha ≠ 宿主 sha）→ `inode-mount` 漂移 → 重建 → 复核一致 → 刷新基准；
+  - 横向一致、无基准 → 初始化基准；
+  - 横向一致、纵向与基准相同 → 静默；
+  - 横向一致、纵向与基准不同（正常发布/cp -a 覆盖）→ **仅刷新基准，不重建**。
+- `_recreate_and_refresh()`：重建后必须刷新基准，否则下一轮会再次判漂移形成重建风暴。
+- preflight 新增 **P05c**：检查基准快照存在且 ≤7 天。
+- 调度：systemd timer（`yinling-mount-watch.timer`，每 60s 触发 `mount-watch-once`）。
+
+**本地校验**：WSL `bash -n` 通过；docker stub 单场景测试 T1–T7 全绿（初始化 / 一致静默 / 改内容→重建修复 / cp 覆盖→刷新基准 / 仅 assets 更新→刷新基准 / 删基准重初始化）。
+
+**真机全流程验证（47.110.73.0，远端 762 行，`bash -n` 通过）**：
+
+| 场景 | 操作 | 结果 |
+| --- | --- | --- |
+| S1 无基准初始化 | 删除 baseline/state 后 `mount-watch-once` | PASS：固化基准并「看护初始化基准快照」，rc=0 |
+| S2 一致静默 | 再次 `mount-watch-once` | PASS：无输出、rc=0 |
+| S3 inode/挂载漂移 | 整目录替换 dist（宿主 sha 变化、容器孤立） | PASS：检测 `inode-mount` 漂移 → 重建 → host=container=`69d4c9b6…`、dev/ino=64769/1059891、http=200、基准刷新、`last_recreate` 更新 |
+| S4 内容漂移（cp 覆盖） | 恢复原始 `index.html`（挂载同步、横向 sha 一致） | PASS：走 `watch-baseline` 分支刷新基准、rc=0，未误触发重建 |
+| S4b 稳定态静默 | 再次 `mount-watch-once` | PASS：无输出、rc=0 |
+| S5 删基准重初始化 | 删除 baseline 后 `mount-watch-once` | PASS：重新初始化，rc=0 |
+| S6 restart 不误报 | `docker restart yinling-web` 后采样 | PASS：无输出、rc=0（restart 不重挂载，内容不变） |
+| S7 常驻循环 | `MOUNT_WATCH_INTERVAL=2 timeout 5 … mount-watch` | PASS：正常启动、无漂移误报 |
+| S8 systemd timer | 创建并 enable timer，立即触发 service | PASS：timer active；service `Result=success`、`ExecMainStatus=0` |
+| S9 preflight | `bash r1_deploy.sh check` | P05b/P05c PASS；唯一 FAIL 为既有 P10b（生产 Flyway=40，后端未同步），与本次改动无关 |
+
+**上线后状态**：`/opt/yinling/web/dist/index.html` 与容器内均为原始版（sha `f78bbb21…`），根路径 http=200；`yinling-mount-watch.timer` 已启用，每 60s 采样一次。
+
+**提交与三端一致**：`aff227c`（GitHub / AtomGit / 部署机 bare `ssh-server` / 本地 HEAD 均一致）。
