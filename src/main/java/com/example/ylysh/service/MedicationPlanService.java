@@ -48,6 +48,16 @@ public interface MedicationPlanService extends IService<MedicationPlan> {
      * @param created 是否新建；false 表示命中已有计划
      * @param plan    新建的计划或命中的已有计划
      */
+    /**
+     * 专业复核：通过则进入「已核方」，驳回则进入「驳回」。仅专业角色可调用（由控制器校验）。
+     */
+    MedicationPlan review(Long planId, Long reviewerId, boolean approve, String opinion);
+
+    /**
+     * 启用计划。只有当前状态为「已核方」时才允许启用，否则拒绝；返回启用后的计划。
+     */
+    MedicationPlan enable(Long planId, Long operatorId);
+
     record CreateResult(boolean created, MedicationPlan plan) {
     }
 

@@ -3,12 +3,20 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.CommunityExtensionCheckinRequest;
+import com.example.ylysh.dto.request.CommunityExtensionCreateAnnouncementRequest;
+import com.example.ylysh.dto.request.CommunityExtensionCreateHandoverRequest;
+import com.example.ylysh.dto.request.CommunityExtensionCreateVisitRequest;
+import com.example.ylysh.dto.request.CommunityExtensionFinishVisitRequest;
+import com.example.ylysh.dto.request.CommunityExtensionSaveVolunteerRequest;
+import com.example.ylysh.dto.request.CommunityExtensionToggleVolunteerRequest;
 import com.example.ylysh.entity.CommunityUser;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.CommunityUserService;
 import com.example.ylysh.service.ElderRiskIndex;
 import com.example.ylysh.service.ElderService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -116,19 +124,19 @@ public class CommunityExtensionController {
 
     /** 手工创建走访任务：老人必须属于当前社区 */
     @PostMapping("/visits")
-    public Result<Map<String, Object>> createVisit(@RequestBody Map<String, Object> body) {
-        Long elderId = longValue(body.get("elderId"));
+    public Result<Map<String, Object>> createVisit(@Valid @RequestBody CommunityExtensionCreateVisitRequest body) {
+        Long elderId = body.elderId();
         if (!elderInCommunity(elderId)) {
             auditDenied("community.visit.create.denied", elderId);
             return Result.fail("无权为该老人创建走访任务");
         }
-        String title = stringValue(body.get("title"));
+        String title = body.title();
         if (title == null || title.isBlank()) {
             return Result.fail("请填写走访任务标题");
         }
         Elder elder = elderService.getById(elderId);
-        LocalDate scheduledDate = parseDate(body.get("scheduledDate"), LocalDate.now().plusDays(1));
-        Long assigneeId = longValue(body.get("assigneeId"));
+        LocalDate scheduledDate = parseDate(body.scheduledDate(), LocalDate.now().plusDays(1));
+        Long assigneeId = body.assigneeId();
         CommunityUser assignee = assigneeId == null ? me() : communityUserService.getById(assigneeId);
         if (assignee != null && !community().equals(assignee.getCommunity())) {
             return Result.fail("负责人不属于本社区");
@@ -138,9 +146,9 @@ public class CommunityExtensionController {
                         service_items, scheduled_date, time_slot, assignee_id, assignee_name, status, created_by, created_at)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
                         """,
-                elderId, elder.getName(), community(), defaultValue(stringValue(body.get("source")), "manual"),
-                longValue(body.get("orderId")), title, stringValue(body.get("serviceItems")),
-                Date.valueOf(scheduledDate), defaultValue(stringValue(body.get("timeSlot")), "上午"),
+                elderId, elder.getName(), community(), defaultValue(body.source(), "manual"),
+                body.orderId(), title, body.serviceItems(),
+                Date.valueOf(scheduledDate), defaultValue(body.timeSlot(), "上午"),
                 assignee == null ? null : assignee.getId(), staffName(assignee),
                 UserContext.getUserId(), LocalDateTime.now());
         auditLogService.record("community.visit.create", "elder_visit_task", elderId,
@@ -186,7 +194,8 @@ public class CommunityExtensionController {
 
     /** 到场签到：记录定位，状态置为已签到 */
     @PostMapping("/visits/{id}/checkin")
-    public Result<Void> checkin(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    public Result<Void> checkin(@PathVariable Long id,
+                                @RequestBody(required = false) @Valid CommunityExtensionCheckinRequest body) {
         Map<String, Object> visit = visitInCommunity(id);
         if (visit == null) {
             auditDenied("community.visit.checkin.denied", id);
@@ -201,9 +210,9 @@ public class CommunityExtensionController {
                         WHERE id = ?
                         """,
                 LocalDateTime.now(),
-                doubleValue(body == null ? null : body.get("latitude")),
-                doubleValue(body == null ? null : body.get("longitude")),
-                body == null ? null : stringValue(body.get("address")),
+                doubleValue(body == null ? null : body.latitude()),
+                doubleValue(body == null ? null : body.longitude()),
+                body == null ? null : stringValue(body.address()),
                 UserContext.getUserId(), staffName(me()), id);
         auditLogService.record("community.visit.checkin", "elder_visit_task", id,
                 "走访签到：" + visit.get("title"));
@@ -212,7 +221,8 @@ public class CommunityExtensionController {
 
     /** 完成走访：写服务小结，记录完成时间 */
     @PostMapping("/visits/{id}/finish")
-    public Result<Void> finishVisit(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    public Result<Void> finishVisit(@PathVariable Long id,
+                                    @RequestBody(required = false) @Valid CommunityExtensionFinishVisitRequest body) {
         Map<String, Object> visit = visitInCommunity(id);
         if (visit == null) {
             auditDenied("community.visit.finish.denied", id);
@@ -221,14 +231,14 @@ public class CommunityExtensionController {
         if (Integer.valueOf(VISIT_DONE).equals(visit.get("status"))) {
             return Result.fail("该任务已完成");
         }
-        String note = body == null ? null : stringValue(body.get("note"));
+        String note = body == null ? null : stringValue(body.note());
         jdbcTemplate.update("""
                         UPDATE elder_visit_task SET status = 2, finish_time = ?, finish_note = ?,
                         service_items = COALESCE(?, service_items)
                         WHERE id = ?
                         """,
                 LocalDateTime.now(), note,
-                body == null ? null : stringValue(body.get("serviceItems")), id);
+                body == null ? null : stringValue(body.serviceItems()), id);
         auditLogService.record("community.visit.finish", "elder_visit_task", id,
                 "完成走访：" + visit.get("title") + (note == null ? "" : "｜" + note));
         return Result.ok();
@@ -279,7 +289,8 @@ public class CommunityExtensionController {
 
     /** 交班：自动把当前未结工单、待上门、设备异常拍快照，避免接班人自己再数一遍 */
     @PostMapping("/handovers")
-    public Result<Map<String, Object>> createHandover(@RequestBody(required = false) Map<String, Object> body) {
+    public Result<Map<String, Object>> createHandover(
+            @RequestBody(required = false) @Valid CommunityExtensionCreateHandoverRequest body) {
         String community = community();
         CommunityUser staff = me();
         int openOrders = count("""
@@ -292,8 +303,8 @@ public class CommunityExtensionController {
                 SELECT COUNT(*) FROM iot_device d JOIN elder e ON e.id = d.elder_id
                 WHERE e.community = ? AND e.deleted = 0 AND (d.status = 0 OR d.battery < 20)
                 """, community);
-        String shiftType = body == null ? "day" : defaultValue(stringValue(body.get("shiftType")), "day");
-        String summary = body == null ? null : stringValue(body.get("summary"));
+        String shiftType = body == null ? "day" : defaultValue(stringValue(body.shiftType()), "day");
+        String summary = body == null ? null : stringValue(body.summary());
         jdbcTemplate.update("""
                         INSERT INTO shift_handover (community, shift_date, shift_type, from_staff_id, from_staff_name,
                         summary, open_order_count, pending_visit_count, device_alert_count, status, created_at)
@@ -332,36 +343,37 @@ public class CommunityExtensionController {
     }
 
     @PostMapping("/volunteers")
-    public Result<Void> saveVolunteer(@RequestBody Map<String, Object> body) {
-        String name = stringValue(body.get("name"));
+    public Result<Void> saveVolunteer(@Valid @RequestBody CommunityExtensionSaveVolunteerRequest body) {
+        String name = body.name();
         if (name == null || name.isBlank()) {
             return Result.fail("请填写志愿者姓名");
         }
-        Long id = longValue(body.get("id"));
+        Long id = body.id();
         if (id == null) {
             jdbcTemplate.update("""
                             INSERT INTO community_volunteer (community, name, phone, address, lat, lng, skill, status, created_at)
                             VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
                             """,
-                    community(), name, stringValue(body.get("phone")), stringValue(body.get("address")),
-                    doubleValue(body.get("lat")), doubleValue(body.get("lng")),
-                    stringValue(body.get("skill")), LocalDateTime.now());
+                    community(), name, body.phone(), body.address(),
+                    body.lat(), body.lng(),
+                    body.skill(), LocalDateTime.now());
         } else {
             jdbcTemplate.update("""
                             UPDATE community_volunteer SET name = ?, phone = ?, address = ?, lat = ?, lng = ?, skill = ?
                             WHERE id = ? AND community = ?
                             """,
-                    name, stringValue(body.get("phone")), stringValue(body.get("address")),
-                    doubleValue(body.get("lat")), doubleValue(body.get("lng")),
-                    stringValue(body.get("skill")), id, community());
+                    name, body.phone(), body.address(),
+                    body.lat(), body.lng(),
+                    body.skill(), id, community());
         }
         auditLogService.record("community.volunteer.save", "community_volunteer", id, "保存志愿者：" + name);
         return Result.ok();
     }
 
     @PostMapping("/volunteers/{id}/status")
-    public Result<Void> toggleVolunteer(@PathVariable Long id, @RequestBody Map<String, Object> body) {
-        int status = Integer.parseInt(String.valueOf(body.getOrDefault("status", 1)));
+    public Result<Void> toggleVolunteer(@PathVariable Long id,
+                                        @Valid @RequestBody CommunityExtensionToggleVolunteerRequest body) {
+        int status = body.status() == null ? 1 : body.status();
         jdbcTemplate.update("UPDATE community_volunteer SET status = ? WHERE id = ? AND community = ?",
                 status == 1 ? 1 : 0, id, community());
         return Result.ok();
@@ -586,9 +598,9 @@ public class CommunityExtensionController {
     }
 
     @PostMapping("/announcements")
-    public Result<Void> createAnnouncement(@RequestBody Map<String, Object> body) {
-        String title = stringValue(body.get("title"));
-        String content = stringValue(body.get("content"));
+    public Result<Void> createAnnouncement(@Valid @RequestBody CommunityExtensionCreateAnnouncementRequest body) {
+        String title = body.title();
+        String content = body.content();
         if (title == null || title.isBlank() || content == null || content.isBlank()) {
             return Result.fail("请填写标题和内容");
         }
@@ -599,8 +611,8 @@ public class CommunityExtensionController {
                         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
                         """,
                 community(), title, content,
-                defaultValue(stringValue(body.get("category")), "notice"),
-                stringValue(body.get("tags")), UserContext.getUserId(), staffName(me()),
+                defaultValue(body.category(), "notice"),
+                body.tags(), UserContext.getUserId(), staffName(me()),
                 target, LocalDateTime.now());
         auditLogService.record("community.announcement.create", "community_announcement", null,
                 "发布公告：" + title);

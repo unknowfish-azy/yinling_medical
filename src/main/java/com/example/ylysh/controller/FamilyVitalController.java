@@ -3,11 +3,13 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.FamilyVitalCreateRequest;
 import com.example.ylysh.entity.ElderVital;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.ElderVitalService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.VitalRules;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,8 +55,8 @@ public class FamilyVitalController {
 
     /** 新增体征：body: { elderId, type, systolic?, diastolic?, value?, measuredAt?, note? } */
     @PostMapping
-    public Result<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
-        Long elderId = toLong(body.get("elderId"));
+    public Result<Map<String, Object>> create(@Valid @RequestBody FamilyVitalCreateRequest body) {
+        Long elderId = body.elderId();
         if (elderId == null) {
             return Result.fail("请选择老人");
         }
@@ -65,14 +67,14 @@ public class FamilyVitalController {
             return Result.fail("只读成员不能录入体征");
         }
 
-        String type = text(body.get("type"));
+        String type = text(body.type());
         if (!VitalRules.isSupported(type)) {
             return Result.fail("请选择体征类型");
         }
 
-        Integer systolic = toInt(body.get("systolic"));
-        Integer diastolic = toInt(body.get("diastolic"));
-        BigDecimal value = toDecimal(body.get("value"));
+        Integer systolic = body.systolic();
+        Integer diastolic = body.diastolic();
+        BigDecimal value = body.value();
 
         if (ElderVital.TYPE_BP.equals(type)) {
             if (systolic == null || diastolic == null) {
@@ -94,7 +96,7 @@ public class FamilyVitalController {
             }
         }
 
-        LocalDateTime measuredAt = parseTime(text(body.get("measuredAt")));
+        LocalDateTime measuredAt = parseTime(text(body.measuredAt()));
         if (measuredAt == null) {
             measuredAt = LocalDateTime.now();
         }
@@ -102,7 +104,7 @@ public class FamilyVitalController {
             return Result.fail("测量时间不能晚于当前时间");
         }
 
-        String note = text(body.get("note"));
+        String note = text(body.note());
         ElderVital vital = new ElderVital();
         vital.setElderId(elderId);
         vital.setVitalType(type);
@@ -312,48 +314,4 @@ public class FamilyVitalController {
         return text.isEmpty() ? null : text;
     }
 
-    private static Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.valueOf(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
-
-    private static Integer toInt(Object value) {
-        if (value instanceof Number number) {
-            return number.intValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Integer.valueOf(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
-
-    private static BigDecimal toDecimal(Object value) {
-        if (value instanceof BigDecimal decimal) {
-            return decimal;
-        }
-        if (value instanceof Number number) {
-            return BigDecimal.valueOf(number.doubleValue());
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return new BigDecimal(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
 }

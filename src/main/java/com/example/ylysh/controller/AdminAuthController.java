@@ -3,9 +3,12 @@ package com.example.ylysh.controller;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.config.JwtUtil;
+import com.example.ylysh.dto.request.AdminAuthChangePasswordRequest;
+import com.example.ylysh.dto.request.AdminAuthLoginRequest;
 import com.example.ylysh.entity.AdminUser;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.AuditLogService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -44,9 +47,9 @@ public class AdminAuthController {
     private final Map<String, Failure> failures = new ConcurrentHashMap<>();
 
     @PostMapping("/login")
-    public Result<Map<String, Object>> login(@RequestBody Map<String, String> body) {
-        String username = body.getOrDefault("username", "").trim();
-        String password = body.getOrDefault("password", "");
+    public Result<Map<String, Object>> login(@Valid @RequestBody AdminAuthLoginRequest body) {
+        String username = body.username() == null ? "" : body.username().trim();
+        String password = body.password() == null ? "" : body.password();
         if (username.isEmpty() || password.isEmpty()) {
             return Result.fail("请输入账号和密码");
         }
@@ -99,13 +102,13 @@ public class AdminAuthController {
      * 管理员修改自己的密码。
      */
     @PutMapping("/password")
-    public Result<Void> changePassword(@RequestBody Map<String, String> body) {
+    public Result<Void> changePassword(@Valid @RequestBody AdminAuthChangePasswordRequest body) {
         AdminUser user = adminUserService.getById(UserContext.getUserId());
         if (user == null) {
             return Result.fail("账号不存在");
         }
-        String oldPassword = body.getOrDefault("oldPassword", "");
-        String newPassword = body.getOrDefault("newPassword", "");
+        String oldPassword = body.oldPassword() == null ? "" : body.oldPassword();
+        String newPassword = body.newPassword() == null ? "" : body.newPassword();
         if (!passwordEncoder.matches(oldPassword, user.getPassword())) {
             return Result.fail("原密码不正确");
         }

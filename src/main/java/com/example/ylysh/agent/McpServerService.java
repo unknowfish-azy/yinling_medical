@@ -147,6 +147,21 @@ public class McpServerService {
         }
         Long elderId = scope.elderId();
         arguments.put("elderId", elderId);
+
+        // 写权限判定必须在这里做一次：confirm=true 只代表调用方确认了意图，
+        // 不代表当前账号对老人有写权限。复用主链路 writeAllowed→canWrite 机制。
+        if (tool.mutating() && !writeAllowed(elderId)) {
+            auditLogService.record("mcp.tools_call.denied", "elder", elderId,
+                    "MCP 写操作被拒：当前账号对该老人无写权限，tool=" + tool.name()
+                            + "（confirm=" + confirmed + "）", elderId);
+            return McpProtocol.toolResult(id,
+                    "「" + tool.title() + "」会写入真实数据，但当前账号对该老人只有查看权限；"
+                            + "请让有写权限的家属或社区端发起。",
+                    true,
+                    Map.of("error", "write_permission_denied", "tool", tool.name(),
+                            "mutating", true));
+        }
+
         Elder elder = elderService.getById(elderId);
         if (elder == null) {
             return McpProtocol.toolResult(id, "老人档案不存在", true, Map.of("error", "elder_not_found"));
@@ -208,6 +223,17 @@ public class McpServerService {
             return new ElderScope(null, "无权访问该老人的数据");
         }
         return new ElderScope(elderId, null);
+    }
+
+    /**
+     * 写权限判定，与主链路 {@code CareAgentService.writeAllowed} 保持一致：
+     * 只有家属角色才可能被降级为「只读」，其余角色沿用既有能力。
+     */
+    private boolean writeAllowed(Long elderId) {
+        if (elderId == null || !UserContext.ROLE_FAMILY.equals(UserContext.getRole())) {
+            return true;
+        }
+        return familyElderService.canWrite(UserContext.getUserId(), elderId);
     }
 
     private List<String> toolNames() {

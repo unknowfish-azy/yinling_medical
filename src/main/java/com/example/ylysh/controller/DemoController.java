@@ -70,15 +70,20 @@ public class DemoController {
             if (date != null && !date.isBlank()) {
                 day = LocalDate.parse(date.trim());
             }
-            return Result.ok(locationService.seedDemoTrail(elder, day));
+            Map<String, Object> data = locationService.seedDemoTrail(elder, day);
+            // 明确返回演示来源标记：轨迹点已写 source='demo'，不计入统计/最新位置口径
+            data.put("sourceType", "demo");
+            data.put("excludedFromStats", true);
+            return Result.ok(data);
         } catch (IllegalArgumentException e) {
             return Result.fail(e.getMessage());
         }
     }
 
     /**
-     * 模拟老人走出电子围栏：上报一个距家约 1.2 公里的定位点，
-     * 触发家属告警与社区「疑似走失」高风险工单。
+     * 模拟老人走出电子围栏：上报一个距家约 1.2 公里的定位点。
+     * 该点以 source='demo' 落库并打演示标记，只用于演示，绝不触发真实家属告警、
+     * 通知与社区「疑似走失」工单。
      */
     @PostMapping("/location-away")
     public Result<Map<String, Object>> simulateLocationAway() {
@@ -87,7 +92,10 @@ public class DemoController {
             return Result.fail("当前账号还没有绑定老人，请先到「老人绑定」页添加");
         }
         try {
-            return Result.ok(locationService.seedDemoAway(elder));
+            Map<String, Object> data = locationService.seedDemoAway(elder);
+            data.put("sourceType", "demo");
+            data.put("excludedFromStats", true);
+            return Result.ok(data);
         } catch (IllegalArgumentException e) {
             return Result.fail(e.getMessage());
         }

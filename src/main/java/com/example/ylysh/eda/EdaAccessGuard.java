@@ -54,6 +54,29 @@ public class EdaAccessGuard {
         return elderId;
     }
 
+    /**
+     * 校验当前登录身份能否对该老人执行「写任务」（创建会调用写工具的任务、确认高风险步骤）。
+     * <p>
+     * 查看权限不等于写权限：只读成员（canWrite=false）可以提只读问题，
+     * 但不能创建/确认会写入数据的任务。判定必须落在绑定关系本身的 canWrite 上，
+     * 不能因为 task.userId 是提交人就默认可写。
+     *
+     * @return 最终生效的 elderId
+     */
+    public Long requireWriteScope(Long elderId) {
+        Long effectiveElderId = requireSubmitScope(elderId);
+        if (UserContext.isElder()) {
+            return effectiveElderId;
+        }
+        Long userId = UserContext.getUserId();
+        if (!familyElderService.canWrite(userId, effectiveElderId)) {
+            throw new IllegalStateException(
+                    "当前账号对该老人只有查看权限，不能提交会写入数据的任务；"
+                            + "如需开药、改计划等写操作，请由有写权限的家属发起");
+        }
+        return effectiveElderId;
+    }
+
     /** 查看任务：本人、本人绑定的老人、或管理员 */
     public void requireViewScope(Long userId, Long elderId) {
         if (UserContext.isAdmin()) {

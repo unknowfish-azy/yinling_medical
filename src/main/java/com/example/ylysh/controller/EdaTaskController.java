@@ -1,5 +1,7 @@
 package com.example.ylysh.controller;
 
+import com.example.ylysh.agent.AgentIntentPlanner;
+import com.example.ylysh.agent.AgentTool;
 import com.example.ylysh.common.RateLimitService;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
@@ -71,7 +73,11 @@ public class EdaTaskController {
             if (question.length() > 1000) {
                 return Result.fail("内容过长，请控制在 1000 字以内");
             }
-            Long elderId = accessGuard.requireSubmitScope(request.elderId());
+            // 只读问题（如「血压最近怎么样」）不要求写权限；含新增/修改/删除意图的按写任务处理，
+            // 创建时就拦截只读成员，避免进入规划后再失败。
+            Long elderId = isWriteIntent(question)
+                    ? accessGuard.requireWriteScope(request.elderId())
+                    : accessGuard.requireSubmitScope(request.elderId());
             String scene = request.scene() == null || request.scene().isBlank() ? "care.qa" : request.scene();
 
             Map<String, Object> input = new LinkedHashMap<>();
@@ -148,12 +154,24 @@ public class EdaTaskController {
             return Result.fail("任务不存在");
         }
         try {
-            accessGuard.requireViewScope(task.getUserId(), task.getElderId());
+            // 待确认步骤一定是高风险（写）步骤：确认即代表同意写入，必须校验写权限，
+            // 不能只校验查看范围。权限按当前登录账号判定，而不是沿用 task.userId。
+            accessGuard.requireWriteScope(task.getElderId());
             taskService.confirm(task, "user:" + UserContext.getUserId());
             return Result.ok(summary(taskService.find(taskNo)));
         } catch (IllegalStateException e) {
             return Result.fail(e.getMessage());
         }
+    }
+
+    /** 判断问题是否包含写意图（新增/修改/删除等 mutating 工具），只读问题返回 false。 */
+    private boolean isWriteIntent(String question) {
+        for (String toolName : AgentIntentPlanner.tools(question)) {
+            if (AgentTool.MUTATING_TOOLS.contains(toolName)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String toJson(Object value) {

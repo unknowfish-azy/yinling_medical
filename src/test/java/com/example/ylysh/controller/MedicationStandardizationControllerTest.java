@@ -1,6 +1,7 @@
 package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
+import com.example.ylysh.dto.request.MedicationNormalizeRequest;
 import com.example.ylysh.service.ocr.DrugStandardizationResult;
 import com.example.ylysh.service.ocr.DrugStandardizationService;
 import org.junit.jupiter.api.DisplayName;
@@ -30,7 +31,7 @@ class MedicationStandardizationControllerTest {
     @Test
     @DisplayName("空药名返回参数错误，不调用标准化")
     void blankNameRejected() {
-        Result<DrugStandardizationResult> result = controller.normalize(Map.of("name", "  "));
+        Result<DrugStandardizationResult> result = controller.normalize(new MedicationNormalizeRequest("  "));
 
         assertEquals(1, result.getCode());
         verifyNoInteractions(standardizationService);
@@ -44,7 +45,7 @@ class MedicationStandardizationControllerTest {
                 null, null, null, null);
         when(standardizationService.standardize("未知药")).thenReturn(expected);
 
-        Result<DrugStandardizationResult> result = controller.normalize(Map.of("name", "未知药"));
+        Result<DrugStandardizationResult> result = controller.normalize(new MedicationNormalizeRequest("未知药"));
 
         assertEquals(0, result.getCode());
         assertEquals("UNSTANDARDIZED", result.getData().status());

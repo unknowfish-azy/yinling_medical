@@ -3,12 +3,14 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.FamilyMessageLeaveRequest;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.ElderFamilyMessage;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.ElderFamilyMessageService;
 import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.FamilyElderService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,9 +47,9 @@ public class FamilyMessageController {
     private final AuditLogService auditLogService;
 
     @PostMapping
-    public Result<Void> leave(@RequestBody Map<String, Object> body) {
-        Long elderId = toLong(body.get("elderId"));
-        String content = body.get("content") == null ? "" : String.valueOf(body.get("content")).trim();
+    public Result<Void> leave(@Valid @RequestBody FamilyMessageLeaveRequest body) {
+        Long elderId = body.elderId();
+        String content = body.content() == null ? "" : body.content().trim();
         if (elderId == null) {
             return Result.fail("请选择要留言的老人");
         }
@@ -101,17 +103,4 @@ public class FamilyMessageController {
         return Result.ok(data);
     }
 
-    private Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.valueOf(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
 }

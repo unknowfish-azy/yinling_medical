@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalTime;
@@ -37,7 +38,11 @@ class MedicationPlanVersioningServiceTest {
         when(mapper.selectById(1L)).thenReturn(before, after);
         when(mapper.updateById(any(MedicationPlan.class))).thenReturn(1);
 
-        MedicationPlanServiceImpl service = new MedicationPlanServiceImpl(versionMapper, new ObjectMapper());
+        @SuppressWarnings("unchecked")
+        ObjectProvider<DoseCheckService> doseCheckProvider = mock(ObjectProvider.class);
+        when(doseCheckProvider.getIfAvailable()).thenReturn(null);
+        MedicationPlanServiceImpl service = new MedicationPlanServiceImpl(
+                versionMapper, new ObjectMapper(), doseCheckProvider, mock(DrugKnowledgeService.class));
         ReflectionTestUtils.setField(service, "baseMapper", mapper);
 
         MedicationPlan patch = new MedicationPlan();

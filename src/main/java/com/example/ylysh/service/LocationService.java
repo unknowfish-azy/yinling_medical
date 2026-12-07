@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -66,6 +67,11 @@ public class LocationService {
     private static final long FENCE_ALERT_COOLDOWN_MILLIS = 30 * 60 * 1000L;
     /** 电子围栏默认半径（米） */
     private static final int DEFAULT_FENCE_RADIUS = 800;
+    /** 演示/模拟来源的定位点：只落库演示，统计、最新位置与围栏状态口径需排除 */
+    public static final String DEMO_SOURCE = ElderLocationPoint.SOURCE_DEMO;
+    /** 伪造同意主体黑名单：不得写入「演示/模拟/默认」等占位授权人 */
+    private static final List<String> FORBIDDEN_CONSENT_TOKENS =
+            List.of("演示", "模拟", "demo", "test", "测试", "默认", "未知", "占位");
     /** 演示用默认家庭坐标（北京朝阳公园附近） */
     private static final double DEFAULT_HOME_LNG = 116.4815;
     private static final double DEFAULT_HOME_LAT = 39.9905;
@@ -91,6 +97,16 @@ public class LocationService {
      * 设备上报定位：valueText 格式为 "lng,lat[,accuracy[,speed[,address]]]"。
      */
     public ReportResult ingest(Long elderId, String deviceSn, String valueText, Integer battery) {
+        return ingest(elderId, deviceSn, valueText, battery, false);
+    }
+
+    /**
+     * IoT 事件入口的位置上报重载。
+     *
+     * @param demo true 表示来自模拟器/演示流程：写入 source='demo' 的演示点，
+     *             只落库用于演示链路自检，不参与最新位置、围栏告警与统计口径
+     */
+    public ReportResult ingest(Long elderId, String deviceSn, String valueText, Integer battery, boolean demo) {
         if (valueText == null || valueText.isBlank()) {
             throw new IllegalArgumentException("缺少定位数据 valueText");
         }
@@ -104,7 +120,8 @@ public class LocationService {
             Integer accuracy = parts.length > 2 && !parts[2].isBlank() ? Integer.valueOf(parts[2].trim()) : null;
             Double speed = parts.length > 3 && !parts[3].isBlank() ? Double.valueOf(parts[3].trim()) : null;
             String address = parts.length > 4 ? parts[4].trim() : null;
-            return report(elderId, deviceSn, lng, lat, accuracy, speed, "gps", address, battery);
+            return report(elderId, deviceSn, lng, lat, accuracy, speed,
+                    demo ? DEMO_SOURCE : "gps", address, battery);
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException("定位数据包含非法数字：" + valueText);
         }
@@ -128,9 +145,13 @@ public class LocationService {
             throw new IllegalArgumentException("经纬度超出合法范围");
         }
         ElderLocationSetting setting = settingOf(elderId);
-        if (Integer.valueOf(0).equals(setting.getEnabled())) {
-            return new ReportResult(null, "老人已关闭定位上报，本次定位不记录", false);
+        // E-R6：仅「开关开启 + 真实授权主体 + 授权时间」才视为有效同意；
+        // 兼容存量行里「家属默认授权（演示）」这类伪造同意——一律按未授权处理。
+        if (!hasValidConsent(setting)) {
+            return new ReportResult(null,
+                    "尚未取得有效定位授权（需老人本人或合法代理确认），本次定位不记录", false);
         }
+        boolean demo = DEMO_SOURCE.equals(source);
 
         LocalDateTime now = LocalDateTime.now();
         ElderLocationPoint last = latestPoint(elderId);
@@ -157,8 +178,11 @@ public class LocationService {
         pointMapper.insert(point);
 
         Elder elder = elderService.getById(elderId);
-        boolean alert = checkFence(elder, point);
-        return new ReportResult(point, alert ? "定位已记录，并触发电子围栏越界告警" : "定位已记录", alert);
+        // 演示/模拟来源只落库演示点：不判定越界、不通知家属、不派社区工单、不推送
+        boolean alert = !demo && checkFence(elder, point);
+        String message = demo ? "演示定位已记录并标记 source=demo，未触发真实告警与工单"
+                : (alert ? "定位已记录，并触发电子围栏越界告警" : "定位已记录");
+        return new ReportResult(point, message, alert);
     }
 
     /**
@@ -174,6 +198,9 @@ public class LocationService {
                 .eq(ElderLocationPoint::getElderId, elderId)
                 .ge(ElderLocationPoint::getRecordTime, start)
                 .lt(ElderLocationPoint::getRecordTime, end)
+                // 轨迹统计口径排除演示/模拟定位点，避免污染里程、外出时长与停留点指标
+                .and(w -> w.isNull(ElderLocationPoint::getSource)
+                        .or().ne(ElderLocationPoint::getSource, DEMO_SOURCE))
                 .orderByAsc(ElderLocationPoint::getRecordTime));
 
         double homeLng = elder != null && elder.getHomeLng() != null
@@ -309,7 +336,8 @@ public class LocationService {
     /** 有轨迹的日期列表 */
     public List<Map<String, Object>> days(Long elderId, int days) {
         int span = Math.min(Math.max(days, 1), 90);
-        List<Map<String, Object>> rows = pointMapper.countByDay(elderId, LocalDate.now().minusDays(span).atStartOfDay());
+        List<Map<String, Object>> rows = pointMapper.countByDay(elderId,
+                LocalDate.now().minusDays(span).atStartOfDay(), DEMO_SOURCE);
         List<Map<String, Object>> data = new ArrayList<>();
         for (Map<String, Object> row : rows) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -477,10 +505,12 @@ public class LocationService {
         }
         setting = new ElderLocationSetting();
         setting.setElderId(elderId);
-        setting.setEnabled(1);
+        // E-R6：定位采集默认关闭；不得写入「家属默认授权（演示）」等伪造同意主体。
+        // 只有老人在设置页显式开启并记录真实授权人后，才开始采集与入库。
+        setting.setEnabled(0);
+        setting.setConsentBy(null);
+        setting.setConsentTime(null);
         setting.setRetainDays(DEFAULT_RETAIN_DAYS);
-        setting.setConsentBy("家属默认授权（演示）");
-        setting.setConsentTime(LocalDateTime.now());
         setting.setUpdateTime(LocalDateTime.now());
         settingMapper.insert(setting);
         return setting;
@@ -489,17 +519,53 @@ public class LocationService {
     public ElderLocationSetting updateSetting(Long elderId, Boolean enabled, String consentBy) {
         ElderLocationSetting setting = settingOf(elderId);
         if (enabled != null) {
+            if (Boolean.TRUE.equals(enabled)) {
+                // 开启前必须填写真实授权人（老人本人或合法代理），拒绝演示/模拟/默认类占位主体
+                String subject = consentBy == null || consentBy.isBlank()
+                        ? "老人本人" : truncate(consentBy, 60).trim();
+                if (!isValidConsentSubject(subject)) {
+                    throw new IllegalArgumentException(
+                            "请填写真实授权人（老人本人或合法代理），不得使用「演示/模拟/默认」等占位同意主体");
+                }
+                setting.setConsentBy(subject);
+                setting.setConsentTime(LocalDateTime.now());
+            }
             setting.setEnabled(enabled ? 1 : 0);
-            setting.setConsentBy(enabled
-                    ? (consentBy == null || consentBy.isBlank() ? "老人本人" : truncate(consentBy, 60))
-                    : setting.getConsentBy());
-            setting.setConsentTime(LocalDateTime.now());
         }
         setting.setUpdateTime(LocalDateTime.now());
         settingMapper.updateById(setting);
         auditLogService.record("location.setting.update", "elder", elderId,
                 Boolean.TRUE.equals(enabled) ? "开启定位上报" : "关闭定位上报", elderId);
         return setting;
+    }
+
+    /** 是否为有效定位授权：开关开启 + 真实授权主体 + 授权时间（兼容清理存量伪造行）。 */
+    public static boolean hasValidConsent(ElderLocationSetting setting) {
+        return setting != null
+                && Integer.valueOf(1).equals(setting.getEnabled())
+                && isValidConsentSubject(setting.getConsentBy())
+                && setting.getConsentTime() != null;
+    }
+
+    /**
+     * 授权主体校验：非空、长度受限，且不得包含「演示/模拟/默认/测试/demo/test」等占位词。
+     * 真正的身份绑定（本人核验 / 亲属关系与代理凭证）需待迁移到同意记录表后实现。
+     */
+    public static boolean isValidConsentSubject(String consentBy) {
+        if (consentBy == null) {
+            return false;
+        }
+        String value = consentBy.trim();
+        if (value.isEmpty() || value.length() > 60) {
+            return false;
+        }
+        String lower = value.toLowerCase(Locale.ROOT);
+        for (String token : FORBIDDEN_CONSENT_TOKENS) {
+            if (lower.contains(token.toLowerCase(Locale.ROOT))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 清理超过保留期的定位点，返回删除条数 */
@@ -538,8 +604,10 @@ public class LocationService {
             throw new IllegalArgumentException("老人不存在");
         }
         ElderLocationSetting setting = settingOf(elder.getId());
-        if (Integer.valueOf(0).equals(setting.getEnabled())) {
-            throw new IllegalArgumentException("该老人已关闭定位上报，请先在老人端或隐私设置中开启");
+        // 演示轨迹同样需要真实授权；不得借「演示」名义绕过 E-R6 同意要求
+        if (!hasValidConsent(setting)) {
+            throw new IllegalArgumentException(
+                    "该老人尚未取得有效定位授权，请先由本人或合法代理在设置中显式开启并记录真实授权人");
         }
         LocalDate day = date == null ? LocalDate.now() : date;
         LocalDateTime start = day.atStartOfDay();
@@ -646,8 +714,9 @@ public class LocationService {
         double lng = homeLng + 0.0125;
         double lat = homeLat + 0.0045;
         fenceAlertAt.remove(elder.getId());
+        // 演示越界点以 source=demo 上报：只落库并标记，绝不触发真实越界告警、通知与社区工单
         ReportResult result = report(elder.getId(), "DEMO-TRACE", BigDecimal.valueOf(lng), BigDecimal.valueOf(lat),
-                12, 1.2, "gps", "朝阳区东四环中路辅路（演示越界位置）", 76);
+                12, 1.2, DEMO_SOURCE, "朝阳区东四环中路辅路（演示越界位置）", 76);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("elderId", elder.getId());
         data.put("elderName", elder.getName());
@@ -686,7 +755,8 @@ public class LocationService {
         point.setLat(BigDecimal.valueOf(lat).setScale(6, RoundingMode.HALF_UP));
         point.setAccuracy(6 + (int) (Math.random() * 8));
         point.setSpeed(BigDecimal.valueOf(speed).setScale(2, RoundingMode.HALF_UP));
-        point.setSource("gps");
+        // 演示轨迹点统一打 demo 来源标记，统计/最新位置/围栏状态口径据此排除
+        point.setSource(DEMO_SOURCE);
         point.setAddress(address);
         point.setBattery(Math.max(45, battery));
         point.setRecordTime(time);
@@ -698,6 +768,9 @@ public class LocationService {
     private ElderLocationPoint latestPoint(Long elderId) {
         return pointMapper.selectOne(Wrappers.<ElderLocationPoint>lambdaQuery()
                 .eq(ElderLocationPoint::getElderId, elderId)
+                // 「最新位置」与围栏状态口径排除演示/模拟点，避免演示数据覆盖真实实时状态
+                .and(w -> w.isNull(ElderLocationPoint::getSource)
+                        .or().ne(ElderLocationPoint::getSource, DEMO_SOURCE))
                 .orderByDesc(ElderLocationPoint::getRecordTime)
                 .last("LIMIT 1"));
     }

@@ -4,9 +4,12 @@ import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.config.CommunityLoginGuard;
 import com.example.ylysh.config.JwtUtil;
+import com.example.ylysh.dto.request.CommunityAuthChangePasswordRequest;
+import com.example.ylysh.dto.request.CommunityAuthLoginRequest;
 import com.example.ylysh.entity.CommunityUser;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.CommunityUserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -39,9 +42,9 @@ public class CommunityAuthController {
      * 社区账号登录：连续失败 5 次锁定 10 分钟，避免弱口令被暴力尝试。
      */
     @PostMapping("/login")
-    public Result<Map<String, Object>> login(@RequestBody Map<String, String> body) {
-        String username = body.getOrDefault("username", "").trim();
-        String password = body.getOrDefault("password", "");
+    public Result<Map<String, Object>> login(@Valid @RequestBody CommunityAuthLoginRequest body) {
+        String username = body.username() == null ? "" : body.username().trim();
+        String password = body.password() == null ? "" : body.password();
         if (username.isEmpty() || password.isEmpty()) {
             return Result.fail("请输入账号和密码");
         }
@@ -84,13 +87,13 @@ public class CommunityAuthController {
      * 修改密码：校验原密码，新密码需至少 8 位且同时包含字母与数字。
      */
     @PostMapping("/password")
-    public Result<Void> changePassword(@RequestBody Map<String, String> body) {
+    public Result<Void> changePassword(@Valid @RequestBody CommunityAuthChangePasswordRequest body) {
         CommunityUser user = communityUserService.getById(UserContext.getUserId());
         if (user == null) {
             return Result.fail("账号不存在");
         }
-        String oldPassword = body.getOrDefault("oldPassword", "");
-        String newPassword = body.getOrDefault("newPassword", "");
+        String oldPassword = body.oldPassword() == null ? "" : body.oldPassword();
+        String newPassword = body.newPassword() == null ? "" : body.newPassword();
         if (!passwordEncoder.matches(oldPassword, user.getPassword())) {
             return Result.fail("原密码不正确");
         }

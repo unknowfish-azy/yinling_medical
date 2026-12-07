@@ -50,7 +50,9 @@ async function simulate(device, eventType, valueInt, valueText) {
       deviceSn: device.deviceSn,
       eventType,
       valueInt,
-      valueText
+      valueText,
+      // H-R1：模拟器上报统一携带来源标记，后端据此只落流水、不触发真实告警/工单/推送
+      sourceType: 'demo'
     })
     if (body?.code !== 0) {
       ElMessage.error(body?.message || '上报失败')
@@ -63,7 +65,11 @@ async function simulate(device, eventType, valueInt, valueText) {
       return
     }
     lastResult.value = { ...data, eventType }
-    ElMessage.success('设备上报成功，联动规则已执行')
+    if (data.demo) {
+      ElMessage.success(data.message || '演示上报成功：仅记录流水，未触发真实告警/工单/推送')
+    } else {
+      ElMessage.success('设备上报成功，联动规则已执行')
+    }
     await load()
   } catch {
     // 拦截器已提示
@@ -94,7 +100,9 @@ async function generateTrail() {
       ElMessage.error(body?.message || '生成失败')
       return
     }
-    ElMessage.success(`已生成 ${body.data.createdPoints} 个定位点，可到「老人定位轨迹」页查看`)
+    ElMessage.success(
+      `已生成 ${body.data.createdPoints} 个演示定位点（source=demo）：仅作链路演示，不计入统计与实时位置口径`
+    )
     await load()
   } catch {
     // 拦截器已提示
@@ -113,9 +121,7 @@ async function simulateAwayFence() {
       return
     }
     ElMessage.success(
-      body.data.alertTriggered
-        ? '已触发围栏越界：家属已收到告警，社区已生成高风险工单'
-        : '定位已上报（未触发告警，请确认围栏已启用）'
+      '演示越界点已记录并标记 source=demo：不会触发真实家属告警、通知与社区工单'
     )
     await load()
   } catch {
@@ -146,7 +152,7 @@ onMounted(load)
       <div>
         <h2>IoT 设备模拟器</h2>
         <p class="sub">
-          模拟真实智能药盒与手环上报：开盒自动核销待确认用药；心率异常、跌倒、SOS 会实时推送家属并自动生成社区工单；手环定位可生成一天轨迹，走出电子围栏触发走失预警。
+          模拟真实智能药盒与手环上报，统一携带 <b>sourceType=demo</b> 来源标记：仅记录事件流水用于演示，不触发真实告警、社区工单与家属推送，也不计入统计指标。心率/跌倒/SOS 的真实联动请在已授权的真实设备上验证。
         </p>
       </div>
       <div class="head-actions">
@@ -302,7 +308,8 @@ onMounted(load)
   "deviceSn": "BAND-WXL-001",
   "eventType": "heart_rate",
   "valueInt": 132,
-  "valueText": "心率异常"
+  "valueText": "心率异常",
+  "sourceType": "demo"   // real | demo | simulated；演示来源不触发真实联动与统计
 }</pre>
         </div>
       </div>

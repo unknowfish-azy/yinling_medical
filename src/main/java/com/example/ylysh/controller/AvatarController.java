@@ -7,12 +7,14 @@ import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.MedicationPlan;
 import com.example.ylysh.entity.VoiceRecord;
+import com.example.ylysh.dto.request.AvatarBroadcastRequest;
 import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.HuaweiCloudService;
 import com.example.ylysh.service.MedicationPlanService;
 import com.example.ylysh.service.VoiceRecordService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -55,11 +57,11 @@ public class AvatarController {
      * type=remind 用药提醒（默认），comfort 紧急安抚，custom 自定义文案。
      */
     @PostMapping("/broadcast")
-    public Result<Map<String, Object>> broadcast(@RequestBody(required = false) Map<String, String> body) {
-        String type = body == null || body.get("type") == null ? "remind" : body.get("type");
+    public Result<Map<String, Object>> broadcast(@RequestBody(required = false) @Valid AvatarBroadcastRequest body) {
+        String type = body == null || body.type() == null ? "remind" : body.type();
         String text = switch (type) {
             case "comfort" -> "别着急，家属已经收到消息了。您先慢慢坐下，深呼吸，有不舒服就再按一次呼救。";
-            case "custom" -> customText(body.get("text"));
+            case "custom" -> customText(body.text());
             default -> remindText();
         };
 

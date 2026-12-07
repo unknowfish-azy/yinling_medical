@@ -2,11 +2,17 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.ElderNurseChatRequest;
+import com.example.ylysh.dto.request.ElderNurseFeedbackRequest;
+import com.example.ylysh.dto.request.ElderNurseFollowUpRequest;
+import com.example.ylysh.dto.request.ElderNurseSkipRequest;
+import com.example.ylysh.dto.request.ElderNurseSnoozeRequest;
 import com.example.ylysh.entity.OperationIdempotency;
 import com.example.ylysh.service.ElderNurseService;
 import com.example.ylysh.service.IdempotencyService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,20 +50,20 @@ public class ElderNurseController {
 
     /** 一次对话：body: { message, sessionId? } */
     @PostMapping("/chat")
-    public Result<Map<String, Object>> chat(@RequestBody(required = false) Map<String, Object> body) {
-        if (body == null || body.get("message") == null) {
+    public Result<Map<String, Object>> chat(@RequestBody(required = false) @Valid ElderNurseChatRequest body) {
+        if (body == null || body.message() == null) {
             return Result.fail("请说一句话，我再帮您");
         }
-        String message = String.valueOf(body.get("message"));
-        String sessionId = body.get("sessionId") == null ? null : String.valueOf(body.get("sessionId"));
+        String message = String.valueOf(body.message());
+        String sessionId = body.sessionId() == null ? null : String.valueOf(body.sessionId());
         return Result.ok(elderNurseService.chat(message, sessionId));
     }
 
     /** 延后提醒：body: { recordId, minutes? } */
     @PostMapping("/snooze")
-    public Result<Map<String, Object>> snooze(@RequestBody Map<String, Object> body) {
+    public Result<Map<String, Object>> snooze(@Valid @RequestBody ElderNurseSnoozeRequest body) {
         try {
-            return Result.ok(elderNurseService.snooze(toLong(body.get("recordId")), toInt(body.get("minutes"))));
+            return Result.ok(elderNurseService.snooze(body.recordId(), body.minutes()));
         } catch (IllegalStateException e) {
             return Result.fail(e.getMessage());
         }
@@ -65,11 +71,10 @@ public class ElderNurseController {
 
     /** 主动跳过：body: { recordId, reason?, idempotencyKey? } */
     @PostMapping("/skip")
-    public Result<Map<String, Object>> skip(@RequestBody Map<String, Object> body) {
-        Long recordId = toLong(body.get("recordId"));
+    public Result<Map<String, Object>> skip(@Valid @RequestBody ElderNurseSkipRequest body) {
+        Long recordId = body.recordId();
         Long elderId = UserContext.getUserId();
-        String idempotencyKey = body.get("idempotencyKey") == null
-                ? null : String.valueOf(body.get("idempotencyKey"));
+        String idempotencyKey = body.idempotencyKey();
         Map<String, Object> cached = cachedSkipResult(elderId, recordId, idempotencyKey);
         if (cached != null) {
             return Result.ok(withIdempotent(cached));
@@ -82,7 +87,7 @@ public class ElderNurseController {
                     : Result.fail("这次操作正在处理，请稍后再看结果");
         }
         try {
-            String reason = body.get("reason") == null ? null : String.valueOf(body.get("reason"));
+            String reason = body.reason();
             Map<String, Object> data = elderNurseService.skip(recordId, reason);
             completeSkip(claimId, data);
             return Result.ok(data);
@@ -94,18 +99,17 @@ public class ElderNurseController {
 
     /** 用药后随访：body: { recordId?, uncomfortable, feeling? } */
     @PostMapping("/follow-up")
-    public Result<Map<String, Object>> followUp(@RequestBody Map<String, Object> body) {
-        boolean uncomfortable = Boolean.TRUE.equals(body.get("uncomfortable"))
-                || "true".equalsIgnoreCase(String.valueOf(body.get("uncomfortable")));
-        String feeling = body.get("feeling") == null ? null : String.valueOf(body.get("feeling"));
-        return Result.ok(elderNurseService.followUp(toLong(body.get("recordId")), uncomfortable, feeling));
+    public Result<Map<String, Object>> followUp(@Valid @RequestBody ElderNurseFollowUpRequest body) {
+        boolean uncomfortable = Boolean.TRUE.equals(body.uncomfortable());
+        String feeling = body.feeling();
+        return Result.ok(elderNurseService.followUp(body.recordId(), uncomfortable, feeling));
     }
 
     /** 满意度：body: { interactionId, rating 1~3 } */
     @PostMapping("/feedback")
-    public Result<Void> feedback(@RequestBody Map<String, Object> body) {
+    public Result<Void> feedback(@Valid @RequestBody ElderNurseFeedbackRequest body) {
         try {
-            elderNurseService.feedback(toLong(body.get("interactionId")), toInt(body.get("rating")));
+            elderNurseService.feedback(body.interactionId(), body.rating());
             return Result.ok();
         } catch (IllegalStateException e) {
             return Result.fail(e.getMessage());

@@ -2,8 +2,11 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.ElderLocationReportRequest;
+import com.example.ylysh.dto.request.ElderLocationUpdateSettingRequest;
 import com.example.ylysh.entity.ElderLocationSetting;
 import com.example.ylysh.service.LocationService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,12 +46,12 @@ public class ElderLocationController {
 
     /** 老人用手机浏览器上报一次当前位置 */
     @PostMapping("/report")
-    public Result<Map<String, Object>> report(@RequestBody Map<String, Object> body) {
+    public Result<Map<String, Object>> report(@Valid @RequestBody ElderLocationReportRequest body) {
         Long elderId = UserContext.getUserId();
-        BigDecimal lng = decimalValue(body.get("lng"));
-        BigDecimal lat = decimalValue(body.get("lat"));
-        Integer accuracy = intValue(body.get("accuracy"));
-        String address = body.get("address") == null ? null : String.valueOf(body.get("address"));
+        BigDecimal lng = body.lng();
+        BigDecimal lat = body.lat();
+        Integer accuracy = body.accuracy();
+        String address = body.address();
         try {
             var result = locationService.report(elderId, "ELDER-APP", lng, lat, accuracy,
                     null, "manual", address, null);
@@ -74,8 +77,8 @@ public class ElderLocationController {
 
     /** 开启或关闭定位上报 */
     @PutMapping("/setting")
-    public Result<ElderLocationSetting> updateSetting(@RequestBody Map<String, Object> body) {
-        Object enabled = body.get("enabled");
+    public Result<ElderLocationSetting> updateSetting(@Valid @RequestBody ElderLocationUpdateSettingRequest body) {
+        String enabled = body.enabled();
         if (enabled == null) {
             return Result.fail("缺少 enabled 参数");
         }

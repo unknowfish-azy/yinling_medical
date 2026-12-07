@@ -40,6 +40,8 @@ public class IotEventHourlyService {
                        SUM(CASE WHEN canonical_id IS NOT NULL THEN 1 ELSE 0 END)
                 FROM iot_event
                 WHERE create_time >= ? AND create_time < ?
+                  -- 排除演示/模拟来源（dedupe_note 以 [demo] 前缀约定标记），避免污染事件指标
+                  AND (dedupe_note IS NULL OR dedupe_note NOT LIKE '[demo]%')
                 GROUP BY event_type, elder_id
                 ON DUPLICATE KEY UPDATE
                     total = VALUES(total),

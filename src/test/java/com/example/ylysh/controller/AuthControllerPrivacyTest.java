@@ -8,6 +8,9 @@ import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.FamilyUserService;
 import com.example.ylysh.common.RateLimitService;
+import com.example.ylysh.dto.request.AuthConsentPrivacyRequest;
+import com.example.ylysh.dto.request.AuthLoginRequest;
+import com.example.ylysh.dto.request.AuthRegisterRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -58,8 +61,8 @@ class AuthControllerPrivacyTest {
         when(jwtUtil.generateFamily(11L, "newuser")).thenReturn("token");
         when(familyElderService.eldersOf(anyLong())).thenReturn(List.of());
 
-        Result<Map<String, Object>> result = controller.register(Map.of(
-                "username", "newuser", "password", "123456", "nickname", "新用户"));
+        Result<Map<String, Object>> result = controller.register(
+                new AuthRegisterRequest("newuser", "123456", "新用户", null));
 
         assertEquals(0, result.getCode());
         @SuppressWarnings("unchecked")
@@ -75,7 +78,7 @@ class AuthControllerPrivacyTest {
         UserContext.setUserId(7L);
         when(familyUserService.getById(7L)).thenReturn(user);
 
-        Result<Map<String, Object>> result = controller.consentPrivacy(Map.of("version", "2026-12-06"));
+        Result<Map<String, Object>> result = controller.consentPrivacy(new AuthConsentPrivacyRequest("2026-12-06"));
 
         assertEquals(0, result.getCode());
         assertNotNull(user.getPrivacyConsentAt());
@@ -111,7 +114,7 @@ class AuthControllerPrivacyTest {
         when(jwtUtil.generateFamily(9L, "family")).thenReturn("token");
         when(familyElderService.eldersOf(9L)).thenReturn(List.of());
 
-        Result<Map<String, Object>> result = controller.login(Map.of("username", "family", "password", "123456"));
+        Result<Map<String, Object>> result = controller.login(new AuthLoginRequest("family", "123456"));
 
         assertEquals(0, result.getCode());
         @SuppressWarnings("unchecked")

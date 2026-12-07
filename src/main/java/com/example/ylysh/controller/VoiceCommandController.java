@@ -4,6 +4,8 @@ import com.example.ylysh.agent.VoiceCommandService;
 import com.example.ylysh.common.RateLimitService;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.VoiceCommandRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -39,11 +41,22 @@ public class VoiceCommandController {
     private final RateLimitService rateLimitService;
 
     @PostMapping("/command")
-    public Result<Map<String, Object>> command(@RequestBody(required = false) Map<String, Object> body) {
+    public Result<Map<String, Object>> command(@RequestBody(required = false) @Valid VoiceCommandRequest body) {
         if (!allow("agent:voice:" + UserContext.getUserId(), 40)) {
             return Result.fail("语音指令过于频繁，请稍后再试");
         }
-        return Result.ok(voiceCommandService.handle(body));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        if (body != null) {
+            payload.put("text", body.text());
+            payload.put("elderId", body.elderId());
+            payload.put("confirm", body.confirm());
+            payload.put("sessionId", body.sessionId());
+            payload.put("page", body.page());
+            payload.put("pageTitle", body.pageTitle());
+            payload.put("role", body.role());
+            payload.put("pageContext", body.pageContext());
+        }
+        return Result.ok(voiceCommandService.handle(payload));
     }
 
     @PostMapping(value = "/audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

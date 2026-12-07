@@ -9,10 +9,15 @@ import com.example.ylysh.entity.MedicationPlanVersion;
 import com.example.ylysh.mapper.MedicationPlanMapper;
 import com.example.ylysh.mapper.MedicationPlanVersionMapper;
 import com.example.ylysh.service.MedicationPlanDuplicates;
+import com.example.ylysh.service.DoseCheckService;
+import com.example.ylysh.service.DoseRules;
+import com.example.ylysh.service.DrugKnowledgeService;
 import com.example.ylysh.service.MedicationPlanService;
 import com.example.ylysh.service.MedicationPlanVersionDiff;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +29,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MedicationPlanServiceImpl extends ServiceImpl<MedicationPlanMapper, MedicationPlan>
@@ -34,6 +40,9 @@ public class MedicationPlanServiceImpl extends ServiceImpl<MedicationPlanMapper,
 
     private final MedicationPlanVersionMapper versionMapper;
     private final ObjectMapper objectMapper;
+    /** 懒加载，避免与 DoseCheckService 形成构造器循环依赖 */
+    private final ObjectProvider<DoseCheckService> doseCheckServiceProvider;
+    private final DrugKnowledgeService drugKnowledgeService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -43,8 +52,16 @@ public class MedicationPlanServiceImpl extends ServiceImpl<MedicationPlanMapper,
         if (plan.getDosage() != null) {
             plan.setDosage(plan.getDosage().trim());
         }
-        if (plan.getStatus() == null) {
-            plan.setStatus(MedicationPlan.STATUS_ENABLED);
+        // 安全门：新建一律进入「待核方」，禁止直接启用；先做剂量与药品目录校验。
+        // 智能体工具请求 enabled 也会被改写，confirm=true 不能替代权限与复核。
+        Integer requestedStatus = plan.getStatus();
+        boolean withdrawRequested = requestedStatus != null
+                && (requestedStatus == MedicationPlan.STATUS_DISABLED
+                    || requestedStatus == MedicationPlan.STATUS_REJECTED);
+        if (!withdrawRequested) {
+            plan.setStatus(MedicationPlan.STATUS_PENDING_REVIEW);
+            markSafetyCheck(plan, safetyCheck(plan.getElderId(),
+                    plan.getMedicineName(), plan.getDosage()));
         }
         if (plan.getUnitsPerDose() == null) {
             plan.setUnitsPerDose(1);
@@ -169,6 +186,83 @@ public class MedicationPlanServiceImpl extends ServiceImpl<MedicationPlanMapper,
                     + "，from=" + fromVersion + "，to=" + toVersion);
         }
         return new VersionComparison(planId, from, to, MedicationPlanVersionDiff.compare(from, to));
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public MedicationPlan review(Long planId, Long reviewerId, boolean approve, String opinion) {
+        MedicationPlan plan = getById(planId);
+        if (plan == null) {
+            throw new IllegalArgumentException("用药计划不存在：" + planId);
+        }
+        if (plan.getStatus() == null || plan.getStatus() != MedicationPlan.STATUS_PENDING_REVIEW) {
+            throw new IllegalStateException("仅「待核方」计划可复核，当前状态：" + plan.getStatus());
+        }
+        plan.setStatus(approve ? MedicationPlan.STATUS_APPROVED : MedicationPlan.STATUS_REJECTED);
+        String text = "[复核:" + (reviewerId == null ? "unknown" : reviewerId) + "] "
+                + (approve ? "通过" : "驳回")
+                + (opinion == null || opinion.isBlank() ? "" : "：" + opinion);
+        plan.setRemark(appendRemark(plan.getRemark(), text));
+        if (!updateById(plan)) {
+            throw new IllegalStateException("用药计划复核更新失败");
+        }
+        return getById(planId);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public MedicationPlan enable(Long planId, Long operatorId) {
+        MedicationPlan plan = getById(planId);
+        if (plan == null) {
+            throw new IllegalArgumentException("用药计划不存在：" + planId);
+        }
+        if (plan.getStatus() == null || plan.getStatus() != MedicationPlan.STATUS_APPROVED) {
+            throw new IllegalStateException("仅「已核方」计划可启用，当前状态：" + plan.getStatus());
+        }
+        plan.setStatus(MedicationPlan.STATUS_ENABLED);
+        // 置空后由 updateById 写入生效时间，并清空失效时间
+        plan.setEffectiveFrom(null);
+        plan.setEffectiveTo(null);
+        if (!updateById(plan)) {
+            throw new IllegalStateException("用药计划启用失败");
+        }
+        log.info("用药计划已启用：planId={}, operatorId={}", planId, operatorId);
+        return getById(planId);
+    }
+
+    /**
+     * 创建/变更前的安全门：调用剂量校验（含药品目录）。服务不可用时显式返回 unknown，不默认放行。
+     */
+    private Map<String, Object> safetyCheck(Long elderId, String medicineName, String dosage) {
+        DoseCheckService doseCheck = doseCheckServiceProvider.getIfAvailable();
+        if (doseCheck == null) {
+            return Map.of("level", DoseRules.UNKNOWN, "summary", "剂量校验服务不可用，需人工复核");
+        }
+        try {
+            return doseCheck.brief(elderId, medicineName, dosage, null);
+        } catch (Exception e) {
+            log.warn("剂量校验异常，转为待核方：elderId={}, medicine={}, dosage={}",
+                    elderId, medicineName, dosage, e);
+            return Map.of("level", DoseRules.UNKNOWN, "summary", "剂量校验异常：" + e.getMessage());
+        }
+    }
+
+    /** 把校验结论写入备注，便于复核人看到；明确冲突时确保停留在待核方。 */
+    private void markSafetyCheck(MedicationPlan plan, Map<String, Object> result) {
+        if (plan == null || result == null) {
+            return;
+        }
+        String level = String.valueOf(result.getOrDefault("level", DoseRules.UNKNOWN));
+        String summary = String.valueOf(result.getOrDefault("summary", ""));
+        String text = "[安全校验] " + level + (summary.isBlank() ? "" : "：" + summary);
+        plan.setRemark(appendRemark(plan.getRemark(), text));
+        if (DoseRules.BLOCK.equalsIgnoreCase(level)) {
+            plan.setStatus(MedicationPlan.STATUS_PENDING_REVIEW);
+        }
+    }
+
+    private String appendRemark(String remark, String text) {
+        return remark == null || remark.isBlank() ? text : remark + "\n" + text;
     }
 
     private void recordVersion(MedicationPlan plan, String changeType,

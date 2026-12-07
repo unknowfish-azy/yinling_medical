@@ -4,11 +4,16 @@ import com.example.ylysh.common.RateLimitService;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.config.JwtUtil;
+import com.example.ylysh.dto.request.AuthConsentPrivacyRequest;
+import com.example.ylysh.dto.request.AuthElderLoginRequest;
+import com.example.ylysh.dto.request.AuthLoginRequest;
+import com.example.ylysh.dto.request.AuthRegisterRequest;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.FamilyUser;
 import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.FamilyUserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -47,9 +52,9 @@ public class AuthController {
      * 登录：账号 + 密码，成功返回 token 与绑定的老人列表。
      */
     @PostMapping("/login")
-    public Result<Map<String, Object>> login(@RequestBody Map<String, String> body) {
-        String username = body.getOrDefault("username", "").trim();
-        String password = body.getOrDefault("password", "");
+    public Result<Map<String, Object>> login(@Valid @RequestBody AuthLoginRequest body) {
+        String username = body.username() == null ? "" : body.username().trim();
+        String password = body.password() == null ? "" : body.password();
         if (username.isEmpty() || password.isEmpty()) {
             return Result.fail("请输入账号和密码");
         }
@@ -69,10 +74,10 @@ public class AuthController {
      * 注册：注册成功即返回 token，并可按需绑定老人。
      */
     @PostMapping("/register")
-    public Result<Map<String, Object>> register(@RequestBody Map<String, Object> body) {
-        String username = stringValue(body.get("username")).trim();
-        String password = stringValue(body.get("password"));
-        String nickname = stringValue(body.get("nickname")).trim();
+    public Result<Map<String, Object>> register(@Valid @RequestBody AuthRegisterRequest body) {
+        String username = body.username() == null ? "" : body.username().trim();
+        String password = body.password() == null ? "" : body.password();
+        String nickname = body.nickname() == null ? "" : body.nickname().trim();
 
         if (username.length() < 3) {
             return Result.fail("账号至少 3 个字符");
@@ -91,8 +96,8 @@ public class AuthController {
         familyUserService.save(user);
 
         // 注册时可选填绑定码：仅凭码申请，不再接受直接传 elderIds 绑定
-        if (body.get("bindCode") instanceof String bindCode && !bindCode.isBlank()) {
-            familyElderService.bindByCode(user.getId(), bindCode.trim(), "家属");
+        if (body.bindCode() != null && !body.bindCode().isBlank()) {
+            familyElderService.bindByCode(user.getId(), body.bindCode().trim(), "家属");
         }
         return Result.ok(buildLoginResult(user));
     }
@@ -103,12 +108,12 @@ public class AuthController {
      * 只有显式点击"同意"才会调用；注册与登录本身不构成同意。
      */
     @PostMapping("/privacy-consent")
-    public Result<Map<String, Object>> consentPrivacy(@RequestBody(required = false) Map<String, String> body) {
+    public Result<Map<String, Object>> consentPrivacy(@RequestBody(required = false) @Valid AuthConsentPrivacyRequest body) {
         FamilyUser user = familyUserService.getById(UserContext.getUserId());
         if (user == null) {
             return Result.fail("账号不存在");
         }
-        String version = body == null ? "" : stringValue(body.get("version")).trim();
+        String version = body == null ? "" : stringValue(body.version()).trim();
         user.setPrivacyConsentAt(LocalDateTime.now());
         user.setPrivacyVersion(version.isEmpty() ? PRIVACY_VERSION : version);
         familyUserService.updateById(user);
@@ -131,9 +136,9 @@ public class AuthController {
      * 老人端登录：账号 + 密码，成功返回老人端 token 与老人信息。
      */
     @PostMapping("/elder/login")
-    public Result<Map<String, Object>> elderLogin(@RequestBody Map<String, String> body) {
-        String username = body.getOrDefault("username", "").trim();
-        String password = body.getOrDefault("password", "");
+    public Result<Map<String, Object>> elderLogin(@Valid @RequestBody AuthElderLoginRequest body) {
+        String username = body.username() == null ? "" : body.username().trim();
+        String password = body.password() == null ? "" : body.password();
         if (username.isEmpty() || password.isEmpty()) {
             return Result.fail("请输入账号和密码");
         }

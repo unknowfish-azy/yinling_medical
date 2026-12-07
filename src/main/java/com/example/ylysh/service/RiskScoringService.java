@@ -358,11 +358,16 @@ public class RiskScoringService {
                         .eq(IotEvent::getElderId, elderId)
                         .eq(IotEvent::getEventType, "heart_rate")
                         .in(IotEvent::getLevel, List.of("warning", "danger"))
-                        .ge(IotEvent::getCreateTime, from)).intValue();
+                        .ge(IotEvent::getCreateTime, from)
+                        // 风险指标排除演示/模拟来源（[demo] 约定标记）
+                        .and(w -> w.isNull(IotEvent::getDedupeNote)
+                                .or().notLike(IotEvent::getDedupeNote, IotEvent.DEMO_NOTE_PREFIX + "%"))).intValue();
                 falls = iotEventMapper.selectCount(Wrappers.<IotEvent>lambdaQuery()
                         .eq(IotEvent::getElderId, elderId)
                         .eq(IotEvent::getEventType, "fall")
-                        .ge(IotEvent::getCreateTime, from)).intValue();
+                        .ge(IotEvent::getCreateTime, from)
+                        .and(w -> w.isNull(IotEvent::getDedupeNote)
+                                .or().notLike(IotEvent::getDedupeNote, IotEvent.DEMO_NOTE_PREFIX + "%"))).intValue();
             } catch (Exception e) {
                 // 不能把「查询失败」记成「没有异常」：那会把跌倒 3 次的老人算成低风险。
                 // 主评分继续走，但必须留痕并告诉调用方这个维度没有证据
@@ -379,7 +384,11 @@ public class RiskScoringService {
                 List<ElderLocationPoint> points = locationPointMapper.selectList(
                         Wrappers.<ElderLocationPoint>lambdaQuery()
                                 .eq(ElderLocationPoint::getElderId, elderId)
-                                .ge(ElderLocationPoint::getRecordTime, from));
+                                .ge(ElderLocationPoint::getRecordTime, from)
+                                // 夜间外出维度排除演示/模拟定位点
+                                .and(w -> w.isNull(ElderLocationPoint::getSource)
+                                        .or().ne(ElderLocationPoint::getSource,
+                                                ElderLocationPoint.SOURCE_DEMO)));
                 for (ElderLocationPoint point : points) {
                     if (point.getRecordTime() == null) {
                         continue;
@@ -424,12 +433,14 @@ public class RiskScoringService {
                                 .eq("event_type", "heart_rate")
                                 .in("level", List.of("warning", "danger"))
                                 .ge("create_time", from)
+                                .apply("(dedupe_note IS NULL OR dedupe_note NOT LIKE '[demo]%')")
                                 .groupBy("elder_id")), heart);
                 fillCounts(iotEventMapper.selectMaps(Wrappers.<IotEvent>query()
                                 .select("elder_id", "COUNT(*) AS cnt")
                                 .in("elder_id", ids)
                                 .eq("event_type", "fall")
                                 .ge("create_time", from)
+                                .apply("(dedupe_note IS NULL OR dedupe_note NOT LIKE '[demo]%')")
                                 .groupBy("elder_id")), falls);
             } catch (Exception e) {
                 // 与单老人版一致：查询失败不能记成「没有异常」，整批标记不可用
@@ -446,7 +457,10 @@ public class RiskScoringService {
                 List<ElderLocationPoint> points = locationPointMapper.selectList(
                         Wrappers.<ElderLocationPoint>lambdaQuery()
                                 .in(ElderLocationPoint::getElderId, ids)
-                                .ge(ElderLocationPoint::getRecordTime, from));
+                                .ge(ElderLocationPoint::getRecordTime, from)
+                                .and(w -> w.isNull(ElderLocationPoint::getSource)
+                                        .or().ne(ElderLocationPoint::getSource,
+                                                ElderLocationPoint.SOURCE_DEMO)));
                 Map<Long, Set<LocalDate>> nightDates = new HashMap<>();
                 for (ElderLocationPoint point : points) {
                     if (point.getRecordTime() == null) {

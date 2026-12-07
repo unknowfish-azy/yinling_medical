@@ -2,9 +2,11 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.FamilyCareAddNoteRequest;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.FamilyCareService;
 import com.example.ylysh.service.FamilyElderService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,10 +40,10 @@ public class FamilyCareController {
     }
 
     @PostMapping("/notes")
-    public Result<Void> addNote(@RequestBody Map<String, Object> body) {
-        Long elderId = toLong(body.get("elderId"));
-        String content = body.get("content") == null ? "" : String.valueOf(body.get("content"));
-        String type = body.get("type") == null ? null : String.valueOf(body.get("type"));
+    public Result<Void> addNote(@Valid @RequestBody FamilyCareAddNoteRequest body) {
+        Long elderId = body.elderId();
+        String content = body.content() == null ? "" : body.content();
+        String type = body.type();
         if (elderId == null || !familyCareService.accessible(UserContext.getUserId(), elderId)) {
             return Result.fail("只能为已绑定的老人记录交班信息");
         }
@@ -65,19 +67,5 @@ public class FamilyCareController {
             return Result.fail("无权查看该老人的报平安记录");
         }
         return Result.ok(familyCareService.checkinViews(elderId, Math.min(30, Math.max(1, days))));
-    }
-
-    private Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.valueOf(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
     }
 }

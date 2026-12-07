@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -54,6 +55,23 @@ public class GlobalExceptionHandler {
                 .findFirst()
                 .map(violation -> violation.getMessage())
                 .orElse("请求参数不合法");
+        return Result.fail(message);
+    }
+
+    /**
+     * {@code @RequestBody} + {@code @Valid} 校验失败（B-R1：请求体强类型化后统一走这里）。
+     * <p>
+     * 返回真实 400，并给出字段级提示；否则会落到兜底分支变成 200 + 「服务暂时不可用」，
+     * 前端既拿不到具体原因，也会把参数错误误判成服务端故障。
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleMethodArgumentNotValid(MethodArgumentNotValidException exception) {
+        String message = exception.getBindingResult().getFieldErrors().stream()
+                .findFirst()
+                .map(FieldError::getDefaultMessage)
+                .orElse("请求参数不合法");
+        log.warn("请求体校验失败：{}", message);
         return Result.fail(message);
     }
 

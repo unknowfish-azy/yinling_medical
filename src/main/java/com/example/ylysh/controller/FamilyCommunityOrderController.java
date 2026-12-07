@@ -2,6 +2,9 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.FamilyCommunityOrderConfirmRequest;
+import com.example.ylysh.dto.request.FamilyCommunityOrderConfirmVisitRequest;
+import com.example.ylysh.dto.request.FamilyCommunityOrderRateOrderRequest;
 import com.example.ylysh.entity.CommunityWorkOrder;
 import com.example.ylysh.entity.CommunityWorkOrderEvent;
 import com.example.ylysh.entity.FamilyUser;
@@ -10,6 +13,7 @@ import com.example.ylysh.service.CommunityWorkOrderEventService;
 import com.example.ylysh.service.CommunityWorkOrderService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.FamilyUserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -60,13 +64,13 @@ public class FamilyCommunityOrderController {
 
     /** 回访确认：1-确认已收到处置，2-有异议 */
     @PostMapping("/{id}/confirm")
-    public Result<Void> confirm(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    public Result<Void> confirm(@PathVariable Long id, @RequestBody(required = false) @Valid FamilyCommunityOrderConfirmRequest body) {
         CommunityWorkOrder order = accessibleOrder(id);
         if (order == null) {
             return Result.fail("无权操作该工单");
         }
-        int confirmStatus = body != null && "2".equals(String.valueOf(body.get("confirmStatus"))) ? 2 : 1;
-        String remark = body == null || body.get("remark") == null ? null : String.valueOf(body.get("remark"));
+        int confirmStatus = body != null && Integer.valueOf(2).equals(body.confirmStatus()) ? 2 : 1;
+        String remark = body == null ? null : body.remark();
         if (confirmStatus == 2 && (remark == null || remark.isBlank())) {
             return Result.fail("请填写异议说明，便于社区跟进");
         }
@@ -102,7 +106,7 @@ public class FamilyCommunityOrderController {
 
     /** 家属确认上门服务：1-已确认，2-有异议；可同时提交评分与评价 */
     @PostMapping("/visits/{id}/confirm")
-    public Result<Void> confirmVisit(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    public Result<Void> confirmVisit(@PathVariable Long id, @RequestBody(required = false) @Valid FamilyCommunityOrderConfirmVisitRequest body) {
         List<Long> elderIds = familyElderService.elderIdsOf(UserContext.getUserId());
         if (elderIds.isEmpty()) {
             return Result.fail("暂无绑定老人");
@@ -119,9 +123,9 @@ public class FamilyCommunityOrderController {
         if (!Integer.valueOf(2).equals(rows.get(0).get("status"))) {
             return Result.fail("走访完成后才能确认");
         }
-        int confirm = body != null && "2".equals(String.valueOf(body.get("confirmStatus"))) ? 2 : 1;
-        Integer rating = intValue(body == null ? null : body.get("rating"));
-        String comment = body == null || body.get("comment") == null ? null : String.valueOf(body.get("comment"));
+        int confirm = body != null && Integer.valueOf(2).equals(body.confirmStatus()) ? 2 : 1;
+        Integer rating = body == null ? null : body.rating();
+        String comment = body == null ? null : body.comment();
         jdbcTemplate.update("""
                         UPDATE elder_visit_task SET family_confirm = ?, family_rating = COALESCE(?, family_rating),
                         family_comment = COALESCE(?, family_comment) WHERE id = ?
@@ -135,16 +139,17 @@ public class FamilyCommunityOrderController {
 
     /** 家属对已完成工单评分：同一工单重复提交时覆盖为最新一次 */
     @PostMapping("/{id}/rating")
-    public Result<Void> rateOrder(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+    public Result<Void> rateOrder(@PathVariable Long id,
+                                  @Valid @RequestBody FamilyCommunityOrderRateOrderRequest body) {
         CommunityWorkOrder order = accessibleOrder(id);
         if (order == null) {
             return Result.fail("无权评价该工单");
         }
-        Integer rating = intValue(body.get("rating"));
+        Integer rating = body.rating();
         if (rating == null || rating < 1 || rating > 5) {
             return Result.fail("评分需在 1-5 星之间");
         }
-        String comment = body.get("comment") == null ? null : String.valueOf(body.get("comment"));
+        String comment = body.comment();
         String community = jdbcTemplate.queryForObject(
                 "SELECT community FROM elder WHERE id = ?", String.class, order.getElderId());
         jdbcTemplate.update("""

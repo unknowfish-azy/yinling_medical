@@ -97,6 +97,16 @@ huawei:
 iot:
   signature:
     required: ${IOT_SIGNATURE_REQUIRED:true}
+  sos:
+    # 匿名 SOS 是否强制设备签名：prod 强制，dev/eval 可选（向后兼容）
+    signature-required: ${IOT_SOS_SIGNATURE_REQUIRED:false}
+    # SOS 频率限制：按来源 IP 与 elderId 双维度，超限返回 429
+    rate-limit:
+      enabled: ${IOT_SOS_RATE_LIMIT_ENABLED:true}
+      limit: ${IOT_SOS_RATE_LIMIT:5}
+      window-seconds: ${IOT_SOS_RATE_LIMIT_WINDOW_SECONDS:60}
+      ip-limit: ${IOT_SOS_RATE_LIMIT_IP:10}
+      ip-window-seconds: ${IOT_SOS_RATE_LIMIT_IP_WINDOW_SECONDS:60}
 
 # AI 照护助手：默认使用本地规则编排（无需外部依赖）
 # 配置任意 OpenAI 兼容接口后，自动启用大模型润色，接口异常时自动降级回本地模板

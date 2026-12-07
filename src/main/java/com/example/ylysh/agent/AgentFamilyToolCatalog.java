@@ -24,6 +24,7 @@ import com.example.ylysh.service.AgentCareTaskService;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.CaregiverAssessmentService;
 import com.example.ylysh.service.CaregiverScoring;
+import com.example.ylysh.service.DoseCheckService;
 import com.example.ylysh.service.DoseTaskService;
 import com.example.ylysh.service.ElderFamilyMessageService;
 import com.example.ylysh.service.ElderFollowUpService;
@@ -47,6 +48,7 @@ import com.example.ylysh.service.TravelPackService;
 import com.example.ylysh.service.VitalRules;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -98,6 +100,7 @@ public class AgentFamilyToolCatalog {
             .compile("(\\d{1,2})\\s*天");
 
     private final MedicationPlanService medicationPlanService;
+    private final ObjectProvider<DoseCheckService> doseCheckServiceProvider;
     private final DoseTaskService doseTaskService;
     private final com.example.ylysh.service.VoiceRecordService voiceRecordService;
     private final ElderVitalService elderVitalService;
@@ -1795,52 +1798,79 @@ public class AgentFamilyToolCatalog {
         }
         boolean delete = boolArg(args, "delete")
                 || containsAnyText(query, "删掉", "删除", "去掉", "不要这药");
-        List<Long> ids = new ArrayList<>();
-        int cancelled = 0;
-        for (MedicationPlan plan : matched) {
-            if (delete) {
-                medicationPlanService.removeById(plan.getId());
-                cancelled += doseTaskService.cancelFuture(plan.getId(), LocalDate.now());
-            } else {
-                MedicationPlan update = new MedicationPlan();
-                update.setId(plan.getId());
-                if (!dosage.isBlank()) {
-                    update.setDosage(dosage);
-                }
-                if (stock != null) {
-                    update.setStockQuantity(Math.max(0, stock));
-                }
-                if ("disable".equalsIgnoreCase(status) || "停用".equals(status)) {
-                    update.setStatus(0);
-                    cancelled += doseTaskService.cancelFuture(plan.getId(), LocalDate.now());
-                } else if ("enable".equalsIgnoreCase(status) || "启用".equals(status)) {
-                    update.setStatus(1);
-                }
-                update.setUpdatedAt(LocalDateTime.now());
-                medicationPlanService.updateById(update);
-            }
-            ids.add(plan.getId());
-        }
-        String action = delete ? "删除" : "修改";
-        String detail = "智能体" + action + "用药计划：" + target
-                + (dosage.isBlank() ? "" : "，剂量改为 " + dosage)
-                + (stock == null ? "" : "，库存改为 " + stock)
-                + (status.isBlank() ? "" : "，状态 " + status)
-                + (cancelled > 0 ? "，取消未来应服 " + cancelled + " 条" : "");
-        auditLogService.record("agent.plan.update", "medication_plan", String.join(",", ids.stream()
-                .map(String::valueOf).toList()), detail, elderId);
+        boolean enable = "enable".equalsIgnoreCase(status) || "启用".equals(status);
+        boolean disable = "disable".equalsIgnoreCase(status) || "停用".equals(status);
+        List<Long> ids = matched.stream()
+                .map(MedicationPlan::getId)
+                .filter(java.util.Objects::nonNull)
+                .toList();
 
+        // F-R1：涉及剂量、启用/停用、删除的请求一律不直接落库，只生成待专业复核的建议；
+        // 仅库存这类非剂量字段允许智能体直接更新。
+        if (delete || enable || disable || !dosage.isBlank()) {
+            String checkLevel = null;
+            String checkSummary = null;
+            if (!dosage.isBlank()) {
+                DoseCheckService doseCheck = doseCheckServiceProvider.getIfAvailable();
+                if (doseCheck != null) {
+                    try {
+                        Map<String, Object> check = doseCheck.brief(elderId, target, dosage, null);
+                        checkLevel = String.valueOf(check.get("level"));
+                        checkSummary = String.valueOf(check.get("summary"));
+                    } catch (Exception e) {
+                        checkLevel = "unknown";
+                        checkSummary = "剂量校验异常：" + e.getMessage();
+                    }
+                }
+            }
+            StringBuilder suggestion = new StringBuilder("建议");
+            if (delete) {
+                suggestion.append("删除「").append(target).append("」");
+            } else {
+                suggestion.append("将「").append(target).append("」");
+                if (!dosage.isBlank()) {
+                    suggestion.append("剂量改为 ").append(dosage);
+                }
+                if (enable) {
+                    suggestion.append("并启用");
+                } else if (disable) {
+                    suggestion.append("并停用");
+                }
+            }
+            suggestion.append("（需专业复核后生效）");
+            auditLogService.record("agent.plan.review_required", "medication_plan",
+                    String.join(",", ids.stream().map(String::valueOf).toList()),
+                    "智能体提交用药计划修改建议：" + suggestion, elderId);
+            Map<String, Object> review = new LinkedHashMap<>();
+            review.put("drug", target);
+            review.put("updated", false);
+            review.put("pendingReview", true);
+            review.put("suggestion", suggestion.toString());
+            review.put("planIds", ids);
+            if (checkLevel != null) {
+                review.put("doseCheckLevel", checkLevel);
+                review.put("doseCheckSummary", checkSummary);
+            }
+            return result("已生成修改建议，需专业复核后生效：" + suggestion, review);
+        }
+
+        for (MedicationPlan plan : matched) {
+            MedicationPlan update = new MedicationPlan();
+            update.setId(plan.getId());
+            if (stock != null) {
+                update.setStockQuantity(Math.max(0, stock));
+            }
+            update.setUpdatedAt(LocalDateTime.now());
+            medicationPlanService.updateById(update);
+        }
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("drug", target);
         data.put("updated", true);
-        data.put("deleted", delete);
+        data.put("deleted", false);
         data.put("planIds", ids);
-        data.put("cancelledDoses", cancelled);
-        return result("已" + action + "「" + target + "」的用药计划"
-                + (dosage.isBlank() ? "" : "，剂量 " + dosage)
-                + (stock == null ? "" : "，库存 " + stock)
-                + (status.isBlank() ? "" : "，状态 " + status)
-                + (cancelled > 0 ? "，并取消未来 " + cancelled + " 条应服剂次" : "") + "。", data);
+        data.put("cancelledDoses", 0);
+        return result("已更新「" + target + "」的库存"
+                + (stock == null ? "" : "为 " + stock) + "。", data);
     }
 
     private Map<String, Object> markDose(Map<String, Object> args) {

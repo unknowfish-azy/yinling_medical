@@ -3,6 +3,7 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.FamilyCaregiverSubmitRequest;
 import com.example.ylysh.entity.CaregiverAssessment;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.service.AuditLogService;
@@ -10,6 +11,7 @@ import com.example.ylysh.service.CaregiverAssessmentService;
 import com.example.ylysh.service.CaregiverScoring;
 import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.FamilyElderService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -61,13 +63,13 @@ public class FamilyCaregiverController {
 
     /** 提交评估：body: { elderId?, answers: [0-4 x 12] } */
     @PostMapping
-    public Result<Map<String, Object>> submit(@RequestBody Map<String, Object> body) {
-        Long elderId = toLong(body.get("elderId"));
+    public Result<Map<String, Object>> submit(@Valid @RequestBody FamilyCaregiverSubmitRequest body) {
+        Long elderId = body.elderId();
         if (elderId != null
                 && !familyElderService.elderIdsOf(UserContext.getUserId()).contains(elderId)) {
             return Result.fail("只能针对已绑定的老人填写评估");
         }
-        List<Integer> answers = toAnswers(body.get("answers"));
+        List<Integer> answers = body.answers();
         if (!CaregiverScoring.valid(answers)) {
             return Result.fail("请完整回答 12 道题，每题 0–4 分");
         }
@@ -162,38 +164,4 @@ public class FamilyCaregiverController {
         return List.of(value.split("\\n"));
     }
 
-    private List<Integer> toAnswers(Object value) {
-        if (!(value instanceof List<?> list)) {
-            return List.of();
-        }
-        List<Integer> answers = new ArrayList<>();
-        for (Object item : list) {
-            if (item instanceof Number number) {
-                answers.add(number.intValue());
-            } else if (item instanceof String text && !text.isBlank()) {
-                try {
-                    answers.add(Integer.valueOf(text.trim()));
-                } catch (NumberFormatException ignored) {
-                    answers.add(-1);
-                }
-            } else {
-                answers.add(-1);
-            }
-        }
-        return answers;
-    }
-
-    private static Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.valueOf(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
 }

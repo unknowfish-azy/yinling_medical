@@ -3,6 +3,13 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.AdminExtensionRunShadowRequest;
+import com.example.ylysh.dto.request.AdminExtensionSaveFlagRequest;
+import com.example.ylysh.dto.request.AdminExtensionSaveServicePriceRequest;
+import com.example.ylysh.dto.request.AdminExtensionSaveTargetRequest;
+import com.example.ylysh.dto.request.AdminExtensionTestRuleRequest;
+import com.example.ylysh.dto.request.AdminExtensionToggleFlagRequest;
+import com.example.ylysh.dto.request.AdminExtensionToggleRuleRequest;
 import com.example.ylysh.entity.AdminUser;
 import com.example.ylysh.entity.AlertRule;
 import com.example.ylysh.entity.ModelVersion;
@@ -18,6 +25,7 @@ import com.example.ylysh.service.ElderRiskIndex;
 import com.example.ylysh.service.RiskModelService;
 import com.example.ylysh.service.VoiceRecordService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.expression.Expression;
@@ -130,14 +138,14 @@ public class AdminExtensionController {
 
     /** 保存或调整目标值；同一社区同一周期同一指标只保留一条 */
     @PostMapping("/kpi/targets")
-    public Result<Void> saveTarget(@RequestBody Map<String, Object> body) {
-        String community = stringValue(body.get("community"));
-        String metric = stringValue(body.get("metric"));
-        Double value = doubleValue(body.get("targetValue"));
+    public Result<Void> saveTarget(@Valid @RequestBody AdminExtensionSaveTargetRequest body) {
+        String community = body.community();
+        String metric = body.metric();
+        Double value = body.targetValue();
         if (community == null || metric == null || value == null) {
             return Result.fail("请填写社区、指标与目标值");
         }
-        String period = parsePeriod(stringValue(body.get("period"))).toString();
+        String period = parsePeriod(body.period()).toString();
         jdbcTemplate.update("""
                         INSERT INTO community_kpi_target (community, metric, target_value, period, created_at, updated_at)
                         VALUES (?, ?, ?, ?, NOW(), NOW())
@@ -249,9 +257,9 @@ public class AdminExtensionController {
     }
 
     @PostMapping("/service-prices")
-    public Result<Void> saveServicePrice(@RequestBody Map<String, Object> body) {
-        String item = stringValue(body.get("item"));
-        Double price = doubleValue(body.get("price"));
+    public Result<Void> saveServicePrice(@Valid @RequestBody AdminExtensionSaveServicePriceRequest body) {
+        String item = body.item();
+        Double price = body.price();
         if (item == null || price == null) {
             return Result.fail("请填写结算项与单价");
         }
@@ -377,12 +385,12 @@ public class AdminExtensionController {
     }
 
     @PostMapping("/rules/{id}/toggle")
-    public Result<Void> toggleRule(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+    public Result<Void> toggleRule(@PathVariable Long id, @Valid @RequestBody AdminExtensionToggleRuleRequest body) {
         AlertRule rule = findRule(id);
         if (rule == null) {
             return Result.fail("规则不存在");
         }
-        int enabled = Integer.parseInt(String.valueOf(body.getOrDefault("enabled", 1)));
+        int enabled = body.enabled() == null ? 1 : body.enabled();
         rule.setEnabled(enabled == 1 ? 1 : 0);
         AlertRule saved = alertRuleService.save(rule);
         snapshot(saved, "toggle");
@@ -438,9 +446,9 @@ public class AdminExtensionController {
 
     /** 表达式试算：用给定 value 跑一遍，帮助管理员改阈值前先验证 */
     @PostMapping("/rules/test")
-    public Result<Map<String, Object>> testRule(@RequestBody Map<String, Object> body) {
-        String expressionText = stringValue(body.get("expression"));
-        Double value = doubleValue(body.get("value"));
+    public Result<Map<String, Object>> testRule(@Valid @RequestBody AdminExtensionTestRuleRequest body) {
+        String expressionText = body.expression();
+        Double value = body.value();
         if (expressionText == null || value == null) {
             return Result.fail("请填写表达式与测试数值");
         }
@@ -487,17 +495,17 @@ public class AdminExtensionController {
     }
 
     @PostMapping("/flags")
-    public Result<Void> saveFlag(@RequestBody Map<String, Object> body) {
-        String key = stringValue(body.get("flagKey"));
-        String name = stringValue(body.get("name"));
+    public Result<Void> saveFlag(@Valid @RequestBody AdminExtensionSaveFlagRequest body) {
+        String key = body.flagKey();
+        String name = body.name();
         if (key == null || key.isBlank() || name == null || name.isBlank()) {
             return Result.fail("请填写开关标识与名称");
         }
-        Long id = longValue(body.get("id"));
-        int enabled = "true".equalsIgnoreCase(String.valueOf(body.get("enabled"))) || "1".equals(String.valueOf(body.get("enabled")))
+        Long id = body.id();
+        int enabled = "true".equalsIgnoreCase(body.enabled()) || "1".equals(body.enabled())
                 ? 1 : 0;
-        int percent = clamp(intValue(body.get("rolloutPercent"), 100), 0, 100);
-        String communities = stringValue(body.get("communities"));
+        int percent = clamp(body.rolloutPercent() == null ? 100 : body.rolloutPercent(), 0, 100);
+        String communities = body.communities();
         if (id == null) {
             jdbcTemplate.update("""
                             INSERT INTO feature_flag (flag_key, name, description, enabled, communities, rollout_percent, updated_at)
@@ -506,21 +514,21 @@ public class AdminExtensionController {
                             enabled = VALUES(enabled), communities = VALUES(communities),
                             rollout_percent = VALUES(rollout_percent), updated_at = NOW()
                             """,
-                    key, name, stringValue(body.get("description")), enabled, communities, percent);
+                    key, name, body.description(), enabled, communities, percent);
         } else {
             jdbcTemplate.update("""
                             UPDATE feature_flag SET name = ?, description = ?, enabled = ?, communities = ?,
                             rollout_percent = ?, updated_at = NOW() WHERE id = ?
                             """,
-                    name, stringValue(body.get("description")), enabled, communities, percent, id);
+                    name, body.description(), enabled, communities, percent, id);
         }
         auditLogService.record("admin.flag.save", "feature_flag", id, "保存灰度开关：" + key);
         return Result.ok();
     }
 
     @PostMapping("/flags/{id}/toggle")
-    public Result<Void> toggleFlag(@PathVariable Long id, @RequestBody Map<String, Object> body) {
-        int enabled = Integer.parseInt(String.valueOf(body.getOrDefault("enabled", 1)));
+    public Result<Void> toggleFlag(@PathVariable Long id, @Valid @RequestBody AdminExtensionToggleFlagRequest body) {
+        int enabled = body.enabled() == null ? 1 : body.enabled();
         jdbcTemplate.update("UPDATE feature_flag SET enabled = ?, updated_at = NOW() WHERE id = ?",
                 enabled == 1 ? 1 : 0, id);
         auditLogService.record("admin.flag.toggle", "feature_flag", id,
@@ -631,8 +639,8 @@ public class AdminExtensionController {
      * 只比较差异、不改变线上风险分，确认一致率后再决定是否切换。
      */
     @PostMapping("/shadow-runs")
-    public Result<Map<String, Object>> runShadow(@RequestBody Map<String, Object> body) {
-        String candidateVersionNo = stringValue(body.get("candidateVersion"));
+    public Result<Map<String, Object>> runShadow(@Valid @RequestBody AdminExtensionRunShadowRequest body) {
+        String candidateVersionNo = body.candidateVersion();
         if (candidateVersionNo == null || candidateVersionNo.isBlank()) {
             return Result.fail("请选择候选模型版本");
         }

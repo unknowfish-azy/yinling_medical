@@ -12,6 +12,13 @@ import com.example.ylysh.common.RateLimitService;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.config.TraceIdFilter;
+import com.example.ylysh.dto.request.AgentChatRequest;
+import com.example.ylysh.dto.request.AgentConfirmPendingRequest;
+import com.example.ylysh.dto.request.AgentFeedbackRequest;
+import com.example.ylysh.dto.request.AgentScanRequest;
+import com.example.ylysh.dto.request.AgentStreamChatRequest;
+import com.example.ylysh.dto.request.AgentTtsRequest;
+import com.example.ylysh.dto.request.AgentWakeRequest;
 import com.example.ylysh.service.AgentEvaluationService;
 import com.example.ylysh.service.AgentFeedbackService;
 import com.example.ylysh.service.AgentMetricsService;
@@ -25,6 +32,7 @@ import com.example.ylysh.service.ProactiveCareService;
 import com.example.ylysh.service.ProactiveDialogService;
 import com.example.ylysh.service.ShortTtsService;
 import jakarta.annotation.PreDestroy;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.MDC;
@@ -105,7 +113,7 @@ public class AgentController {
      * body: { message, elderId?, confirmAction?, sessionId?, page?, pageTitle? }
      */
     @PostMapping("/chat")
-    public Result<Map<String, Object>> chat(@RequestBody(required = false) Map<String, Object> body) {
+    public Result<Map<String, Object>> chat(@RequestBody(required = false) @Valid AgentChatRequest body) {
         if (body == null) {
             return Result.fail("请求内容不能为空");
         }
@@ -115,15 +123,14 @@ public class AgentController {
         if (!rateLimitService.tryAcquire("agent:daily:" + UserContext.getUserId(), 500, 86_400_000L)) {
             return Result.fail("今日提问次数已达上限，请明天再试");
         }
-        String message = body.get("message") == null ? "" : String.valueOf(body.get("message"));
-        Long elderId = toLong(body.get("elderId"));
-        boolean confirmAction = Boolean.TRUE.equals(body.get("confirmAction"))
-                || "true".equalsIgnoreCase(String.valueOf(body.get("confirmAction")));
-        String sessionId = normalizeSessionId(body.get("sessionId"));
-        String page = body.get("page") == null ? "" : String.valueOf(body.get("page"));
-        String pageTitle = body.get("pageTitle") == null ? "" : String.valueOf(body.get("pageTitle"));
-        String roleKey = body.get("role") == null ? "" : String.valueOf(body.get("role"));
-        Map<String, Object> pageContext = pageContext(body.get("pageContext"));
+        String message = body.message() == null ? "" : body.message();
+        Long elderId = toLong(body.elderId());
+        boolean confirmAction = Boolean.TRUE.equals(body.confirmAction());
+        String sessionId = normalizeSessionId(body.sessionId());
+        String page = body.page() == null ? "" : body.page();
+        String pageTitle = body.pageTitle() == null ? "" : body.pageTitle();
+        String roleKey = body.role() == null ? "" : body.role();
+        Map<String, Object> pageContext = pageContext(body.pageContext());
         try {
             return Result.ok(careAgentService.chat(message, elderId, confirmAction, sessionId,
                     page, pageTitle, roleKey, pageContext));
@@ -203,8 +210,8 @@ public class AgentController {
      * 当前阶段用文本层等价能力解决"闲聊被当成指令"的问题，成本低得多。
      */
     @PostMapping("/wake")
-    public Result<Map<String, Object>> wake(@RequestBody(required = false) Map<String, Object> body) {
-        String text = body == null || body.get("text") == null ? "" : String.valueOf(body.get("text"));
+    public Result<Map<String, Object>> wake(@RequestBody(required = false) @Valid AgentWakeRequest body) {
+        String text = body == null || body.text() == null ? "" : body.text();
         WakeWordDetector.Result result = WakeWordDetector.detect(text,
                 WakeWordDetector.DEFAULT_MIN_COMMAND, persona.wakeWords());
         Map<String, Object> data = new LinkedHashMap<>();
@@ -225,7 +232,7 @@ public class AgentController {
      * body 与 /chat 一致，额外支持 resume=true 用于断线后回放 60 秒内的完整结果。
      */
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter streamChat(@RequestBody(required = false) Map<String, Object> body) {
+    public SseEmitter streamChat(@RequestBody(required = false) @Valid AgentStreamChatRequest body) {
         SseEmitter emitter = new SseEmitter(60_000L);
         if (body == null) {
             sendEvent(emitter, AgentStreamProtocol.EVENT_ERROR, Map.of("message", "请求内容不能为空"));
@@ -243,23 +250,22 @@ public class AgentController {
             emitter.complete();
             return emitter;
         }
-        String message = body.get("message") == null ? "" : String.valueOf(body.get("message"));
-        Long elderId = toLong(body.get("elderId"));
-        boolean confirmAction = Boolean.TRUE.equals(body.get("confirmAction"))
-                || "true".equalsIgnoreCase(String.valueOf(body.get("confirmAction")));
-        String sessionId = normalizeSessionId(body.get("sessionId"));
-        String page = body.get("page") == null ? "" : String.valueOf(body.get("page"));
-        String pageTitle = body.get("pageTitle") == null ? "" : String.valueOf(body.get("pageTitle"));
+        String message = body.message() == null ? "" : body.message();
+        Long elderId = toLong(body.elderId());
+        boolean confirmAction = Boolean.TRUE.equals(body.confirmAction());
+        String sessionId = normalizeSessionId(body.sessionId());
+        String page = body.page() == null ? "" : body.page();
+        String pageTitle = body.pageTitle() == null ? "" : body.pageTitle();
         // 注意：这里的 role 是「用户身份」（家属/社区），与智能体角色（用药安全/依从复盘…）不是一回事，
         // 所以智能体角色单独叫 roleKey，避免两套概念在日志里混成一个
-        String roleKey = body.get("role") == null ? "" : String.valueOf(body.get("role"));
+        String roleKey = body.role() == null ? "" : body.role();
         String role = UserContext.getRole();
         // 对象级上下文：用户正打开某条计划/病例/记录时，把对象 id 带进来，
         // 「把这条改到 8 点」才能落到具体那条，而不是按药名猜或要求用户报 id
-        Map<String, Object> pageContext = pageContext(body.get("pageContext"));
+        Map<String, Object> pageContext = pageContext(body.pageContext());
 
         // 断线恢复：同一用户同一会话 60 秒内已生成过完整结果时直接回放
-        if (Boolean.TRUE.equals(body.get("resume"))) {
+        if (Boolean.TRUE.equals(body.resume())) {
             StreamReplayCache.Entry cached = replayCache.get(userId + ":" + sessionId);
             if (cached != null) {
                 metricsService.streamStarted();
@@ -307,11 +313,11 @@ public class AgentController {
 
     /** 浏览器端 TTS：短文本合成 + 进程内缓存，失败时返回 fallback 由前端降级 */
     @PostMapping("/tts")
-    public Result<Map<String, Object>> tts(@RequestBody(required = false) Map<String, Object> body) {
+    public Result<Map<String, Object>> tts(@RequestBody(required = false) @Valid AgentTtsRequest body) {
         if (!allow("agent:tts:" + UserContext.getUserId(), 20)) {
             return Result.fail("语音请求过于频繁，请稍后再试");
         }
-        String text = body == null || body.get("text") == null ? "" : String.valueOf(body.get("text"));
+        String text = body == null || body.text() == null ? "" : body.text();
         try {
             return Result.ok(shortTtsService.synthesize(text));
         } catch (IllegalArgumentException e) {
@@ -324,28 +330,28 @@ public class AgentController {
      * 成为可回流到 golden set 与提示词迭代的评测样本。
      */
     @PostMapping("/feedback")
-    public Result<Map<String, Object>> feedback(@RequestBody(required = false) Map<String, Object> body) {
+    public Result<Map<String, Object>> feedback(@RequestBody(required = false) @Valid AgentFeedbackRequest body) {
         if (body == null) {
             return Result.fail("请求内容不能为空");
         }
-        String rating = body.get("rating") == null ? "" : String.valueOf(body.get("rating"));
+        String rating = body.rating() == null ? "" : body.rating();
         if (!"up".equals(rating) && !"down".equals(rating)) {
             return Result.fail("反馈类型不合法");
         }
-        Long elderId = toLong(body.get("elderId"));
-        String question = text(body.get("question"));
-        String answer = text(body.get("answer"));
-        String sessionId = text(body.get("sessionId"));
-        String provider = text(body.get("provider"));
-        String traceId = body.get("traceId") == null
-                ? MDC.get(TraceIdFilter.TRACE_ID) : text(body.get("traceId"));
+        Long elderId = toLong(body.elderId());
+        String question = text(body.question());
+        String answer = text(body.answer());
+        String sessionId = text(body.sessionId());
+        String provider = text(body.provider());
+        String traceId = body.traceId() == null
+                ? MDC.get(TraceIdFilter.TRACE_ID) : text(body.traceId());
 
         metricsService.feedback(rating);
         auditLogService.record("agent.feedback", "elder", elderId,
                 "AI 回答反馈：" + rating + "；问题：" + abbreviate(question)
                         + "；回答：" + abbreviate(answer) + "；traceId：" + traceId, elderId);
         boolean persisted = feedbackService.record(UserContext.getUserId(), elderId, sessionId,
-                question, answer, rating, provider, body.get("steps"), traceId);
+                question, answer, rating, provider, body.steps(), traceId);
         return Result.ok(Map.of("recorded", true, "rating", rating, "persisted", persisted));
     }
 
@@ -452,9 +458,8 @@ public class AgentController {
     /** 确认并执行待办写操作，幂等；高风险操作需 secondConfirm=true 再确认一次 */
     @PostMapping("/pending/{id}/confirm")
     public Result<Map<String, Object>> confirmPending(@PathVariable Long id,
-                                                      @RequestBody(required = false) Map<String, Object> body) {
-        boolean secondConfirm = body != null && Boolean.TRUE.equals(body.get("secondConfirm"))
-                || body != null && "true".equalsIgnoreCase(String.valueOf(body.get("secondConfirm")));
+                                                      @RequestBody(required = false) @Valid AgentConfirmPendingRequest body) {
+        boolean secondConfirm = body != null && Boolean.TRUE.equals(body.secondConfirm());
         try {
             return Result.ok(careAgentService.confirmPending(id, secondConfirm));
         } catch (IllegalArgumentException | IllegalStateException e) {
@@ -573,8 +578,8 @@ public class AgentController {
     /** 立即巡检：只扫描当前家属绑定的老人，可按 elderId 限定范围 */
     @PostMapping("/alerts/scan")
     public Result<Map<String, Object>> scan(
-            @RequestBody(required = false) Map<String, Object> body) {
-        Long elderId = body == null ? null : toLong(body.get("elderId"));
+            @RequestBody(required = false) @Valid AgentScanRequest body) {
+        Long elderId = body == null ? null : toLong(body.elderId());
         try {
             return Result.ok(proactiveCareService.scanForFamily(elderId));
         } catch (IllegalStateException e) {

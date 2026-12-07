@@ -3,6 +3,10 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.FamilyBindByCodeRequest;
+import com.example.ylysh.dto.request.FamilyTransferPrimaryRequest;
+import com.example.ylysh.dto.request.FamilyUpdateMemberRequest;
+import com.example.ylysh.dto.request.FamilyUpdateProfileRequest;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.EmergencyEvent;
 import com.example.ylysh.entity.FamilyElder;
@@ -17,6 +21,7 @@ import com.example.ylysh.service.FamilyElderService.BindOutcome;
 import com.example.ylysh.service.MedicationPlanService;
 import com.example.ylysh.service.NotificationService;
 import com.example.ylysh.service.VoiceRecordService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -79,12 +84,12 @@ public class FamilyController {
 
     /** 凭绑定码申请绑定老人 */
     @PostMapping("/elders/bind-by-code")
-    public Result<Map<String, Object>> bindByCode(@RequestBody Map<String, Object> body) {
-        String code = body.get("bindCode") == null ? "" : String.valueOf(body.get("bindCode")).trim();
+    public Result<Map<String, Object>> bindByCode(@Valid @RequestBody FamilyBindByCodeRequest body) {
+        String code = body.bindCode() == null ? "" : body.bindCode().trim();
         if (code.length() > MAX_BIND_CODE_LENGTH) {
             return Result.fail("绑定码格式不正确");
         }
-        String relation = body.get("relation") == null ? "家属" : String.valueOf(body.get("relation"));
+        String relation = body.relation() == null ? "家属" : body.relation();
         BindOutcome outcome = familyElderService.bindByCode(UserContext.getUserId(), code, relation);
 
         if (outcome.elderId() != null) {
@@ -121,7 +126,7 @@ public class FamilyController {
      */
     @PutMapping("/elders/{elderId}/profile")
     public Result<Map<String, Object>> updateProfile(@PathVariable Long elderId,
-                                                     @RequestBody Map<String, Object> body) {
+                                                     @Valid @RequestBody FamilyUpdateProfileRequest body) {
         Long userId = UserContext.getUserId();
         if (!familyElderService.elderIdsOf(userId).contains(elderId)) {
             auditLogService.record("elder.profile.update.denied", "elder", elderId,
@@ -138,33 +143,33 @@ public class FamilyController {
         Elder update = new Elder();
         update.setId(elderId);
         Map<String, Object> changes = new LinkedHashMap<>();
-        if (body.get("phone") != null) {
-            String phone = text(body.get("phone"));
+        if (body.phone() != null) {
+            String phone = text(body.phone());
             if (phone != null && !phone.isBlank() && !phone.matches("[+\\-0-9]{6,20}")) {
                 return Result.fail("联系电话格式不正确，请输入 6~20 位数字");
             }
             update.setPhone(phone);
             changes.put("phone", phone);
         }
-        if (body.get("homeAddress") != null) {
-            String address = text(body.get("homeAddress"));
+        if (body.homeAddress() != null) {
+            String address = text(body.homeAddress());
             if (address != null && address.length() > 200) {
                 return Result.fail("家庭住址不能超过 200 字");
             }
             update.setHomeAddress(address);
             changes.put("homeAddress", address);
         }
-        if (body.containsKey("homeLng")) {
-            BigDecimal lng = decimal(body.get("homeLng"));
-            if (lng == null || lng.abs().compareTo(BigDecimal.valueOf(180)) > 0) {
+        if (body.homeLng() != null) {
+            BigDecimal lng = body.homeLng();
+            if (lng.abs().compareTo(BigDecimal.valueOf(180)) > 0) {
                 return Result.fail("经度应在 -180~180 之间");
             }
             update.setHomeLng(lng);
             changes.put("homeLng", lng);
         }
-        if (body.containsKey("homeLat")) {
-            BigDecimal lat = decimal(body.get("homeLat"));
-            if (lat == null || lat.abs().compareTo(BigDecimal.valueOf(90)) > 0) {
+        if (body.homeLat() != null) {
+            BigDecimal lat = body.homeLat();
+            if (lat.abs().compareTo(BigDecimal.valueOf(90)) > 0) {
                 return Result.fail("纬度应在 -90~90 之间");
             }
             update.setHomeLat(lat);
@@ -224,10 +229,10 @@ public class FamilyController {
     /** 主联系人调整成员角色、紧急联系人优先级与值班状态 */
     @PutMapping("/elders/{elderId}/members/{userId}")
     public Result<Void> updateMember(@PathVariable Long elderId, @PathVariable Long userId,
-                                     @RequestBody Map<String, Object> body) {
-        String role = body.get("role") == null ? null : String.valueOf(body.get("role"));
-        Integer priority = toInt(body.get("priority"));
-        Boolean onDuty = body.get("onDuty") == null ? null : Boolean.valueOf(String.valueOf(body.get("onDuty")));
+                                     @Valid @RequestBody FamilyUpdateMemberRequest body) {
+        String role = body.role();
+        Integer priority = body.priority();
+        Boolean onDuty = body.onDuty();
         if (!familyElderService.updateMember(UserContext.getUserId(), elderId, userId, role, priority, onDuty)) {
             return Result.fail("设置失败：仅主联系人可调整成员");
         }
@@ -249,8 +254,9 @@ public class FamilyController {
 
     /** 转让主联系人 */
     @PostMapping("/elders/{elderId}/transfer-primary")
-    public Result<Void> transferPrimary(@PathVariable Long elderId, @RequestBody Map<String, Object> body) {
-        Long target = toLong(body.get("userId"));
+    public Result<Void> transferPrimary(@PathVariable Long elderId,
+                                        @Valid @RequestBody FamilyTransferPrimaryRequest body) {
+        Long target = body.userId();
         if (target == null || !familyElderService.transferPrimary(UserContext.getUserId(), elderId, target)) {
             return Result.fail("转让失败：仅主联系人可转让给生效中的成员");
         }
@@ -384,17 +390,6 @@ public class FamilyController {
         return value == null ? null : String.valueOf(value).trim();
     }
 
-    private BigDecimal decimal(Object value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            return new BigDecimal(String.valueOf(value).trim());
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
     private Integer toInt(Object value) {
         if (value instanceof Number number) {
             return number.intValue();
@@ -409,17 +404,4 @@ public class FamilyController {
         return null;
     }
 
-    private Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.valueOf(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
 }

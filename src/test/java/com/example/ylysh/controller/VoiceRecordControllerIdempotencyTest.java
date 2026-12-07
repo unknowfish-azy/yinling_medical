@@ -2,6 +2,8 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.VoiceConfirmTextRequest;
+import com.example.ylysh.dto.request.VoiceUndoRequest;
 import com.example.ylysh.entity.VoiceRecord;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.DoseTaskService;
@@ -77,7 +79,7 @@ class VoiceRecordControllerIdempotencyTest {
         when(voiceRecordService.getById(10L)).thenReturn(record);
 
         Result<Map<String, Object>> result = controller.confirmText(
-                Map.of("voiceRecordId", 10L, "text", "我吃药了"));
+                new VoiceConfirmTextRequest(10L, "我吃药了", null));
 
         assertEquals(0, result.getCode());
         assertEquals(VoiceRecord.STATUS_CONFIRMED, result.getData().get("status"));
@@ -89,7 +91,7 @@ class VoiceRecordControllerIdempotencyTest {
     void familyCannotUndo() {
         UserContext.setRole(UserContext.ROLE_FAMILY);
 
-        Result<Map<String, Object>> result = controller.undo(Map.of("voiceRecordId", 10L));
+        Result<Map<String, Object>> result = controller.undo(new VoiceUndoRequest(10L));
 
         assertEquals(1, result.getCode());
         assertTrue(result.getMessage().contains("老人本人"));
@@ -101,7 +103,7 @@ class VoiceRecordControllerIdempotencyTest {
         when(doseUndoService.undo(1L, 10L, UserContext.ROLE_ELDER))
                 .thenReturn(Map.of("voiceRecordId", 10L, "status", 0, "revoked", true));
 
-        Result<Map<String, Object>> result = controller.undo(Map.of("voiceRecordId", 10L));
+        Result<Map<String, Object>> result = controller.undo(new VoiceUndoRequest(10L));
 
         assertEquals(0, result.getCode());
         assertEquals(0, result.getData().get("status"));

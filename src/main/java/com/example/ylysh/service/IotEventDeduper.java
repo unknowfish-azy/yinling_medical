@@ -53,17 +53,24 @@ public class IotEventDeduper {
     public Result inspect(IotDevice device, String type, IotEvent input, LocalDateTime now) {
         double trust = trustOf(device);
         String fingerprint = fingerprint(device, type, input, now);
+        // 演示/模拟来源只留流水：既不做去重主事件，也不与真实事件互相归并，避免污染真实事件链。
+        if (input != null && IotEvent.isDemoSource(input.getSourceType())) {
+            return new Result(fingerprint, false, null, null, trust);
+        }
         if (device == null || device.getElderId() == null || "location".equals(type)) {
             return new Result(fingerprint, false, null, null, trust);
         }
         int windowSeconds = windowSeconds(type);
         // 已被屏蔽规则拦下的事件不作为去重主事件：否则后续真实告警会被并进“已屏蔽”的记录，导致不再触发联动。
+        // 带 [demo] 来源标记的演示事件同样排除，防止真实事件被归并到演示流水。
         List<IotEvent> recent = eventMapper.selectList(Wrappers.<IotEvent>lambdaQuery()
                 .eq(IotEvent::getElderId, device.getElderId())
                 .eq(IotEvent::getEventType, type)
                 .ge(IotEvent::getCreateTime, now.minusSeconds(windowSeconds))
                 .and(wrapper -> wrapper.isNull(IotEvent::getValueText)
                         .or().notLike(IotEvent::getValueText, "%命中屏蔽规则%"))
+                .and(wrapper -> wrapper.isNull(IotEvent::getDedupeNote)
+                        .or().notLike(IotEvent::getDedupeNote, IotEvent.DEMO_NOTE_PREFIX + "%"))
                 .orderByDesc(IotEvent::getId)
                 .last("LIMIT 8"));
         for (IotEvent candidate : recent) {

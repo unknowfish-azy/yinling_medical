@@ -37,7 +37,7 @@ public class ElderClinical {
     /** 肝功能分级 A/B/C */
     private String childPugh;
 
-    /** 过敏史，逗号分隔 */
+    /** 过敏史，逗号分隔（来源见 dataSource：自述/专业核实） */
     private String allergies;
 
     /** 主要诊断，逗号分隔 */

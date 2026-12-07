@@ -31,6 +31,9 @@ import java.util.HexFormat;
 public class IotSignatureService {
 
     private static final long MAX_SKEW_SECONDS = 300;
+    /** 匿名 SOS 呼救使用的签名事件类型，与设备上报的 iot_event 区分 */
+    private static final String SOS_EVENT_TYPE = "sos";
+    private static final String SOS_NONCE_PREFIX = "sos:";
 
     private final IotDeviceService iotDeviceService;
     private final IotReportNonceMapper iotReportNonceMapper;
@@ -63,11 +66,56 @@ public class IotSignatureService {
         if (device == null) {
             throw new IllegalArgumentException("设备未注册：" + event.getDeviceSn());
         }
+        checkSignature(device, canonical(event, timestamp, nonce), signature);
+    }
+
+    /**
+     * 校验匿名 SOS 呼救的设备签名并返回已绑定设备。
+     * <p>
+     * 复用 IoT 的 HMAC-SHA256 + 时间窗 + nonce 防重放：签名串与 IotEvent 一致，
+     * 取 {@code eventType=sos}、{@code valueInt/valueText} 为空，即
+     * {@code deviceSn \n timestamp \n nonce \n sos \n \n }。
+     * 签名开关关闭（dev/eval）且未携带任何签名要素时直接放行，便于旧客户端联调；
+     * 一旦携带签名要素则必须校验通过，避免错误签名被静默放行。
+     *
+     * @return 设备已注册时返回对应设备（含绑定老人）
+     * @throws IllegalArgumentException 设备未注册、缺少签名、时间戳越界、nonce 重放或签名不匹配
+     */
+    public IotDevice verifySos(String deviceSn, Long timestamp, String nonce, String signature) {
+        IotDevice device = iotDeviceService.findBySn(deviceSn);
+        if (device == null) {
+            throw new IllegalArgumentException("设备未注册：" + deviceSn);
+        }
+        boolean hasSignature = timestamp != null || !isBlank(nonce) || !isBlank(signature);
+        if (!required && !hasSignature) {
+            return device;
+        }
+        if (timestamp == null || isBlank(nonce) || isBlank(signature)) {
+            throw new IllegalArgumentException(
+                    "缺少设备签名参数：X-IoT-Timestamp / X-IoT-Nonce / X-IoT-Signature");
+        }
+        long nowSeconds = System.currentTimeMillis() / 1000;
+        if (Math.abs(nowSeconds - timestamp) > MAX_SKEW_SECONDS) {
+            throw new IllegalArgumentException("设备时间戳超出允许范围（±5 分钟），请校准设备时钟");
+        }
+        IotEvent event = new IotEvent();
+        event.setDeviceSn(deviceSn);
+        event.setEventType(SOS_EVENT_TYPE);
+        // 先验签再登记 nonce，避免无效签名消耗 nonce 造成拒绝服务
+        checkSignature(device, canonical(event, timestamp, nonce), signature);
+        if (!registerNonce(deviceSn, SOS_NONCE_PREFIX + nonce)) {
+            throw new IllegalArgumentException("nonce 已使用，疑似重放呼救");
+        }
+        return device;
+    }
+
+    /** 校验设备密钥与 HMAC-SHA256 签名 */
+    private void checkSignature(IotDevice device, String canonical, String signature) {
         String secret = device.getDeviceSecret();
         if (isBlank(secret)) {
             throw new IllegalArgumentException("设备尚未绑定密钥，请先完成设备密钥下发");
         }
-        String expected = hmacSha256(secret, canonical(event, timestamp, nonce));
+        String expected = hmacSha256(secret, canonical);
         if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                 signature.trim().toLowerCase().getBytes(StandardCharsets.UTF_8))) {
             throw new IllegalArgumentException("设备签名校验失败");

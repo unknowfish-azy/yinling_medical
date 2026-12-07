@@ -2,6 +2,7 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.FamilyCareMessageSendRequest;
 import com.example.ylysh.entity.CareMessage;
 import com.example.ylysh.entity.CommunityVisitEvidence;
 import com.example.ylysh.entity.FamilyUser;
@@ -10,6 +11,7 @@ import com.example.ylysh.service.CareMessageService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.FamilyUserService;
 import com.example.ylysh.service.VisitEvidenceService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -65,14 +67,13 @@ public class FamilyCareMessageController {
     /** 家属回复社区 */
     @PostMapping("/elders/{id}/messages")
     public Result<CareMessage> send(@PathVariable Long id,
-                                    @RequestBody(required = false) Map<String, Object> body) {
+                                    @RequestBody(required = false) @Valid FamilyCareMessageSendRequest body) {
         if (!bound(id)) {
             return Result.fail("无权为该老人发送消息");
         }
-        String content = body == null || body.get("content") == null
-                ? null : String.valueOf(body.get("content"));
-        Long orderId = body != null && body.get("orderId") instanceof Number number
-                ? number.longValue() : null;
+        String content = body == null || body.content() == null
+                ? null : String.valueOf(body.content());
+        Long orderId = body == null ? null : body.orderId();
         FamilyUser me = familyUserService.getById(UserContext.getUserId());
         if (me == null) {
             return Result.fail("登录状态已失效，请重新登录");

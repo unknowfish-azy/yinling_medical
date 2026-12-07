@@ -3,12 +3,15 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.FamilyFollowUpCreateRequest;
+import com.example.ylysh.dto.request.FamilyFollowUpUpdateRequest;
 import com.example.ylysh.entity.ElderFollowUp;
 import com.example.ylysh.entity.MedicationPlan;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.ElderFollowUpService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.MedicationPlanService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,8 +55,8 @@ public class FamilyFollowUpController {
 
     /** 新建复诊日程 */
     @PostMapping
-    public Result<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
-        Long elderId = toLong(body.get("elderId"));
+    public Result<Map<String, Object>> create(@Valid @RequestBody FamilyFollowUpCreateRequest body) {
+        Long elderId = body.elderId();
         if (elderId == null) {
             return Result.fail("请选择老人");
         }
@@ -63,14 +66,15 @@ public class FamilyFollowUpController {
         if (!familyElderService.canWrite(UserContext.getUserId(), elderId)) {
             return Result.fail("只读成员不能创建复诊日程");
         }
-        LocalDate visitDate = parseDate(text(body.get("visitDate")));
+        LocalDate visitDate = parseDate(text(body.visitDate()));
         if (visitDate == null) {
             return Result.fail("请选择复诊日期");
         }
 
         ElderFollowUp followUp = new ElderFollowUp();
         followUp.setElderId(elderId);
-        applyFields(followUp, body);
+        applyFields(followUp, body.hospital(), body.department(), body.doctor(), body.visitTime(),
+                body.purpose(), body.checkItems(), body.preparations(), body.postNote());
         followUp.setVisitDate(visitDate);
         followUp.setMedicationSnapshot(snapshotOf(elderId));
         followUp.setStatus(ElderFollowUp.STATUS_PLANNED);
@@ -113,7 +117,7 @@ public class FamilyFollowUpController {
     /** 更新：改期、标记完成、填写复诊结论与用药调整 */
     @PutMapping("/{id}")
     public Result<Map<String, Object>> update(@PathVariable Long id,
-                                              @RequestBody Map<String, Object> body) {
+                                              @Valid @RequestBody FamilyFollowUpUpdateRequest body) {
         ElderFollowUp followUp = followUpService.getById(id);
         if (followUp == null) {
             return Result.fail("复诊日程不存在或已删除");
@@ -125,16 +129,17 @@ public class FamilyFollowUpController {
             return Result.fail("只读成员不能修改复诊日程");
         }
 
-        if (body.containsKey("visitDate")) {
-            LocalDate visitDate = parseDate(text(body.get("visitDate")));
+        if (body.visitDate() != null) {
+            LocalDate visitDate = parseDate(text(body.visitDate()));
             if (visitDate == null) {
                 return Result.fail("复诊日期格式不正确");
             }
             followUp.setVisitDate(visitDate);
         }
-        applyFields(followUp, body);
-        if (body.containsKey("status")) {
-            String status = text(body.get("status"));
+        applyFields(followUp, body.hospital(), body.department(), body.doctor(), body.visitTime(),
+                body.purpose(), body.checkItems(), body.preparations(), body.postNote());
+        if (body.status() != null) {
+            String status = text(body.status());
             if (!List.of(ElderFollowUp.STATUS_PLANNED, ElderFollowUp.STATUS_DONE,
                     ElderFollowUp.STATUS_CANCELLED).contains(status)) {
                 return Result.fail("复诊状态不正确");
@@ -169,30 +174,32 @@ public class FamilyFollowUpController {
         return Result.ok();
     }
 
-    private void applyFields(ElderFollowUp followUp, Map<String, Object> body) {
-        if (body.containsKey("hospital")) {
-            followUp.setHospital(limit(text(body.get("hospital")), 120));
+    private void applyFields(ElderFollowUp followUp, String hospital, String department, String doctor,
+                             String visitTime, String purpose, String checkItems, String preparations,
+                             String postNote) {
+        if (hospital != null) {
+            followUp.setHospital(limit(text(hospital), 120));
         }
-        if (body.containsKey("department")) {
-            followUp.setDepartment(limit(text(body.get("department")), 64));
+        if (department != null) {
+            followUp.setDepartment(limit(text(department), 64));
         }
-        if (body.containsKey("doctor")) {
-            followUp.setDoctor(limit(text(body.get("doctor")), 64));
+        if (doctor != null) {
+            followUp.setDoctor(limit(text(doctor), 64));
         }
-        if (body.containsKey("visitTime")) {
-            followUp.setVisitTime(limit(text(body.get("visitTime")), 10));
+        if (visitTime != null) {
+            followUp.setVisitTime(limit(text(visitTime), 10));
         }
-        if (body.containsKey("purpose")) {
-            followUp.setPurpose(limit(text(body.get("purpose")), 200));
+        if (purpose != null) {
+            followUp.setPurpose(limit(text(purpose), 200));
         }
-        if (body.containsKey("checkItems")) {
-            followUp.setCheckItems(limit(text(body.get("checkItems")), 500));
+        if (checkItems != null) {
+            followUp.setCheckItems(limit(text(checkItems), 500));
         }
-        if (body.containsKey("preparations")) {
-            followUp.setPreparations(limit(text(body.get("preparations")), 500));
+        if (preparations != null) {
+            followUp.setPreparations(limit(text(preparations), 500));
         }
-        if (body.containsKey("postNote")) {
-            followUp.setPostNote(limit(text(body.get("postNote")), 1000));
+        if (postNote != null) {
+            followUp.setPostNote(limit(text(postNote), 1000));
         }
     }
 
@@ -308,17 +315,4 @@ public class FamilyFollowUpController {
         return text.isEmpty() ? null : text;
     }
 
-    private static Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.valueOf(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
 }

@@ -16,6 +16,9 @@ import java.time.LocalDateTime;
 @TableName("elder_location_point")
 public class ElderLocationPoint {
 
+    /** 来源标记：演示/模拟器产生的定位点（统计、最新位置与围栏状态口径需排除） */
+    public static final String SOURCE_DEMO = "demo";
+
     @TableId(type = IdType.AUTO)
     private Long id;
 

@@ -3,6 +3,9 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.MedicalCaseAdminReviewRequest;
+import com.example.ylysh.dto.request.MedicalCaseCommunityCareNoteRequest;
+import com.example.ylysh.dto.request.MedicalCaseCommunityReviewRequest;
 import com.example.ylysh.entity.CommunityUser;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.ElderMedicalCase;
@@ -15,6 +18,9 @@ import com.example.ylysh.service.MedicalCaseService;
 import com.example.ylysh.service.MedicalCaseService.CaseQuery;
 import com.example.ylysh.service.MedicalCaseService.Operator;
 import com.example.ylysh.service.MedicalCaseService.UploadCommand;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.FileSystemResource;
@@ -260,7 +266,7 @@ public class MedicalCaseController {
     /** 社区核验：确认扫描件清晰可用，或退回让家属重传 */
     @PostMapping("/community/cases/{id}/review")
     public Result<Map<String, Object>> communityReview(@PathVariable Long id,
-                                                       @RequestBody Map<String, String> body) {
+                                                       @Valid @RequestBody MedicalCaseCommunityReviewRequest body) {
         CommunityUser staff = currentStaff();
         ElderMedicalCase entity = medicalCaseService.getById(id);
         if (staff == null || entity == null) {
@@ -272,11 +278,11 @@ public class MedicalCaseController {
         if (!medicalVisible(staff)) {
             return Result.fail("仅社区医生或社区管理员可核验病例");
         }
-        String decision = body.getOrDefault("decision", "");
+        String decision = body.decision();
         if (!"verified".equals(decision) && !"returned".equals(decision)) {
             return Result.fail("核验结论只能是 verified 或 returned");
         }
-        String note = body.get("note");
+        String note = body.note();
         if ("returned".equals(decision) && (note == null || note.isBlank())) {
             return Result.fail("退回应写明原因，方便家属补正");
         }
@@ -292,7 +298,7 @@ public class MedicalCaseController {
     /** 社区护理参考意见：可反复修改，措辞不构成医嘱 */
     @PostMapping("/community/cases/{id}/care-note")
     public Result<Map<String, Object>> communityCareNote(@PathVariable Long id,
-                                                         @RequestBody Map<String, String> body) {
+                                                         @Valid @RequestBody MedicalCaseCommunityCareNoteRequest body) {
         CommunityUser staff = currentStaff();
         ElderMedicalCase entity = medicalCaseService.getById(id);
         if (staff == null || entity == null) {
@@ -304,7 +310,7 @@ public class MedicalCaseController {
         if (!medicalVisible(staff)) {
             return Result.fail("仅社区医生或社区管理员可登记护理参考意见");
         }
-        String note = body.get("note");
+        String note = body.note();
         if (note == null || note.isBlank()) {
             return Result.fail("请填写护理参考意见");
         }
@@ -391,16 +397,16 @@ public class MedicalCaseController {
     /** 管理端复核：处理社区未覆盖的待核验档案，规则与社区端一致 */
     @PostMapping("/admin/cases/{id}/review")
     public Result<Map<String, Object>> adminReview(@PathVariable Long id,
-                                                   @RequestBody Map<String, String> body) {
+                                                   @Valid @RequestBody MedicalCaseAdminReviewRequest body) {
         ElderMedicalCase entity = medicalCaseService.getById(id);
         if (entity == null) {
             return Result.fail("病例档案不存在或已删除");
         }
-        String decision = body.getOrDefault("decision", "");
+        String decision = body.decision();
         if (!"verified".equals(decision) && !"returned".equals(decision)) {
             return Result.fail("核验结论只能是 verified 或 returned");
         }
-        String note = body.get("note");
+        String note = body.note();
         if ("returned".equals(decision) && (note == null || note.isBlank())) {
             return Result.fail("退回应写明原因，方便家属补正");
         }

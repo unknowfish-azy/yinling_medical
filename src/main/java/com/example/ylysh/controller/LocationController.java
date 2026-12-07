@@ -2,10 +2,12 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.LocationGeofenceRequest;
 import com.example.ylysh.entity.ElderGeofence;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.LocationService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -93,12 +96,19 @@ public class LocationController {
     /** 新增或更新围栏 */
     @PostMapping("/geofences")
     public Result<ElderGeofence> saveGeofence(@RequestParam Long elderId,
-                                              @RequestBody Map<String, Object> body) {
+                                              @Valid @RequestBody LocationGeofenceRequest body) {
         if (!allowed(elderId, "location.geofence.edit")) {
             return Result.fail("无权修改该老人的电子围栏");
         }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("id", body.id());
+        payload.put("name", body.name());
+        payload.put("radius", body.radius());
+        payload.put("centerLng", body.centerLng());
+        payload.put("centerLat", body.centerLat());
+        payload.put("enabled", body.enabled());
         try {
-            return Result.ok(locationService.saveFence(elderId, body));
+            return Result.ok(locationService.saveFence(elderId, payload));
         } catch (IllegalArgumentException e) {
             return Result.fail(e.getMessage());
         }

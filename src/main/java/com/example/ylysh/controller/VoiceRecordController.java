@@ -3,6 +3,8 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.VoiceConfirmTextRequest;
+import com.example.ylysh.dto.request.VoiceUndoRequest;
 import com.example.ylysh.entity.VoiceRecord;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.DoseTaskService;
@@ -15,6 +17,9 @@ import com.example.ylysh.service.VoiceRecordService;
 import com.example.ylysh.service.nurse.MedicationNegation;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -190,13 +195,12 @@ public class VoiceRecordController {
      * 无需录音上传，复用与录音确认完全一致的判定与预警逻辑。
      */
     @PostMapping("/confirm-text")
-    public Result<Map<String, Object>> confirmText(@RequestBody Map<String, Object> body) {
-        Object rawId = body == null ? null : body.get("voiceRecordId");
-        Object rawText = body == null ? null : body.get("text");
-        if (!(rawId instanceof Number) || rawText == null || String.valueOf(rawText).isBlank()) {
+    public Result<Map<String, Object>> confirmText(@Valid @RequestBody VoiceConfirmTextRequest body) {
+        Long voiceRecordId = body.voiceRecordId();
+        String rawText = body.text();
+        if (voiceRecordId == null || rawText == null || rawText.isBlank()) {
             return Result.fail("缺少语音识别内容，请再说一次「我吃药了」");
         }
-        Long voiceRecordId = ((Number) rawId).longValue();
         VoiceRecord record = voiceRecordService.getById(voiceRecordId);
         if (record == null) {
             return Result.fail("语音记录不存在: " + voiceRecordId);
@@ -206,14 +210,13 @@ public class VoiceRecordController {
                     "越权语音确认他人用药提醒，记录所属老人 " + record.getElderId(), record.getElderId());
             return Result.fail("这条提醒不属于当前登录老人，无法确认");
         }
-        String idempotencyKey = body.get("idempotencyKey") == null
-                ? null : String.valueOf(body.get("idempotencyKey"));
+        String idempotencyKey = body.idempotencyKey();
         Long elderId = record.getElderId();
         Map<String, Object> cached = cachedConfirmResult(elderId, voiceRecordId, idempotencyKey);
         if (cached != null) {
             return Result.ok(withIdempotent(cached));
         }
-        String text = String.valueOf(rawText).trim();
+        String text = rawText.trim();
         if (text.length() > 200) {
             text = text.substring(0, 200);
         }
@@ -232,11 +235,11 @@ public class VoiceRecordController {
      * 重复调用返回同样的成功结果，不重复追加纠正事件。
      */
     @PostMapping("/undo")
-    public Result<Map<String, Object>> undo(@RequestBody(required = false) Map<String, Object> body) {
+    public Result<Map<String, Object>> undo(@RequestBody(required = false) @Valid VoiceUndoRequest body) {
         if (!UserContext.isElder()) {
             return Result.fail("只有老人本人可以撤销确认");
         }
-        Long voiceRecordId = toLong(body == null ? null : body.get("voiceRecordId"));
+        Long voiceRecordId = body == null ? null : body.voiceRecordId();
         try {
             return Result.ok(doseUndoService.undo(
                     UserContext.getUserId(), voiceRecordId, UserContext.getRole()));

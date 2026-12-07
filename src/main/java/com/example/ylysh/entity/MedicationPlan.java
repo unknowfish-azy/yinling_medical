@@ -21,8 +21,20 @@ public class MedicationPlan {
 
     /** 停用：不再物化新的应服剂次 */
     public static final int STATUS_DISABLED = 0;
-    /** 启用：参与每日提醒与台账物化 */
+    /** 启用：参与每日提醒与台账物化。仅允许从「已核方」转入 */
     public static final int STATUS_ENABLED = 1;
+
+    /**
+     * 待核方：新建/变更后等待专业复核（智能体创建的草稿/建议也落在此状态）。
+     * 未通过剂量/药品目录校验的同样停留在此状态，不得直接启用。
+     */
+    public static final int STATUS_PENDING_REVIEW = 2;
+
+    /** 已核方：经专业角色复核通过，才允许启用 */
+    public static final int STATUS_APPROVED = 3;
+
+    /** 驳回：专业复核不通过 */
+    public static final int STATUS_REJECTED = 4;
 
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -40,7 +52,7 @@ public class MedicationPlan {
     @JsonFormat(pattern = "HH:mm:ss")
     private LocalTime remindTime;
 
-    /** 见本类常量：0-停用，1-启用 */
+    /** 见本类常量：0-停用，1-启用，2-待核方，3-已核方，4-驳回 */
     private Integer status;
 
     /** 当前版本号，从 1 开始；每次变更由服务层递增并写入历史表 */

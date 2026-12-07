@@ -77,6 +77,15 @@ public final class MedicationPlanVersionDiff {
         if (status == MedicationPlan.STATUS_DISABLED) {
             return "停用";
         }
+        if (status == MedicationPlan.STATUS_PENDING_REVIEW) {
+            return "待核方";
+        }
+        if (status == MedicationPlan.STATUS_APPROVED) {
+            return "已核方";
+        }
+        if (status == MedicationPlan.STATUS_REJECTED) {
+            return "驳回";
+        }
         return String.valueOf(status);
     }
 

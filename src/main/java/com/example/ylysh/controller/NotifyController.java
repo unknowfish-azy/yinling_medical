@@ -2,6 +2,7 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.NotifyPreviewRequest;
 import com.example.ylysh.entity.FamilyUser;
 import com.example.ylysh.entity.NotifyLog;
 import com.example.ylysh.entity.NotifyPreference;
@@ -9,6 +10,7 @@ import com.example.ylysh.entity.NotifyRoute;
 import com.example.ylysh.service.FamilyUserService;
 import com.example.ylysh.service.NotificationService;
 import com.example.ylysh.service.NotifyRouteService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -159,12 +162,19 @@ public class NotifyController {
 
     /** 路由诊断预览：只读，不发送也不增加规则命中计数 */
     @PostMapping("/preview")
-    public Result<Map<String, Object>> preview(@RequestBody Map<String, Object> body) {
+    public Result<Map<String, Object>> preview(@Valid @RequestBody NotifyPreviewRequest body) {
         Long userId = UserContext.getUserId();
         if (!isFamily(userId)) {
             return Result.fail("请使用家属账号进行通知诊断");
         }
-        return Result.ok(notificationService.preview(userId, body));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("bizKey", body.bizKey());
+        payload.put("eventType", body.eventType());
+        payload.put("severity", body.severity());
+        payload.put("title", body.title());
+        payload.put("content", body.content());
+        payload.put("elderId", body.elderId());
+        return Result.ok(notificationService.preview(userId, payload));
     }
 
     /** 近 7 天通知链路诊断：发送、拦截、节流与路由分布 */

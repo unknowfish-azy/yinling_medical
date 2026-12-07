@@ -3,6 +3,12 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.ylysh.common.Result;
+import com.example.ylysh.dto.request.AdminBatchStatusRequest;
+import com.example.ylysh.dto.request.AdminCreateStaffRequest;
+import com.example.ylysh.dto.request.AdminOffboardRequest;
+import com.example.ylysh.dto.request.AdminResetPasswordRequest;
+import com.example.ylysh.dto.request.AdminUpdateStaffRequest;
+import com.example.ylysh.dto.request.AdminUpdateStatusRequest;
 import com.example.ylysh.entity.AuditLog;
 import com.example.ylysh.entity.CommunityUser;
 import com.example.ylysh.entity.CommunityWorkOrder;
@@ -30,6 +36,7 @@ import com.example.ylysh.service.UpliftService;
 import com.example.ylysh.service.RiskModelService;
 import com.example.ylysh.ml.RiskModel;
 import com.zaxxer.hikari.HikariDataSource;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationInfo;
@@ -168,13 +175,13 @@ public class AdminController {
      * 新增社区人员账号，默认密码 Aa123456，首次登录后建议由本人修改。
      */
     @PostMapping("/staff")
-    public Result<Map<String, Object>> createStaff(@RequestBody Map<String, Object> body) {
-        String username = stringValue(body.get("username")).trim();
-        String password = stringValue(body.get("password"));
-        String realName = stringValue(body.get("realName")).trim();
-        String role = stringValue(body.get("role")).trim();
-        String community = stringValue(body.get("community")).trim();
-        String phone = stringValue(body.get("phone")).trim();
+    public Result<Map<String, Object>> createStaff(@Valid @RequestBody AdminCreateStaffRequest body) {
+        String username = body.username() == null ? "" : body.username().trim();
+        String password = body.password() == null ? "" : body.password();
+        String realName = body.realName() == null ? "" : body.realName().trim();
+        String role = body.role() == null ? "" : body.role().trim();
+        String community = body.community() == null ? "" : body.community().trim();
+        String phone = body.phone() == null ? "" : body.phone().trim();
 
         if (username.length() < 3) {
             return Result.fail("账号至少 3 个字符");
@@ -218,15 +225,15 @@ public class AdminController {
      * 编辑社区人员资料：账号不可改，可调整姓名、角色、社区与电话。
      */
     @PutMapping("/staff/{id}")
-    public Result<Void> updateStaff(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+    public Result<Void> updateStaff(@PathVariable Long id, @Valid @RequestBody AdminUpdateStaffRequest body) {
         CommunityUser user = communityUserService.getById(id);
         if (user == null) {
             return Result.fail("账号不存在");
         }
-        String realName = stringValue(body.get("realName")).trim();
-        String role = stringValue(body.get("role")).trim();
-        String community = stringValue(body.get("community")).trim();
-        String phone = stringValue(body.get("phone")).trim();
+        String realName = body.realName() == null ? "" : body.realName().trim();
+        String role = body.role() == null ? "" : body.role().trim();
+        String community = body.community() == null ? "" : body.community().trim();
+        String phone = body.phone() == null ? "" : body.phone().trim();
         if (realName.isEmpty() || community.isEmpty()) {
             return Result.fail("请填写姓名和所属社区");
         }
@@ -249,19 +256,12 @@ public class AdminController {
      * 批量启用 / 停用社区人员。
      */
     @PostMapping("/staff/batch-status")
-    public Result<Map<String, Object>> batchStatus(@RequestBody Map<String, Object> body) {
-        int status = body.get("status") instanceof Number number ? number.intValue() : -1;
+    public Result<Map<String, Object>> batchStatus(@Valid @RequestBody AdminBatchStatusRequest body) {
+        int status = body.status() == null ? -1 : body.status();
         if (status != 0 && status != 1) {
             return Result.fail("状态只能是 0（停用）或 1（启用）");
         }
-        List<Long> ids = new ArrayList<>();
-        if (body.get("ids") instanceof List<?> list) {
-            for (Object item : list) {
-                if (item instanceof Number number) {
-                    ids.add(number.longValue());
-                }
-            }
-        }
+        List<Long> ids = body.ids() == null ? new ArrayList<>() : body.ids();
         if (ids.isEmpty()) {
             return Result.fail("请选择要操作的人员");
         }
@@ -290,12 +290,12 @@ public class AdminController {
      * 离职交接：停用账号并把名下未完成工单转给同社区指定人员。
      */
     @PostMapping("/staff/{id}/offboard")
-    public Result<Map<String, Object>> offboard(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+    public Result<Map<String, Object>> offboard(@PathVariable Long id, @Valid @RequestBody AdminOffboardRequest body) {
         CommunityUser user = communityUserService.getById(id);
         if (user == null) {
             return Result.fail("账号不存在");
         }
-        Long targetId = body.get("targetUserId") instanceof Number number ? number.longValue() : null;
+        Long targetId = body.targetUserId();
         CommunityUser target = targetId == null ? null : communityUserService.getById(targetId);
         if (target == null || !Integer.valueOf(1).equals(target.getStatus())) {
             return Result.fail("请选择同社区启用中的接收人");
@@ -324,8 +324,8 @@ public class AdminController {
      * 启用 / 停用社区人员账号。停用后该账号立即无法登录。
      */
     @PutMapping("/staff/{id}/status")
-    public Result<Void> updateStatus(@PathVariable Long id, @RequestBody Map<String, Object> body) {
-        int status = body.get("status") instanceof Number number ? number.intValue() : -1;
+    public Result<Void> updateStatus(@PathVariable Long id, @Valid @RequestBody AdminUpdateStatusRequest body) {
+        int status = body.status() == null ? -1 : body.status();
         if (status != 0 && status != 1) {
             return Result.fail("状态只能是 0（停用）或 1（启用）");
         }
@@ -347,12 +347,12 @@ public class AdminController {
      * 重置社区人员密码，未指定时恢复为 123456。
      */
     @PostMapping("/staff/{id}/reset-password")
-    public Result<Void> resetPassword(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    public Result<Void> resetPassword(@PathVariable Long id, @RequestBody(required = false) @Valid AdminResetPasswordRequest body) {
         CommunityUser user = communityUserService.getById(id);
         if (user == null) {
             return Result.fail("账号不存在");
         }
-        String password = body == null ? "" : stringValue(body.get("password"));
+        String password = body == null ? "" : body.password();
         if (password.isEmpty()) {
             return Result.fail("请输入新密码");
         }

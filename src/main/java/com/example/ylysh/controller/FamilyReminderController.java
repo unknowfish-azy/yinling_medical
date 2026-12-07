@@ -3,6 +3,7 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.FamilyReminderCreateRequest;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.ElderReminder;
 import com.example.ylysh.entity.MedicationPlan;
@@ -12,6 +13,7 @@ import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.EventStreamService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.MedicationPlanService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -51,8 +53,8 @@ public class FamilyReminderController {
 
     /** 发起提醒：body: { elderId, planId?, medicineName?, dosage?, message? } */
     @PostMapping
-    public Result<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
-        Long elderId = toLong(body.get("elderId"));
+    public Result<Map<String, Object>> create(@Valid @RequestBody FamilyReminderCreateRequest body) {
+        Long elderId = body.elderId();
         if (elderId == null) {
             return Result.fail("请选择要提醒的老人");
         }
@@ -63,9 +65,9 @@ public class FamilyReminderController {
             return Result.fail("只读成员不能发送提醒");
         }
 
-        Long planId = toLong(body.get("planId"));
-        String medicineName = text(body.get("medicineName"));
-        String dosage = text(body.get("dosage"));
+        Long planId = body.planId();
+        String medicineName = text(body.medicineName());
+        String dosage = text(body.dosage());
         // 关联计划时补全药名与剂量，避免家属只选了下拉却忘了填药名
         if (planId != null) {
             MedicationPlan plan = medicationPlanService.getById(planId);
@@ -81,7 +83,7 @@ public class FamilyReminderController {
             }
         }
 
-        String content = buildContent(text(body.get("message")), medicineName, dosage);
+        String content = buildContent(text(body.message()), medicineName, dosage);
         if (content == null) {
             return Result.fail("请填写提醒内容，或选择要提醒的药品");
         }
@@ -179,17 +181,4 @@ public class FamilyReminderController {
         return text.isEmpty() ? null : text;
     }
 
-    private static Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.valueOf(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
 }

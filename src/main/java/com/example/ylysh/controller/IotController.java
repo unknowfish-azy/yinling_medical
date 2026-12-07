@@ -3,6 +3,7 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.IotBindDeviceRequest;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.IotDevice;
 import com.example.ylysh.entity.IotEvent;
@@ -15,6 +16,9 @@ import com.example.ylysh.service.IotEventHourlyService;
 import com.example.ylysh.service.IotEventService;
 import com.example.ylysh.service.IotIngestService;
 import com.example.ylysh.service.IotSignatureService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -155,10 +159,9 @@ public class IotController {
      * 已绑定其他老人的设备必须先解绑，避免一次操作把别人的设备抢走。
      */
     @PostMapping("/devices/bind")
-    public Result<Map<String, Object>> bindDevice(@RequestBody Map<String, Object> body) {
-        String deviceSn = body == null || body.get("deviceSn") == null
-                ? "" : String.valueOf(body.get("deviceSn")).trim();
-        Long elderId = toLong(body == null ? null : body.get("elderId"));
+    public Result<Map<String, Object>> bindDevice(@Valid @RequestBody IotBindDeviceRequest body) {
+        String deviceSn = body.deviceSn() == null ? "" : body.deviceSn().trim();
+        Long elderId = body.elderId();
         if (deviceSn.isBlank()) {
             return Result.fail("请提供设备序列号");
         }
@@ -239,20 +242,6 @@ public class IotController {
         }
         if (!familyElderService.canWrite(UserContext.getUserId(), elderId)) {
             return "只读成员不能管理设备，请联系主联系人操作";
-        }
-        return null;
-    }
-
-    private Long toLong(Object value) {
-        if (value instanceof Number number) {
-            return number.longValue();
-        }
-        if (value instanceof String text && !text.isBlank()) {
-            try {
-                return Long.valueOf(text.trim());
-            } catch (NumberFormatException ignored) {
-                return null;
-            }
         }
         return null;
     }

@@ -4,7 +4,9 @@ import com.example.ylysh.agent.AgentDisclaimer;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.EdaTask;
 import com.example.ylysh.entity.Elder;
+import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.ElderService;
+import com.example.ylysh.service.FamilyElderService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
@@ -44,6 +46,8 @@ public class EdaAgentRuntime {
     private final EdaPlannerRouter plannerRouter;
     private final EdaToolCatalog catalog;
     private final ElderService elderService;
+    private final FamilyElderService familyElderService;
+    private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
     private final ExecutorService toolPool;
 
@@ -57,6 +61,8 @@ public class EdaAgentRuntime {
                            EdaPlannerRouter plannerRouter,
                            EdaToolCatalog catalog,
                            ElderService elderService,
+                           FamilyElderService familyElderService,
+                           AuditLogService auditLogService,
                            ObjectMapper objectMapper,
                            @Value("${eda.budget.max-steps-per-task:6}") int maxSteps,
                            @Value("${eda.budget.max-model-calls-per-task:2}") int maxModelCalls,
@@ -68,6 +74,8 @@ public class EdaAgentRuntime {
         this.plannerRouter = plannerRouter;
         this.catalog = catalog;
         this.elderService = elderService;
+        this.familyElderService = familyElderService;
+        this.auditLogService = auditLogService;
         this.objectMapper = objectMapper;
         this.maxSteps = maxSteps;
         this.maxModelCalls = maxModelCalls;
@@ -132,10 +140,36 @@ public class EdaAgentRuntime {
         UserContext.setUserId(task.getUserId());
         UserContext.setRole(UserContext.ROLE_FAMILY);
         try {
+            // 执行链写权限校验：不能因为 task.userId 是提交人就默认可写。
+            // 计划含 mutating 步骤时，必须确认提交人对老人仍有写权限，否则拒绝并审计。
+            if (requiresWrite(plan)
+                    && !familyElderService.canWrite(task.getUserId(), task.getElderId())) {
+                auditLogService.record("eda.task.denied", "elder", task.getElderId(),
+                        "EDA 任务被拒：提交人对该老人无写权限，taskNo=" + task.getTaskNo()
+                                + "，计划包含写工具", task.getElderId());
+                log.warn("任务 {} 被拒：用户 {} 对老人 {} 无写权限", task.getTaskNo(),
+                        task.getUserId(), task.getElderId());
+                taskService.fail(task, EdaErrorCode.PERMISSION_DENIED,
+                        "当前账号对该老人只有查看权限，不能执行该写任务", false, "worker:" + workerId);
+                return;
+            }
             execute(task, plan, startAt, confirmed, budget, attemptNo, config);
         } finally {
             UserContext.clear();
         }
+    }
+
+    /** 计划是否包含写工具（高风险步骤一定是写操作）。 */
+    private boolean requiresWrite(EdaPlan plan) {
+        if (plan == null || plan.steps() == null) {
+            return false;
+        }
+        for (EdaPlan.Step step : plan.steps()) {
+            if (catalog.find(step.tool()).map(EdaToolSpec::mutating).orElse(false)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void execute(EdaTask task, EdaPlan plan, int startAt, boolean confirmed,

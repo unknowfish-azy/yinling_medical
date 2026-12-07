@@ -39,8 +39,10 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        // SOS 触发接口放行：不校验 token，设备端/老人端均可直接呼救
+        // SOS 触发接口：设备端/老人端可匿名呼救，也允许携带令牌以便按归属校验。
+        // 令牌无效时不拒绝（真实求助可能来自无登录态的老化设备），按匿名设备签名通道处理。
         if ("POST".equalsIgnoreCase(request.getMethod()) && SOS_API.equals(request.getRequestURI())) {
+            applyOptionalSosUser(request);
             return true;
         }
         // IoT 设备上报放行：设备侧只携带 deviceSn，由业务层校验设备合法性
@@ -138,6 +140,32 @@ public class AuthInterceptor implements HandlerInterceptor {
             return reject(response, 403, "该接口仅老人端可访问，请登录老人端");
         }
         return true;
+    }
+
+    /**
+     * SOS 接口的可选身份解析：携带合法 Bearer 令牌时写入 UserContext，
+     * 让控制器走「登录用户归属校验」分支；无令牌或令牌无效则保持匿名，由设备签名通道校验。
+     */
+    private void applyOptionalSosUser(HttpServletRequest request) {
+        String header = request.getHeader("Authorization");
+        if (header == null || !header.startsWith(BEARER_PREFIX)) {
+            return;
+        }
+        try {
+            Claims claims = jwtUtil.parse(header.substring(BEARER_PREFIX.length()).trim());
+            String role = claims.get("role", String.class);
+            if (role == null) {
+                role = UserContext.ROLE_FAMILY;
+            }
+            if (!UserContext.ROLE_FAMILY.equals(role) && !UserContext.ROLE_ELDER.equals(role)
+                    && !UserContext.ROLE_COMMUNITY.equals(role) && !UserContext.ROLE_ADMIN.equals(role)) {
+                return;
+            }
+            UserContext.setUserId(Long.valueOf(claims.getSubject()));
+            UserContext.setRole(role);
+        } catch (Exception e) {
+            // 匿名呼救不因令牌无效而拒绝
+        }
     }
 
     @Override

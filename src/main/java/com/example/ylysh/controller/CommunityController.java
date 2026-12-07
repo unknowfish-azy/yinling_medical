@@ -3,6 +3,15 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.CommunityConfirmOrderRequest;
+import com.example.ylysh.dto.request.CommunityCreateRequest;
+import com.example.ylysh.dto.request.CommunityCreateUserRequest;
+import com.example.ylysh.dto.request.CommunityEscalateRequest;
+import com.example.ylysh.dto.request.CommunityFinishRequest;
+import com.example.ylysh.dto.request.CommunityNotifyDeviceRequest;
+import com.example.ylysh.dto.request.CommunitySendMessageRequest;
+import com.example.ylysh.dto.request.CommunityTransferRequest;
+import com.example.ylysh.dto.request.CommunityUpdateUserStatusRequest;
 import com.example.ylysh.entity.CareMessage;
 import com.example.ylysh.entity.CaregiverAuthorization;
 import com.example.ylysh.entity.CommunityUser;
@@ -34,6 +43,7 @@ import com.example.ylysh.service.NotificationService;
 import com.example.ylysh.service.RiskScoringService;
 import com.example.ylysh.service.VisitEvidenceService;
 import com.example.ylysh.service.VoiceRecordService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -285,14 +295,14 @@ public class CommunityController {
      */
     @PostMapping("/orders/{id}/escalate")
     public Result<Void> escalate(@PathVariable Long id,
-                                 @RequestBody(required = false) Map<String, Object> body) {
+                                 @RequestBody(required = false) @Valid CommunityEscalateRequest body) {
         if (!orderInCommunity(id)) {
             auditDenied("community.order.escalate.denied", id);
             return Result.fail("无权处理该工单");
         }
-        String level = body == null ? "street" : stringValue(body.get("level"));
-        String reason = body == null ? null : stringValue(body.get("reason"));
-        boolean visitRequired = body != null && Boolean.parseBoolean(stringValue(body.get("visitRequired")));
+        String level = body == null ? "street" : body.level();
+        String reason = body == null ? null : body.reason();
+        boolean visitRequired = body != null && Boolean.TRUE.equals(body.visitRequired());
         boolean ok = communityWorkOrderService.escalate(id, UserContext.getUserId(), level, reason, visitRequired);
         if (!ok) {
             return Result.fail("升级失败：工单已完成或状态不允许");
@@ -329,12 +339,12 @@ public class CommunityController {
      */
     @PostMapping("/orders/{id}/finish")
     public Result<Void> finish(@PathVariable Long id,
-                               @RequestBody(required = false) Map<String, String> body) {
+                               @RequestBody(required = false) @Valid CommunityFinishRequest body) {
         if (!orderInCommunity(id)) {
             auditDenied("community.order.finish.denied", id);
             return Result.fail("无权处理该工单");
         }
-        String remark = body == null ? null : body.get("remark");
+        String remark = body == null ? null : body.remark();
         boolean ok = communityWorkOrderService.finish(id, UserContext.getUserId(), remark);
         if (!ok) {
             return Result.fail("完成失败：工单已被他人接单或已完成");
@@ -355,17 +365,16 @@ public class CommunityController {
      */
     @PostMapping("/orders/{id}/confirm")
     public Result<Void> confirmOrder(@PathVariable Long id,
-                                     @RequestBody(required = false) Map<String, Object> body) {
+                                     @RequestBody(required = false) @Valid CommunityConfirmOrderRequest body) {
         if (!orderInCommunity(id)) {
             auditDenied("community.order.confirm.denied", id);
             return Result.fail("无权处理该工单");
         }
-        int status = body != null && body.get("confirmStatus") instanceof Number number
-                ? number.intValue() : 0;
+        int status = body != null && body.confirmStatus() != null ? body.confirmStatus() : 0;
         if (status != 1 && status != 2) {
             return Result.fail("请选择家属回访结果：已确认或有异议");
         }
-        String remark = body.get("remark") instanceof String text ? text : null;
+        String remark = body == null ? null : body.remark();
         CommunityUser staff = communityUserService.getById(UserContext.getUserId());
         String staffName = staff == null ? null : staff.getRealName();
         String role = staff == null || staff.getRole() == null ? "grid" : staff.getRole();
@@ -504,15 +513,13 @@ public class CommunityController {
      */
     @PostMapping("/elders/{id}/messages")
     public Result<CareMessage> sendMessage(@PathVariable Long id,
-                                           @RequestBody(required = false) Map<String, Object> body) {
+                                           @RequestBody(required = false) @Valid CommunitySendMessageRequest body) {
         Elder elder = id == null ? null : elderService.getById(id);
         if (elder == null || !communityElderIds().contains(id)) {
             return Result.fail("无权为该老人发送消息");
         }
-        String content = body == null || body.get("content") == null
-                ? null : String.valueOf(body.get("content"));
-        Long orderId = body != null && body.get("orderId") instanceof Number number
-                ? number.longValue() : null;
+        String content = body == null ? null : body.content();
+        Long orderId = body == null ? null : body.orderId();
         if (orderId != null && !orderInCommunity(orderId)) {
             return Result.fail("关联工单不属于本社区");
         }
@@ -587,18 +594,18 @@ public class CommunityController {
      * 手工建单：社区人员发现漏服、情绪异常等情况时可主动发起关怀工单。
      */
     @PostMapping("/orders")
-    public Result<Map<String, Object>> create(@RequestBody Map<String, Object> body) {
-        Long elderId = body.get("elderId") instanceof Number number ? number.longValue() : null;
+    public Result<Map<String, Object>> create(@Valid @RequestBody CommunityCreateRequest body) {
+        Long elderId = body.elderId();
         Elder elder = elderId == null ? null : elderService.getById(elderId);
         if (elder == null || !communityElderIds().contains(elder.getId())) {
             return Result.fail("请选择本社区需要关怀的老人");
         }
-        String title = stringValue(body.get("title"));
+        String title = body.title();
         if (title.isBlank()) {
             return Result.fail("请填写工单标题");
         }
         // 上门关怀与普通关怀属于不同事项，允许同一老人当天并行处理
-        String source = "visit".equals(stringValue(body.get("source"))) ? "visit" : "manual";
+        String source = "visit".equals(body.source()) ? "visit" : "manual";
         LocalDateTime todayStart = LocalDate.now().atStartOfDay();
         long openToday = communityWorkOrderService.count(Wrappers.<CommunityWorkOrder>lambdaQuery()
                 .eq(CommunityWorkOrder::getElderId, elder.getId())
@@ -608,9 +615,9 @@ public class CommunityController {
         if (openToday > 0) {
             return Result.fail("该老人今天已有同类型的未完成工单，请直接在工单列表中跟进");
         }
-        String riskLevel = stringValue(body.get("riskLevel"));
+        String riskLevel = body.riskLevel();
         CommunityWorkOrder order = communityWorkOrderService.createOrder(elder.getId(), elder.getName(),
-                elder.getPhone(), source, title.trim(), stringValue(body.get("content")),
+                elder.getPhone(), source, title.trim(), body.content(),
                 riskLevel.isBlank() ? "medium" : riskLevel);
         auditLogService.record("community.order.create", "community_work_order", order.getId(),
                 "手工建单：" + order.getOrderNo() + "｜" + order.getTitle(), order.getElderId());
@@ -859,13 +866,13 @@ public class CommunityController {
      * 工单转派：网格员与社区医生之间协同处置，转派后保留原 SLA 时限。
      */
     @PostMapping("/orders/{id}/transfer")
-    public Result<Void> transfer(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> body) {
+    public Result<Void> transfer(@PathVariable Long id,
+                                 @RequestBody(required = false) @Valid CommunityTransferRequest body) {
         if (!orderInCommunity(id)) {
             auditDenied("community.order.transfer.denied", id);
             return Result.fail("无权处理该工单");
         }
-        Long targetId = body != null && body.get("targetUserId") instanceof Number number
-                ? number.longValue() : null;
+        Long targetId = body == null ? null : body.targetUserId();
         if (targetId == null) {
             return Result.fail("请选择转派对象");
         }
@@ -1058,7 +1065,7 @@ public class CommunityController {
      */
     @PostMapping("/devices/{sn}/notify")
     public Result<Void> notifyDevice(@PathVariable String sn,
-                                     @RequestBody(required = false) Map<String, Object> body) {
+                                     @RequestBody(required = false) @Valid CommunityNotifyDeviceRequest body) {
         IotDevice device = iotDeviceService.getOne(Wrappers.<IotDevice>lambdaQuery()
                 .eq(IotDevice::getDeviceSn, sn)
                 .last("LIMIT 1"));
@@ -1066,7 +1073,7 @@ public class CommunityController {
                 || !communityElderIds().contains(device.getElderId())) {
             return Result.fail("无权操作该设备");
         }
-        String message = body == null ? "" : stringValue(body.get("message"));
+        String message = body == null ? "" : body.message();
         String content = message.isBlank()
                 ? "社区检测到「" + device.getDeviceName() + "」状态异常（离线或电量不足），请协助检查设备是否正常佩戴与充电。"
                 : message.trim();
@@ -1133,14 +1140,14 @@ public class CommunityController {
     }
 
     @PostMapping("/admin/users")
-    public Result<Map<String, Object>> createUser(@RequestBody Map<String, Object> body) {
+    public Result<Map<String, Object>> createUser(@Valid @RequestBody CommunityCreateUserRequest body) {
         if (!isAdmin()) {
             return Result.fail("仅社区管理员可管理账号");
         }
-        String username = stringValue(body.get("username")).trim();
-        String realName = stringValue(body.get("realName")).trim();
-        String role = stringValue(body.get("role")).trim();
-        String phone = stringValue(body.get("phone")).trim();
+        String username = body.username().trim();
+        String realName = body.realName().trim();
+        String role = body.role().trim();
+        String phone = body.phone().trim();
         if (username.length() < 3 || username.length() > 32) {
             return Result.fail("账号长度需为 3-32 位");
         }
@@ -1171,7 +1178,8 @@ public class CommunityController {
     }
 
     @PostMapping("/admin/users/{id}/status")
-    public Result<Void> updateUserStatus(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+    public Result<Void> updateUserStatus(@PathVariable Long id,
+                                         @Valid @RequestBody CommunityUpdateUserStatusRequest body) {
         if (!isAdmin()) {
             return Result.fail("仅社区管理员可管理账号");
         }
@@ -1184,7 +1192,7 @@ public class CommunityController {
         }
         int status;
         try {
-            String raw = stringValue(body.get("status"));
+            String raw = body.status();
             status = raw.isBlank() ? 0 : Integer.parseInt(raw);
         } catch (Exception e) {
             return Result.fail("状态参数不正确");

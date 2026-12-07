@@ -2,10 +2,12 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.dto.request.ElderCheckinRequest;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.FamilyCareService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,10 +34,11 @@ public class ElderCheckinController {
 
     /** 一键报平安：body: { mood: good/normal/unwell, note? } */
     @PostMapping("/checkin")
-    public Result<Map<String, Object>> checkin(@RequestBody(required = false) Map<String, Object> body) {
+    public Result<Map<String, Object>> checkin(
+            @RequestBody(required = false) @Valid ElderCheckinRequest body) {
         Long elderId = UserContext.getUserId();
-        String mood = body == null || body.get("mood") == null ? null : String.valueOf(body.get("mood"));
-        String note = body == null || body.get("note") == null ? null : String.valueOf(body.get("note"));
+        String mood = body == null ? null : body.mood();
+        String note = body == null ? null : body.note();
         Map<String, Object> data = familyCareService.checkin(elderId, mood, note);
         if (data == null) {
             return Result.fail("未找到老人信息");

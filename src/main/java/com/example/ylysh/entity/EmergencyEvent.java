@@ -1,6 +1,7 @@
 package com.example.ylysh.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
@@ -18,7 +19,7 @@ public class EmergencyEvent {
     @TableId(type = IdType.AUTO)
     private Long id;
 
-    /** 老人ID（历史数据可能为空，为空时按老人姓名归属） */
+    /** 老人ID（P0 后一律按归属校验，不再按姓名兜底） */
     private Long elderId;
 
     /** 老人姓名 */
@@ -63,4 +64,26 @@ public class EmergencyEvent {
     /** 处理时间 */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime handleTime;
+
+    // ===== P0 整改新增字段（V41 迁移） =====
+
+    /** 设备序列号：仅用于匿名呼救签名校验与归属定位，不落库 */
+    @TableField(exist = false)
+    private String deviceSn;
+
+    /** 首轮家属通知投递状态：pending/sent/failed/skipped */
+    @TableField(value = "notify_status")
+    private String notifyStatus;
+
+    /** 社区工单创建状态：pending/created/failed */
+    @TableField(value = "work_order_status")
+    private String workOrderStatus;
+
+    /** 社区工单号，便于通知成功而工单失败时追踪 */
+    @TableField(value = "work_order_no")
+    private String workOrderNo;
+
+    /** 通知或建单失败原因（截断至 255 字符） */
+    @TableField(value = "delivery_fail_reason")
+    private String deliveryFailReason;
 }

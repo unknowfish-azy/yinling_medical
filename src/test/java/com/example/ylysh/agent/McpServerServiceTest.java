@@ -60,6 +60,7 @@ class McpServerServiceTest {
         elder.setName("王秀兰");
         when(elderService.getById(ELDER_ID)).thenReturn(elder);
         when(familyElderService.elderIdsOf(USER_ID)).thenReturn(List.of(ELDER_ID));
+        when(familyElderService.canWrite(USER_ID, ELDER_ID)).thenReturn(true);
         when(toolRegistry.describe()).thenReturn(List.of(tool("stats.adherence")));
     }
 
@@ -135,6 +136,22 @@ class McpServerServiceTest {
         assertFalse(isError(response));
         assertTrue(text(response).contains("WO-1"));
         assertFalse(seen.get().containsKey("confirm"), "confirm 是协议字段，不是业务参数");
+    }
+
+    @Test
+    @DisplayName("confirm=true 但当前账号对老人无写权限时拒绝执行，不把 confirm 当授权")
+    void shouldRejectMutatingToolWithoutWritePermission() {
+        when(familyElderService.canWrite(USER_ID, ELDER_ID)).thenReturn(false);
+        when(toolRegistry.find("workorder.create")).thenReturn(Optional.of(
+                tool("workorder.create", true, args -> result("不该执行"))));
+
+        Map<String, Object> response = service.handle(
+                call("workorder.create", Map.of("confirm", true, "reason", "连续漏服")));
+
+        assertTrue(isError(response), "无写权限即使 confirm=true 也必须拒绝");
+        assertTrue(text(response).contains("写权限"), "错误信息要说明是写权限不足");
+        verify(auditLogService).record(eq("mcp.tools_call.denied"), eq("elder"), eq(ELDER_ID),
+                anyString(), eq(ELDER_ID));
     }
 
     @Test

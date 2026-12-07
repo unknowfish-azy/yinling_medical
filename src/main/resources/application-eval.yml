@@ -40,6 +40,9 @@ eda:
 iot:
   signature:
     required: false
+  sos:
+    # 演示环境不强制签名，允许旧客户端无签名呼救
+    signature-required: ${IOT_SOS_SIGNATURE_REQUIRED:false}
 
 logging:
   level:
