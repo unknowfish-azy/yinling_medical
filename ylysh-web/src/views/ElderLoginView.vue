@@ -102,16 +102,16 @@ async function submit() {
       <div class="demo">
         <p>演示账号（密码均为 123456，点一下直接填入）</p>
         <div class="demo-list">
-          <button type="button" class="demo-item" @click="fillDemo('elder1')">
-            <code>elder1</code>
+          <button type="button" class="demo-item" @click="fillDemo('elder4')">
+            <code>elder4</code>
             <span>王秀兰</span>
           </button>
-          <button type="button" class="demo-item" @click="fillDemo('elder2')">
-            <code>elder2</code>
+          <button type="button" class="demo-item" @click="fillDemo('elder5')">
+            <code>elder5</code>
             <span>李建国</span>
           </button>
-          <button type="button" class="demo-item" @click="fillDemo('elder3')">
-            <code>elder3</code>
+          <button type="button" class="demo-item" @click="fillDemo('elder6')">
+            <code>elder6</code>
             <span>张桂芳</span>
           </button>
         </div>

@@ -63,7 +63,7 @@ async function resetAll() {
     <el-drawer v-model="visible" title="演示引导" size="380px">
       <p class="guide-intro">
         建议按顺序演示：数据看板 → 数据驾驶舱 → 老人端语音打卡 → 紧急呼救。
-        演示账号：家属 <b>wang / 123456</b>，老人 <b>elder1 / 123456</b>。
+        演示账号：家属 <b>wang / 123456</b>，老人 <b>elder4 / 123456</b>。
       </p>
 
       <div class="guide-steps">
