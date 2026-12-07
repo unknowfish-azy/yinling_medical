@@ -39,8 +39,12 @@ application-local.yml
 application-prod.yml
 config/application-dev.yml
 
-# 部署密钥与本地产物（含 SSH 私钥，禁止提交）
-.deploy/
+# 部署密钥与本产地产物（含 SSH 私钥，禁止提交）
+# 例外：R1 部署命令集无密钥，入库以保证 Flyway 期望版本可追溯
+.deploy/*
+!.deploy/server/
+.deploy/server/*
+!.deploy/server/r1_deploy.sh
 
 # 源码导出包（由本地打包生成，不入库）
 yinling-medguard-src-*.zip

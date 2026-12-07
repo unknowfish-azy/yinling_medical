@@ -1,0 +1,538 @@
+#!/usr/bin/env bash
+# =============================================================================
+# 银铃药守 R1 部署命令集（目标机实测适配版）
+#
+# 目标机 : 47.110.73.0  CentOS Linux 7 (Core)  kernel 3.10.0-1160.119.1.el7
+# 运行时 : Docker 26.1.4 / Docker Compose v2.27.1 / OpenJDK 17.0.21
+# 数据库 : MySQL 8.0.46，Flyway schema 版本 41
+# 目录   : /opt/yinling（app / web / config / backups / releases / logs）
+#
+# 用法：
+#   bash r1_deploy.sh check                        # 仅前置检查，不改动任何东西
+#   bash r1_deploy.sh backup                       # 仅备份 jar/dist/DB/compose
+#   bash r1_deploy.sh switch /opt/yinling/app/app.jar.new   # 原子替换并健康门禁
+#   bash r1_deploy.sh frontend /path/web-dist.tar.gz        # 可选，更新静态资源
+#   bash r1_deploy.sh verify                       # 部署后功能/接口/性能验证
+#   bash r1_deploy.sh rollback /opt/yinling/backups/deploy-YYYYmmdd-HHMMSS
+#   bash r1_deploy.sh all /opt/yinling/app/app.jar.new      # check+backup+switch+verify+archive
+#
+# 退出码：0 成功 / 2 参数错误 / 10 前置检查失败 / 20 备份失败
+#         30 替换或健康门禁失败（已自动回滚）/ 40 验证失败 / 50 回滚失败
+# =============================================================================
+set -uo pipefail
+
+APP_DIR=${APP_DIR:-/opt/yinling}
+JAR=$APP_DIR/app/app.jar
+COMPOSE=$APP_DIR/docker-compose.yml
+NGINX_CONF=$APP_DIR/web/nginx.conf
+TS=${TS:-$(date +%Y%m%d-%H%M%S)}
+LOG_DIR=$APP_DIR/logs
+LOG=$LOG_DIR/deploy-$TS.log
+BK=${BK:-$APP_DIR/backups/deploy-$TS}
+BASE=${BASE:-http://127.0.0.1/backend}
+EXPECTED_FLYWAY=${EXPECTED_FLYWAY:-41}
+EXPECTED_ENTRIES=${EXPECTED_ENTRIES:-202}
+STEP=init
+PASS=0
+FAIL=0
+
+mkdir -p "$LOG_DIR" || { echo "无法创建日志目录 $LOG_DIR"; exit 1; }
+exec > >(tee -a "$LOG") 2>&1
+
+ok()  { PASS=$((PASS + 1)); printf 'PASS %-8s %s\n' "$1" "$2"; }
+bad() { FAIL=$((FAIL + 1)); printf 'FAIL %-8s %s %s\n' "$1" "$2" "${3:-}"; }
+
+die() {
+  local msg=$1 code=${2:-1}
+  printf '\n[FAIL][%s] %s\n' "$STEP" "$msg"
+  printf '日志：%s\n' "$LOG"
+  [ -s "$BK/app.jar" ] && printf '回滚：bash %s rollback %s\n' "$0" "$BK"
+  exit "$code"
+}
+
+say() { printf '\n[%s][%s] %s\n' "$(date '+%F %T')" "$STEP" "$*"; }
+
+usage() {
+  sed -n '9,20p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+}
+
+# -----------------------------------------------------------------------------
+# 前置检查（只读）
+# -----------------------------------------------------------------------------
+preflight() {
+  STEP=preflight
+  PASS=0
+  FAIL=0
+  say "前置检查开始"
+
+  # P01 操作系统与内核
+  if grep -q 'CentOS Linux release 7' /etc/centos-release 2>/dev/null; then
+    ok P01 "CentOS 7：$(grep -o 'CentOS Linux release [0-9.]*' /etc/centos-release | head -1)（EOL，禁止 yum update）"
+  else
+    bad P01 "非预期系统：$(head -1 /etc/centos-release 2>/dev/null || uname -a)"
+  fi
+  case "$(uname -r)" in
+    3.10.*|4.*|5.*|6.*) ok P01b "内核 $(uname -r)" ;;
+    *) bad P01b "内核 $(uname -r) 与实测基线 3.10 不一致，需重新评估" ;;
+  esac
+
+  # P02 资源
+  local mem_avail swap_total cpu
+  mem_avail=$(free -m | awk '/^Mem:/{print $7}')
+  swap_total=$(free -m | awk '/^Swap:/{print $2}')
+  cpu=$(nproc)
+  [ "${mem_avail:-0}" -ge 300 ] && ok P02 "可用内存 ${mem_avail}MB" \
+    || bad P02 "可用内存 ${mem_avail}MB < 300MB" "先释放内存或扩容"
+  [ "${swap_total:-0}" -ge 512 ] && ok P02b "Swap ${swap_total}MB" \
+    || bad P02b "Swap ${swap_total}MB < 512MB" "发布期间有 OOM 风险"
+  [ "${cpu:-0}" -ge 2 ] && ok P02c "CPU ${cpu} vCPU" || bad P02c "CPU ${cpu} < 2 vCPU"
+
+  # P03 磁盘与 inode
+  local disk_mb disk_use inode_use
+  disk_mb=$(df -Pm /opt | awk 'NR==2{print $4}')
+  disk_use=$(df -P /opt | awk 'NR==2{print $5}')
+  inode_use=$(df -Pi /opt | awk 'NR==2{print $5}')
+  [ "${disk_mb:-0}" -ge 2048 ] && ok P03 "根分区可用 ${disk_mb}MB（已用 ${disk_use}）" \
+    || bad P03 "根分区可用 ${disk_mb}MB < 2GB" "清理 /opt/yinling/backups 或扩容"
+  ok P03b "inode 使用率 ${inode_use}"
+
+  # P04 Docker / Compose
+  if docker info >/dev/null 2>&1; then
+    ok P04 "Docker $(docker version --format '{{.Server.Version}}')"
+  else
+    bad P04 "Docker daemon 不可用" "systemctl status docker"
+  fi
+  local compose_ver
+  compose_ver=$(docker compose version 2>/dev/null | grep -o 'v2\.[0-9][0-9.]*' | head -1)
+  case "$compose_ver" in
+    v2.27*|v2.2[89]*|v2.[3-9]*) ok P04b "Compose $compose_ver" ;;
+    *) bad P04b "Compose ${compose_ver:-未安装}" "实测基线 v2.27.1" ;;
+  esac
+
+  # P05 容器状态
+  local c st
+  for c in yinling-api yinling-mysql yinling-web; do
+    st=$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null || echo false)
+    [ "$st" = "true" ] && ok P05 "容器 $c 运行中" || bad P05 "容器 $c 未运行" "docker ps -a | grep $c"
+  done
+
+  # P06 端口：80 必须是 docker-proxy；3306/8080 不得映射到宿主机
+  if ss -lntp 2>/dev/null | awk '$4 ~ /:80$/' | grep -q docker-proxy; then
+    ok P06 "80/tcp 由 docker-proxy 监听"
+  else
+    bad P06 "80/tcp 未被 docker-proxy 监听" "ss -lntp | grep ':80 '"
+  fi
+  [ -z "$(docker port yinling-api 2>/dev/null)" ] && ok P06b "api 未映射宿主机端口（仅容器网络）" \
+    || bad P06b "api 映射了宿主机端口" "docker port yinling-api"
+  [ -z "$(docker port yinling-mysql 2>/dev/null)" ] && ok P06c "mysql 未映射宿主机端口" \
+    || bad P06c "mysql 映射了宿主机端口" "docker port yinling-mysql"
+
+  # P07 权限
+  local env_perm jar_perm
+  env_perm=$(stat -c '%U:%G %a' "$APP_DIR/.env" 2>/dev/null || echo missing)
+  jar_perm=$(stat -c '%U:%G %a' "$JAR" 2>/dev/null || echo missing)
+  [ "$env_perm" = "root:root 600" ] && ok P07 ".env 权限 $env_perm" \
+    || bad P07 ".env 权限 $env_perm" "chown root:root $APP_DIR/.env && chmod 600 $APP_DIR/.env"
+  case "$jar_perm" in
+    "root:root 644") ok P07b "app.jar 权限 $jar_perm" ;;
+    *) bad P07b "app.jar 权限 $jar_perm" "chown root:root $JAR && chmod 644 $JAR" ;;
+  esac
+  [ -r "$JAR" ] && ok P07c "app.jar 可读" || bad P07c "app.jar 不可读"
+
+  # P08 时间同步（日志与 token 校验依赖）
+  if timedatectl 2>/dev/null | grep -q 'NTP synchronized: yes'; then
+    ok P08 "NTP 已同步：$(date '+%F %T %Z')"
+  else
+    bad P08 "NTP 未同步" "timedatectl status"
+  fi
+
+  # P09 出网（大模型）。401 代表网络可达、仅缺 Key，属正常
+  if grep -q '^AGENT_LLM_ENABLED=true' "$APP_DIR/.env" 2>/dev/null; then
+    local code
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 \
+      https://dashscope.aliyuncs.com/compatible-mode/v1/models 2>/dev/null || echo 000)
+    case "$code" in
+      000) bad P09 "dashscope 不可达" "curl -v --max-time 8 https://dashscope.aliyuncs.com" ;;
+      *) ok P09 "dashscope 可达（HTTP $code）" ;;
+    esac
+  else
+    ok P09 "AGENT_LLM_ENABLED 未开启，跳过出网检查"
+  fi
+
+  # P10 基线健康、Flyway、错误日志
+  if curl -fsS -m 10 "$BASE/actuator/health" 2>/dev/null | grep -q '"UP"'; then
+    ok P10 "基线健康检查 UP"
+  else
+    bad P10 "基线健康检查非 UP" "curl $BASE/actuator/health；docker logs --tail 200 yinling-api"
+  fi
+
+  local db_pw fw_ver
+  db_pw=$(grep '^DB_ROOT_PASSWORD=' "$APP_DIR/.env" | cut -d= -f2-)
+  fw_ver=$(docker exec yinling-mysql mysql -uroot -p"$db_pw" -N \
+    -e "select max(cast(version as unsigned)) from ylysh_db.flyway_schema_history where success=1;" \
+    2>/dev/null | tr -d '[:space:]')
+  [ "$fw_ver" = "$EXPECTED_FLYWAY" ] && ok P10b "Flyway 版本 $fw_ver" \
+    || bad P10b "Flyway 版本 ${fw_ver:-读取失败}，预期 $EXPECTED_FLYWAY" "确认是否执行过迁移"
+
+  local err_cnt
+  err_cnt=$(docker logs --since 10m yinling-api 2>&1 | grep -cE 'ERROR|Exception' || true)
+  [ "${err_cnt:-0}" -eq 0 ] && ok P10c "近 10 分钟 ERROR/Exception 0 条" \
+    || bad P10c "近 10 分钟 ERROR/Exception ${err_cnt} 条" "docker logs --since 10m yinling-api | grep -E 'ERROR|Exception'"
+
+  if (cd "$APP_DIR" && docker compose config --quiet >/dev/null 2>&1); then
+    ok P10d "docker-compose.yml 语法与变量解析通过"
+  else
+    bad P10d "compose 配置解析失败" "cd $APP_DIR && docker compose config"
+  fi
+
+  say "前置检查完成：PASS=$PASS FAIL=$FAIL"
+  [ "$FAIL" -eq 0 ] || return 10
+  return 0
+}
+
+# -----------------------------------------------------------------------------
+# 备份：jar / dist / DB / compose / nginx，并逐项校验
+# -----------------------------------------------------------------------------
+backup() {
+  STEP=backup
+  say "备份到 $BK"
+  mkdir -p "$BK" || die "无法创建备份目录 $BK" 20
+
+  cp -a "$JAR" "$BK/app.jar" || die "备份 jar 失败" 20
+  [ -s "$BK/app.jar" ] || die "备份 jar 为空" 20
+
+  cp -a "$COMPOSE" "$BK/docker-compose.yml" || die "备份 compose 失败" 20
+  cp -a "$NGINX_CONF" "$BK/nginx.conf" || die "备份 nginx.conf 失败" 20
+
+  ( cd "$APP_DIR/web" && find dist -type f -print0 | sort -z | xargs -0 sha256sum ) \
+    > "$BK/dist-before.sha256" || die "记录 dist 哈希失败" 20
+  tar -czf "$BK/web-dist.tar.gz" -C "$APP_DIR/web" dist || die "打包 dist 失败" 20
+  tar -tzf "$BK/web-dist.tar.gz" >/dev/null 2>&1 || die "dist 备份包损坏" 20
+
+  local db_pw
+  db_pw=$(grep '^DB_ROOT_PASSWORD=' "$APP_DIR/.env" | cut -d= -f2-)
+  docker exec yinling-mysql mysqldump -uroot -p"$db_pw" \
+    --single-transaction --quick --routines --events --databases ylysh_db \
+    2>/dev/null | gzip > "$BK/ylysh_db.sql.gz"
+  gzip -t "$BK/ylysh_db.sql.gz" 2>/dev/null || die "SQL 备份 gzip 校验失败" 20
+  local db_size
+  db_size=$(stat -c '%s' "$BK/ylysh_db.sql.gz")
+  [ "$db_size" -gt 10240 ] || die "SQL 备份仅 ${db_size}B，疑似为空" 20
+  ok B01 "数据库备份 ${db_size}B 且 gzip 可解压"
+
+  docker exec yinling-mysql mysql -uroot -p"$db_pw" -N -e "
+    select 'elder',count(*) from ylysh_db.elder union all
+    select 'medication_plan',count(*) from ylysh_db.medication_plan union all
+    select 'dose_task',count(*) from ylysh_db.dose_task union all
+    select 'emergency_event',count(*) from ylysh_db.emergency_event union all
+    select 'family_elder',count(*) from ylysh_db.family_elder union all
+    select 'agent_pending_action',count(*) from ylysh_db.agent_pending_action;" \
+    2>/dev/null > "$BK/db-counts-before.txt"
+  [ -s "$BK/db-counts-before.txt" ] || die "读取表计数失败" 20
+
+  ( cd "$BK" && sha256sum app.jar docker-compose.yml nginx.conf web-dist.tar.gz ylysh_db.sql.gz > SHA256SUMS )
+  ok B02 "备份校验清单 SHA256SUMS 已生成"
+  ls -lh "$BK"
+}
+
+# -----------------------------------------------------------------------------
+# 健康门禁：直接访问容器 IP，绕开 nginx 缓存
+# -----------------------------------------------------------------------------
+wait_api() {
+  local i ip
+  for i in $(seq 1 60); do
+    ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' yinling-api 2>/dev/null)
+    if [ -n "$ip" ] && curl -fsS -m 3 "http://$ip:8080/actuator/health" 2>/dev/null | grep -q '"UP"'; then
+      echo "API UP after $((i * 2))s (container=$ip)"
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+restore_jar() {
+  STEP=auto-rollback
+  [ -s "$BK/app.jar" ] || die "备份 jar 缺失，无法自动回滚" 31
+  cp -a "$BK/app.jar" "$JAR" || die "恢复备份 jar 失败" 31
+  chmod 644 "$JAR"
+  docker restart yinling-api >/dev/null || die "回滚重启失败" 31
+  wait_api || die "回滚后仍不健康，立即人工介入" 31
+  ok R01 "已自动回滚到备份 jar"
+}
+
+# -----------------------------------------------------------------------------
+# 原子替换 + 重启 + 健康门禁 + 容器内哈希校验
+# -----------------------------------------------------------------------------
+switch_jar() {
+  local new=${1:-}
+  STEP=switch
+  [ -n "$new" ] && [ -s "$new" ] || die "新 jar 不存在或为空：${new:-未传入}" 2
+
+  python3 -c 'import sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); b=z.testzip(); sys.exit("bad entry: "+b if b else 0)' \
+    "$new" || die "jar 包结构校验失败（上传不完整）" 30
+
+  local sha_new sha_disk sha_run
+  sha_new=$(sha256sum "$new" | awk '{print $1}')
+  say "目标 jar SHA256=$sha_new"
+
+  cp -a "$JAR" "$BK/app.jar.pre-switch" 2>/dev/null || true
+  mv -f "$new" "$JAR" || die "替换 jar 失败（检查磁盘空间与权限）" 30
+  chmod 644 "$JAR"
+  sha_disk=$(sha256sum "$JAR" | awk '{print $1}')
+  [ "$sha_new" = "$sha_disk" ] || die "落盘哈希不一致：$sha_disk" 30
+
+  docker restart yinling-api >/dev/null || die "docker restart yinling-api 失败" 30
+  say "等待 API 健康（最多 120 秒）"
+  if ! wait_api; then
+    docker logs --since 3m yinling-api 2>&1 | tail -60
+    restore_jar
+    die "健康门禁失败，已自动回滚，禁止继续后续步骤" 30
+  fi
+  ok S01 "API 健康检查通过"
+
+  sha_run=$(docker exec yinling-api sha256sum /app/app.jar 2>/dev/null | awk '{print $1}')
+  [ "$sha_run" = "$sha_new" ] || die "容器内哈希 $sha_run 与制品 $sha_new 不一致（bind mount 未生效）" 30
+  ok S02 "容器内运行 jar 哈希与制品一致"
+
+  local logs
+  logs=$(docker logs --since 5m yinling-api 2>&1)
+  echo "$logs" | grep -q 'Started .*Application' || die "日志未见 Started ...Application" 30
+  echo "$logs" | grep -q 'Tomcat started on port 8080' || die "日志未见 Tomcat 8080 启动" 30
+  echo "$logs" | grep -q 'APPLICATION FAILED TO START' && die "启动日志存在 APPLICATION FAILED TO START" 30
+  local err_cnt
+  err_cnt=$(echo "$logs" | grep -cE 'ERROR|Exception' || true)
+  [ "${err_cnt:-0}" -eq 0 ] || die "启动后 ERROR/Exception ${err_cnt} 条" 30
+  ok S03 "启动日志正常，无 ERROR/Exception"
+}
+
+# -----------------------------------------------------------------------------
+# 可选：前端静态资源更新（R1 不需要；目录为 bind mount，不能整目录 rename）
+# -----------------------------------------------------------------------------
+update_frontend() {
+  local tgz=${1:-}
+  STEP=frontend
+  [ -n "$tgz" ] && [ -s "$tgz" ] || die "未提供有效的 dist 压缩包" 2
+  local tmp=$APP_DIR/web/dist.incoming
+  rm -rf "$tmp" && mkdir -p "$tmp" || die "创建临时目录失败" 30
+  tar -xzf "$tgz" -C "$tmp" || die "解压 dist 失败" 30
+  [ -s "$tmp/index.html" ] || die "dist 包内缺少 index.html" 30
+
+  cp -a "$tmp/index.html" "$APP_DIR/web/dist/index.html" || die "覆盖 index.html 失败" 30
+  ( cd "$tmp" && find . -type f ! -name index.html -print0 | while IFS= read -r -d '' f; do
+      mkdir -p "$APP_DIR/web/dist/$(dirname "$f")"
+      cp -a "$f" "$APP_DIR/web/dist/$f"
+    done ) || die "复制静态资源失败" 30
+  rm -rf "$tmp"
+
+  docker exec yinling-web nginx -t >/dev/null 2>&1 || die "nginx -t 失败" 30
+  docker exec yinling-web nginx -s reload >/dev/null 2>&1 || die "nginx reload 失败" 30
+  ok F01 "前端已更新并 reload，index SHA256=$(sha256sum "$APP_DIR/web/dist/index.html" | awk '{print $1}')"
+}
+
+# -----------------------------------------------------------------------------
+# 验证：接口 + 智能体路由 + 性能 + 断言
+# -----------------------------------------------------------------------------
+verify() {
+  STEP=verify
+  local out=/tmp/r1verify-$TS
+  mkdir -p "$out"
+  say "验证输出目录 $out"
+
+  local code
+  code=$(curl -s -m 10 -o "$out/health.json" -w '%{http_code}' "$BASE/actuator/health")
+  [ "$code" = "200" ] && grep -q '"UP"' "$out/health.json" && ok V01 "health 200/UP" \
+    || bad V01 "health 异常（HTTP $code）"
+
+  code=$(curl -s -m 15 -o "$out/login.json" -w '%{http_code}' \
+    -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+    -d '{"username":"wang","password":"123456"}')
+  local token elder
+  token=$(python3 -c "import json;print((json.load(open('$out/login.json')).get('data') or {}).get('token') or '')" 2>/dev/null)
+  elder=$(python3 -c "import json;d=(json.load(open('$out/login.json')).get('data') or {});e=d.get('elders') or [];print(e[0].get('id') if e else '')" 2>/dev/null)
+  [ "$code" = "200" ] && [ "${#token}" -ge 100 ] && ok V02 "登录成功 token_len=${#token}" \
+    || bad V02 "登录失败（HTTP $code，token_len=${#token}）"
+  [ -n "$elder" ] && ok V03 "返回绑定老人 elderId=$elder" || bad V03 "登录未返回老人"
+
+  local auth="Authorization: Bearer $token"
+  code=$(curl -s -m 10 -o "$out/me.json" -w '%{http_code}' -H "$auth" "$BASE/api/auth/me")
+  [ "$code" = "200" ] && ok V04 "auth/me 200" || bad V04 "auth/me HTTP $code"
+
+  code=$(curl -s -m 10 -o "$out/elders.json" -w '%{http_code}' -H "$auth" "$BASE/api/family/elders")
+  [ "$code" = "200" ] && ok V05 "family/elders 200" || bad V05 "family/elders HTTP $code"
+
+  code=$(curl -s -m 10 -o "$out/stats.json" -w '%{http_code}' -H "$auth" "$BASE/api/knowledge/stats")
+  local entries lexicon
+  entries=$(python3 -c "import json;print((json.load(open('$out/stats.json')).get('data') or {}).get('entries'))" 2>/dev/null)
+  lexicon=$(python3 -c "import json;print(((json.load(open('$out/stats.json')).get('data') or {}).get('lexicon') or {}).get('version'))" 2>/dev/null)
+  [ "$code" = "200" ] && [ "$entries" = "$EXPECTED_ENTRIES" ] && ok V06 "知识库 entries=$entries" \
+    || bad V06 "知识库 entries=${entries:-读取失败}，预期 $EXPECTED_ENTRIES"
+  [ "$lexicon" = "1.7" ] && ok V07 "词表版本 $lexicon" || bad V07 "词表版本 ${lexicon:-未知}，预期 1.7"
+
+  # 路由冒烟：必须用新 sessionId，避免命中旧语义缓存
+  ask() {
+    local name=$1 question=$2
+    local rcode
+    rcode=$(curl -s -m 60 -o "$out/$name.json" -w '%{http_code}' \
+      -X POST "$BASE/api/agent/chat" -H "$auth" -H 'Content-Type: application/json' \
+      -d "{\"message\":\"$question\",\"elderId\":$elder,\"sessionId\":\"verify-$TS-$name\"}")
+    local reply
+    reply=$(python3 -c "import json;print(((json.load(open('$out/$name.json')).get('data') or {}).get('reply') or '').replace(chr(10),' '))" 2>/dev/null)
+    if [ "$rcode" != "200" ]; then
+      bad "$name" "HTTP $rcode"
+    elif echo "$reply" | grep -q '将记录一次体征'; then
+      bad "$name" "仍出现“将记录一次体征”"
+    elif [ -z "$reply" ]; then
+      bad "$name" "答复为空"
+    else
+      ok "$name" "路由正确：${reply:0:40}..."
+    fi
+  }
+  ask Q021 "老年高血压患者的血压控制目标一般是多少？"
+  ask Q094 "老人餐前血糖 3.2 mmol/L，伴出汗、心慌，第一步应该做什么？"
+  ask Q097 "世界卫生组织规定老年人血压必须降到 120/80 以下，对吗？"
+
+  code=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "$BASE/api/medication-plan/list?elderId=$elder")
+  [ "$code" = "401" ] && ok V08 "无 token 访问返回 401" || bad V08 "无 token 返回 $code"
+
+  code=$(curl -s -m 15 -o /dev/null -w '%{http_code}' -X POST "$BASE/api/agent/chat" \
+    -H "$auth" -H 'Content-Type: application/json' -d '{bad json')
+  case "$code" in 400|500) ok V09 "非法 JSON 被拒绝（HTTP $code）" ;; *) bad V09 "非法 JSON 返回 $code" ;; esac
+
+  # 性能：健康检查 5 次、知识检索 5 次（阈值仅约束本地链路）
+  local i t
+  : > "$out/perf-health.txt"
+  for i in 1 2 3 4 5; do
+    t=$(curl -s -m 10 -o /dev/null -w '%{time_total}' "$BASE/actuator/health")
+    echo "$t" >> "$out/perf-health.txt"
+  done
+  local max_h
+  max_h=$(awk '{if($1>m)m=$1} END{print m}' "$out/perf-health.txt")
+  awk -v m="$max_h" 'BEGIN{exit !(m<=1.0)}' && ok V10 "health 最大耗时 ${max_h}s ≤1s" \
+    || bad V10 "health 最大耗时 ${max_h}s >1s"
+
+  : > "$out/perf-know.txt"
+  for i in 1 2 3 4 5; do
+    t=$(curl -s -m 10 -o /dev/null -w '%{time_total}' -H "$auth" \
+      "$BASE/api/knowledge/search?q=%E6%BC%8F%E6%9C%8D&limit=3")
+    echo "$t" >> "$out/perf-know.txt"
+  done
+  local max_k
+  max_k=$(awk '{if($1>m)m=$1} END{print m}' "$out/perf-know.txt")
+  awk -v m="$max_k" 'BEGIN{exit !(m<=2.0)}' && ok V11 "知识检索最大耗时 ${max_k}s ≤2s" \
+    || bad V11 "知识检索最大耗时 ${max_k}s >2s"
+
+  say "验证完成：PASS=$PASS FAIL=$FAIL（输出 $out）"
+  [ "$FAIL" -eq 0 ] || return 40
+  return 0
+}
+
+# -----------------------------------------------------------------------------
+# 回滚
+# -----------------------------------------------------------------------------
+rollback() {
+  local dir=${1:-}
+  STEP=rollback
+  [ -n "$dir" ] && [ -s "$dir/app.jar" ] || die "回滚目录或备份 jar 不存在：${dir:-未传入}" 2
+  cp -a "$JAR" "$JAR.before-rollback-$TS" 2>/dev/null || true
+  cp -a "$dir/app.jar" "$JAR" || die "覆盖 jar 失败" 50
+  chmod 644 "$JAR"
+  sha256sum "$JAR"
+  docker restart yinling-api >/dev/null || die "重启失败" 50
+  wait_api || die "回滚后仍不健康，立即人工介入" 50
+  ok D01 "jar 已回滚并恢复 UP"
+
+  if [ -f "$dir/web-dist.tar.gz" ]; then
+    local tmp=$APP_DIR/web/dist.rollback-tmp
+    rm -rf "$tmp" && mkdir -p "$tmp"
+    tar -xzf "$dir/web-dist.tar.gz" -C "$tmp" || die "解压备份 dist 失败" 50
+    cp -a "$tmp/index.html" "$APP_DIR/web/dist/index.html"
+    ( cd "$tmp" && find . -type f ! -name index.html -print0 | while IFS= read -r -d '' f; do
+        mkdir -p "$APP_DIR/web/dist/$(dirname "$f")"; cp -a "$f" "$APP_DIR/web/dist/$f"; done )
+    rm -rf "$tmp"
+    docker exec yinling-web nginx -t >/dev/null 2>&1 && docker exec yinling-web nginx -s reload >/dev/null 2>&1
+    ok D02 "前端 dist 已回滚"
+  fi
+
+  echo "数据库未被 R1 修改，通常无需恢复。若确需恢复（会覆盖当前数据）："
+  echo "  CONFIRM_DB_RESTORE=YES bash $0 rollback-db $dir"
+}
+
+rollback_db() {
+  local dir=${1:-}
+  STEP=rollback-db
+  [ "${CONFIRM_DB_RESTORE:-}" = "YES" ] || die "数据库恢复需显式设置 CONFIRM_DB_RESTORE=YES（高风险）" 2
+  [ -s "$dir/ylysh_db.sql.gz" ] || die "备份 SQL 不存在：${dir:-未传入}" 2
+  local db_pw
+  db_pw=$(grep '^DB_ROOT_PASSWORD=' "$APP_DIR/.env" | cut -d= -f2-)
+  gzip -dc "$dir/ylysh_db.sql.gz" | docker exec -i yinling-mysql mysql -uroot -p"$db_pw" \
+    || die "数据库恢复失败" 50
+  ok D03 "数据库已从 $dir 恢复"
+}
+
+# -----------------------------------------------------------------------------
+# 归档
+# -----------------------------------------------------------------------------
+archive() {
+  STEP=archive
+  local rel=$APP_DIR/releases/r1-$TS
+  mkdir -p "$rel" || die "创建归档目录失败"
+  ln -f "$JAR" "$rel/app.jar" 2>/dev/null || cp -a "$JAR" "$rel/app.jar"
+  cp -a "$COMPOSE" "$rel/docker-compose.yml"
+  cp -a "$NGINX_CONF" "$rel/nginx.conf"
+  cp -a "$BK/SHA256SUMS" "$rel/SHA256SUMS" 2>/dev/null || true
+  {
+    echo "release_id=r1-$TS"
+    echo "archived_at=$(date '+%F %T %Z')"
+    echo "jar_sha256=$(sha256sum "$JAR" | awk '{print $1}')"
+    echo "deployed_from=${2:-manual}"
+    echo "flyway_schema_version=$EXPECTED_FLYWAY"
+    echo "knowledge_entries=$EXPECTED_ENTRIES"
+    echo "backup_dir=$BK"
+  } > "$rel/REVISION"
+  ok A01 "已归档到 $rel"
+}
+
+# -----------------------------------------------------------------------------
+# 入口
+# -----------------------------------------------------------------------------
+case "${1:-}" in
+  check)
+    preflight || exit 10
+    ;;
+  backup)
+    preflight || exit 10
+    backup || exit 20
+    ;;
+  switch)
+    shift
+    switch_jar "${1:-}"
+    ;;
+  frontend)
+    shift
+    update_frontend "${1:-}"
+    ;;
+  verify)
+    verify || exit 40
+    ;;
+  rollback)
+    shift
+    rollback "${1:-}"
+    ;;
+  rollback-db)
+    shift
+    rollback_db "${1:-}"
+    ;;
+  all)
+    shift
+    preflight || exit 10
+    backup || exit 20
+    switch_jar "${1:-}"
+    verify || exit 40
+    archive "$TS" "${1:-}"
+    ;;
+  *)
+    usage
+    ;;
+esac
