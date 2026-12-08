@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "updatedAt": "2026-12-08T05:27:15+00:00",
+  "updatedAt": "2026-12-08",
   "source": "Wikimedia Commons",
   "licensePolicy": "仅收录自由授权（CC0/CC BY/CC BY-SA/GFDL/PD），逐条记录授权与作者",
   "verified": false,
@@ -23,7 +23,23 @@
       "height": 219,
       "sizeBytes": 75373,
       "verified": false,
-      "sourceTitle": "File:RECALLED – Warfarin 2 mg Tablets (9070553592).jpg"
+      "sourceTitle": "File:RECALLED – Warfarin 2 mg Tablets (9070553592).jpg",
+      "summary": "维生素 K 拮抗剂类口服抗凝药，抑制凝血因子Ⅱ、Ⅶ、Ⅸ、Ⅹ合成，用于防治血栓栓塞。",
+      "indications": [
+        "心房颤动相关的卒中预防",
+        "深静脉血栓、肺栓塞的治疗与复发预防",
+        "心脏瓣膜置换术后的抗凝治疗"
+      ],
+      "usage": "口服，须严格遵医嘱定时定量服用；需定期监测 INR 并据结果调整剂量，不可自行加量、减量或停药。建议保持每日维生素 K 摄入相对稳定。",
+      "risks": [
+        "主要风险为出血（牙龈、鼻衄、黑便、血尿、皮下瘀斑），严重出血或外伤须立即就医",
+        "INR 控制不稳或合用其他药物时出血风险显著升高",
+        "与多种药物及食物存在相互作用，加用任何药物（含中成药、保健品）前须告知医师正在服华法林",
+        "孕妇禁用，育龄女性须避孕并咨询医师"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "阿司匹林",
@@ -40,7 +56,23 @@
       "height": 1735,
       "sizeBytes": 186135,
       "verified": false,
-      "sourceTitle": "File:Certified Pharmacal Company Aspirin Pillbox, 12 Tablet Size - DPLA - 20af93437607a6cb96a90b327d5a7a4b (page 1).jpg"
+      "sourceTitle": "File:Certified Pharmacal Company Aspirin Pillbox, 12 Tablet Size - DPLA - 20af93437607a6cb96a90b327d5a7a4b (page 1).jpg",
+      "summary": "非甾体抗炎药，低剂量时通过不可逆抑制环氧合酶减少血栓素 A₂ 生成，主要用于抑制血小板聚集。",
+      "indications": [
+        "缺血性心脑血管病的二级预防（如冠心病、脑梗死、短暂性脑缺血发作）",
+        "急性冠脉综合征的辅助治疗（须在医师指导下）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；肠溶片宜餐前整片吞服，普通片宜餐后服用以减少胃部刺激。不可自行加量。",
+      "risks": [
+        "胃肠道损伤与出血风险，活动性消化道溃疡或出血者禁用",
+        "有阿司匹林诱发哮喘、荨麻疹病史者禁用",
+        "与其他抗凝或抗血小板药合用增加出血风险，须由医师评估",
+        "儿童、青少年病毒感染期间禁用（瑞氏综合征风险）",
+        "术前及有创操作前须告知医师正在服药"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "氯吡格雷",
@@ -57,7 +89,24 @@
       "height": 1811,
       "sizeBytes": 110198,
       "verified": false,
-      "sourceTitle": "File:Clopidogrel 1.jpg"
+      "sourceTitle": "File:Clopidogrel 1.jpg",
+      "summary": "P2Y12 受体拮抗剂类抗血小板药，抑制二磷酸腺苷介导的血小板活化与聚集。",
+      "indications": [
+        "急性冠脉综合征、经皮冠状动脉介入治疗后的抗血小板治疗",
+        "缺血性脑卒中、短暂性脑缺血发作的二级预防",
+        "外周动脉疾病"
+      ],
+      "usage": "口服，剂量与疗程遵医嘱；是否联合阿司匹林由医师决定。不可因无感觉而自行停药，支架术后擅自停药可致支架内血栓。",
+      "risks": [
+        "出血风险（皮肤黏膜、消化道、颅内），活动性出血者禁用",
+        "择期手术或有创操作前须告知医师正在服药",
+        "对本品或同类药物过敏者禁用",
+        "与部分质子泵抑制剂可能存在相互作用，合用前告知医师",
+        "严重肝肾功能不全者须由医师评估"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "利伐沙班",
@@ -74,7 +123,24 @@
       "height": 2850,
       "sizeBytes": 240358,
       "verified": false,
-      "sourceTitle": "File:Rivaroxaban (Xarelto®) tablets.jpg"
+      "sourceTitle": "File:Rivaroxaban (Xarelto®) tablets.jpg",
+      "summary": "直接 Xa 因子抑制剂类口服抗凝药，无需常规监测凝血指标。",
+      "indications": [
+        "非瓣膜性心房颤动的卒中预防",
+        "深静脉血栓与肺栓塞的治疗及复发预防",
+        "骨科术后静脉血栓预防"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱，整片吞服，部分剂型须与食物同服以增加吸收；不可自行停药或改量。",
+      "risks": [
+        "出血为主要风险，出现异常出血、黑便、剧烈头痛须立即就医",
+        "严重肾功能不全、活动性出血者禁用或须调整，须由医师评估",
+        "妊娠期禁用",
+        "与强效 CYP3A4/P-gp 抑制剂合用可能显著升高血药浓度，须告知医师全部用药",
+        "漏服处理方式遵医嘱，切勿自行加倍补服"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "达比加群酯",
@@ -91,7 +157,23 @@
       "height": 4032,
       "sizeBytes": 244530,
       "verified": false,
-      "sourceTitle": "File:Dabigatran.jpg"
+      "sourceTitle": "File:Dabigatran.jpg",
+      "summary": "直接凝血酶（Ⅱa 因子）抑制剂类口服抗凝药。",
+      "indications": [
+        "非瓣膜性心房颤动的卒中及全身性栓塞预防",
+        "深静脉血栓与肺栓塞的治疗及复发预防"
+      ],
+      "usage": "口服，胶囊应整粒吞服，不可掰开或咀嚼；剂量与疗程严格遵医嘱。肾功能影响清除，须按医嘱定期复查肾功能。",
+      "risks": [
+        "出血风险，出现异常出血、黑便、呕血、剧烈头痛须立即就医",
+        "严重肾功能不全者禁用或须调整",
+        "18 岁以下人群不推荐",
+        "妊娠期禁用",
+        "与 P-gp 抑制剂（如胺碘酮、维拉帕米）合用可能升高浓度，须告知医师全部用药"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "替格瑞洛",
@@ -108,7 +190,23 @@
       "height": 761,
       "sizeBytes": 438357,
       "verified": false,
-      "sourceTitle": "File:Brilinta.png"
+      "sourceTitle": "File:Brilinta.png",
+      "summary": "可逆性 P2Y12 受体拮抗剂类抗血小板药，起效较氯吡格雷更快。",
+      "indications": [
+        "急性冠脉综合征的抗血小板治疗",
+        "心肌梗死后的二级预防（多与阿司匹林联用）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；通常与低剂量阿司匹林联用，是否联用由医师决定。不可自行停药。",
+      "risks": [
+        "出血风险，活动性出血或近期颅内出血者禁用",
+        "可致呼吸困难、心动过缓、高尿酸，出现明显不适须告知医师",
+        "严重肝功能障碍者禁用",
+        "择期手术前须告知医师正在服药",
+        "孕妇及哺乳期须由医师评估获益风险"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "二甲双胍",
@@ -125,7 +223,23 @@
       "height": 1325,
       "sizeBytes": 239998,
       "verified": false,
-      "sourceTitle": "File:Metformin 500mg Tablets.jpg"
+      "sourceTitle": "File:Metformin 500mg Tablets.jpg",
+      "summary": "双胍类口服降糖药，以降低肝糖输出、改善胰岛素抵抗为主，不刺激胰岛素分泌，单独使用一般不引起低血糖。",
+      "indications": [
+        "2 型糖尿病的血糖控制，常作为一线用药",
+        "可与其他降糖药或胰岛素联用"
+      ],
+      "usage": "口服，随餐或餐后服用可减轻胃肠道反应；剂量与疗程严格遵医嘱，缓释片应整片吞服不可掰开。不可自行加量。",
+      "risks": [
+        "常见恶心、腹泻、腹部不适，多随用药时间缓解",
+        "罕见但严重的乳酸酸中毒，出现严重乏力、肌肉酸痛、呼吸深快、腹痛须立即就医",
+        "严重肾功能不全、严重感染、缺氧、酗酒者禁用或须停用",
+        "使用碘造影剂检查前后须遵医嘱暂停",
+        "长期服用可能影响维生素 B12 吸收，应按医嘱监测"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "格列美脲",
@@ -142,7 +256,22 @@
       "height": 560,
       "sizeBytes": 214052,
       "verified": false,
-      "sourceTitle": "File:Glimepiride 2 MG Oral Tablet.jpg"
+      "sourceTitle": "File:Glimepiride 2 MG Oral Tablet.jpg",
+      "summary": "磺脲类胰岛素促泌剂，通过刺激胰岛 β 细胞分泌胰岛素降低血糖。",
+      "indications": [
+        "2 型糖尿病，用于尚存部分胰岛功能的患者"
+      ],
+      "usage": "口服，餐前或早餐时服用，剂量与疗程严格遵医嘱；须规律进餐以防低血糖。不可自行加量。",
+      "risks": [
+        "低血糖为主要风险，表现为心慌、出汗、手抖、饥饿感，严重者可致意识障碍，须按医嘱及时处理",
+        "肝肾功能不全、老年患者低血糖风险更高",
+        "对磺胺类药物过敏者可能交叉过敏，须告知医师",
+        "体重增加较常见",
+        "应激状态（感染、手术）期间可能需要调整或停药，须咨询医师"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "格列齐特",
@@ -160,7 +289,22 @@
       "sizeBytes": 19175,
       "verified": false,
       "sourceTitle": "File:Gliclazide.svg",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "磺脲类胰岛素促泌剂，用于 2 型糖尿病。",
+      "indications": [
+        "2 型糖尿病的血糖控制"
+      ],
+      "usage": "口服，通常与早餐同服；缓释片整片吞服不可掰开或嚼碎。剂量与疗程严格遵医嘱，不可自行调整。",
+      "risks": [
+        "低血糖风险，老年及肝肾功能不全者尤甚",
+        "对磺胺类药物过敏者慎用",
+        "饮酒可诱发或加重低血糖",
+        "应激状态期间可能需要调整方案，须咨询医师",
+        "不得用于 1 型糖尿病或糖尿病酮症酸中毒"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "格列本脲",
@@ -177,7 +321,22 @@
       "height": 427,
       "sizeBytes": 113362,
       "verified": false,
-      "sourceTitle": "File:Glibenclamide 3D.png"
+      "sourceTitle": "File:Glibenclamide 3D.png",
+      "summary": "磺脲类胰岛素促泌剂（格列本脲），降糖作用较强、持续时间较长。",
+      "indications": [
+        "2 型糖尿病，用于尚存胰岛功能且其他方案不佳者"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；因低血糖风险较高，老年患者应格外谨慎，须严格按时进餐。",
+      "risks": [
+        "低血糖风险高且持续时间长，老年患者易发生严重、迁延的低血糖",
+        "肝肾功能不全、电解质紊乱者禁用或须调整",
+        "对磺胺类药物过敏者慎用",
+        "饮酒、剧烈运动、进食不规律可增加低血糖风险",
+        "不作为老年患者首选，须由医师评估获益风险"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "阿卡波糖",
@@ -194,7 +353,23 @@
       "height": 1289,
       "sizeBytes": 217755,
       "verified": false,
-      "sourceTitle": "File:Acarbose-3D-balls.png"
+      "sourceTitle": "File:Acarbose-3D-balls.png",
+      "summary": "α-葡萄糖苷酶抑制剂，延缓肠道碳水化合物分解吸收，主要降低餐后血糖。",
+      "indications": [
+        "2 型糖尿病，尤其以餐后血糖升高为主者",
+        "可与其他降糖药或胰岛素联用"
+      ],
+      "usage": "口服，须与第一口饭同时嚼碎吞服才有效；剂量与疗程严格遵医嘱，不可自行加量。",
+      "risks": [
+        "常见腹胀、排气增多、腹泻，多随用药时间减轻",
+        "发生低血糖时应使用葡萄糖纠正，蔗糖效果差",
+        "严重肠道疾病（炎症、溃疡、肠梗阻）、肝硬化者禁用",
+        "肝肾功能严重不全者禁用",
+        "孕妇及哺乳期须由医师评估"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "西格列汀",
@@ -211,7 +386,23 @@
       "height": 3688,
       "sizeBytes": 285632,
       "verified": false,
-      "sourceTitle": "File:Xelevia Sitagliptin phosphate1.jpg"
+      "sourceTitle": "File:Xelevia Sitagliptin phosphate1.jpg",
+      "summary": "DPP-4 抑制剂，以葡萄糖依赖方式促进胰岛素分泌，低血糖风险较低。",
+      "indications": [
+        "2 型糖尿病的血糖控制",
+        "可单用或与其他降糖药联用"
+      ],
+      "usage": "口服，每日一次，餐前餐后均可；剂量与疗程严格遵医嘱，不可自行加量。",
+      "risks": [
+        "可能出现上呼吸道感染、头痛、咽痛",
+        "罕见但严重的胰腺炎、严重关节痛、超敏反应，出现持续剧烈腹痛须立即就医",
+        "肾功能不全者须调整剂量",
+        "1 型糖尿病、糖尿病酮症酸中毒禁用",
+        "孕妇及哺乳期须由医师评估"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "胰岛素",
@@ -228,7 +419,25 @@
       "height": 2248,
       "sizeBytes": 54819,
       "verified": false,
-      "sourceTitle": "File:Actrapid vial.jpg"
+      "sourceTitle": "File:Actrapid vial.jpg",
+      "summary": "胰岛素制剂，用于补充或替代内源性胰岛素，是 1 型糖尿病必需、部分 2 型糖尿病及其他高血糖状态的重要治疗。",
+      "indications": [
+        "1 型糖尿病",
+        "口服降糖药控制不佳或存在禁忌的 2 型糖尿病",
+        "围手术期、感染、妊娠等应激状态的高血糖管理",
+        "糖尿病酮症酸中毒、高渗状态的紧急治疗（须就医）"
+      ],
+      "usage": "皮下注射（部分剂型仅限医疗机构静脉给药），剂量、剂型与注射时间必须严格遵医嘱，不可自行更改剂型或剂量；须规范轮换注射部位并按要求监测血糖。",
+      "risks": [
+        "低血糖为主要风险，须掌握识别与处理，外出随身携带糖类食品",
+        "注射部位脂肪萎缩或增生、局部红肿瘙痒",
+        "体重增加",
+        "胰岛素过敏罕见但可严重",
+        "自行加量、漏注或进食不规律均可导致危险，任何调整须咨询医师"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "美托洛尔",
@@ -246,7 +455,25 @@
       "sizeBytes": 17326,
       "verified": false,
       "sourceTitle": "File:Metoprolol structure.svg",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "选择性 β1 受体阻滞剂，减慢心率、降低心肌收缩力与血压，用于心血管疾病。",
+      "indications": [
+        "高血压",
+        "心绞痛、心肌梗死后的二级预防",
+        "慢性心力衰竭（特定缓释剂型）",
+        "快速性心律失常"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；缓释片整片吞服不可掰开。不可突然停药，减量须在医师指导下逐步进行，否则可能诱发心绞痛加重或反跳。",
+      "risks": [
+        "心动过缓、低血压、乏力、头晕",
+        "支气管痉挛，哮喘或严重慢阻肺患者慎用或禁用",
+        "可掩盖低血糖症状，糖尿病患者须注意监测血糖",
+        "严重外周动脉疾病、高度房室传导阻滞者禁用",
+        "突然停药可致反跳性血压升高、心绞痛甚至心肌梗死"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "比索洛尔",
@@ -263,7 +490,24 @@
       "height": 600,
       "sizeBytes": 20901,
       "verified": false,
-      "sourceTitle": "File:000859lg Zebeta 5 MG Oral Tablet.jpg"
+      "sourceTitle": "File:000859lg Zebeta 5 MG Oral Tablet.jpg",
+      "summary": "高选择性 β1 受体阻滞剂，用于高血压、心绞痛与慢性心力衰竭。",
+      "indications": [
+        "高血压",
+        "慢性稳定性心力衰竭",
+        "心绞痛"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；不可自行突然停药，须在医师指导下逐渐减量。",
+      "risks": [
+        "心动过缓、低血压、头痛、乏力",
+        "哮喘、严重慢阻肺患者慎用",
+        "高度房室传导阻滞、病态窦房结综合征者禁用",
+        "可掩盖低血糖症状",
+        "与维拉帕米、地尔硫䓬合用可致严重心动过缓，须告知医师全部用药"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "地高辛",
@@ -280,7 +524,23 @@
       "height": 4302,
       "sizeBytes": 152312,
       "verified": false,
-      "sourceTitle": "File:Bottle of digoxin tablets, 'Tabloid' brand, London, England, Wellcome L0058212.jpg"
+      "sourceTitle": "File:Bottle of digoxin tablets, 'Tabloid' brand, London, England, Wellcome L0058212.jpg",
+      "summary": "强心苷类正性肌力药，抑制 Na⁺/K⁺-ATP 酶，用于心力衰竭与某些快速性心律失常，治疗窗窄。",
+      "indications": [
+        "慢性心力衰竭（尤其伴快速心室率心房颤动者）",
+        "心房颤动、心房扑动的心室率控制"
+      ],
+      "usage": "口服或静脉（静脉仅限医疗机构），剂量须严格遵医嘱；须定期监测血药浓度、电解质与肾功能，不可自行加量或停药。",
+      "risks": [
+        "治疗窗窄，过量可致恶心、呕吐、视觉异常（黄绿视）、心律失常，须警惕中毒",
+        "低钾、高钙、肾功能不全、甲状腺功能异常可增加中毒风险",
+        "与胺碘酮、维拉帕米等多种药物存在相互作用，须告知医师全部用药",
+        "严重房室传导阻滞、肥厚型梗阻性心肌病、预激综合征伴房颤者禁用",
+        "出现厌食、恶心、视物异常应立即就医"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "胺碘酮",
@@ -297,7 +557,25 @@
       "height": 2050,
       "sizeBytes": 47995,
       "verified": false,
-      "sourceTitle": "File:Amiodarone 3.jpg"
+      "sourceTitle": "File:Amiodarone 3.jpg",
+      "summary": "Ⅲ 类广谱抗心律失常药，延长心肌动作电位时程，兼具多种离子通道作用。",
+      "indications": [
+        "危及生命的室性心律失常",
+        "心房颤动、心房扑动的节律与心室率控制",
+        "其他药物无效或不能耐受时的替代治疗"
+      ],
+      "usage": "口服或静脉（静脉仅限医疗机构），剂量与疗程严格遵医嘱；须定期复查心电图、甲状腺功能、肝功能与胸部影像。不可自行停药或改量。",
+      "risks": [
+        "肺毒性（间质性肺炎）可严重，出现进行性呼吸困难、干咳须立即就医",
+        "甲状腺功能异常（甲亢或甲减）、肝功能损害",
+        "角膜色素沉着、光敏性皮炎、皮肤蓝灰色变",
+        "致心律失常作用，QT 间期延长",
+        "与华法林、地高辛等多种药物存在相互作用，须告知医师全部用药",
+        "孕妇及哺乳期禁用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "硝苯地平",
@@ -315,7 +593,23 @@
       "sizeBytes": 8069,
       "verified": false,
       "sourceTitle": "File:Nifedipine.svg",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "二氢吡啶类钙通道阻滞剂，扩张外周动脉与冠状动脉，降低血压、缓解心绞痛。",
+      "indications": [
+        "高血压",
+        "慢性稳定性心绞痛、变异型心绞痛"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；缓释或控释片整片吞服，不可掰开、嚼碎或随意增加次数。短效普通片不推荐用于长期降压。",
+      "risks": [
+        "面部潮红、头痛、踝部水肿、心悸",
+        "反射性心动过速（普通片更明显）",
+        "严重主动脉瓣狭窄、急性心肌梗死伴左室功能不全者慎用",
+        "与西柚汁同服可升高血药浓度，应避免",
+        "不可自行舌下含服用于高血压急症"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "氨氯地平",
@@ -332,7 +626,23 @@
       "height": 2568,
       "sizeBytes": 101944,
       "verified": false,
-      "sourceTitle": "File:Amlator 10-5 mg tbl.jpg"
+      "sourceTitle": "File:Amlator 10-5 mg tbl.jpg",
+      "summary": "长效二氢吡啶类钙通道阻滞剂，降压平稳、作用持久。",
+      "indications": [
+        "高血压",
+        "慢性稳定性心绞痛、血管痉挛性心绞痛"
+      ],
+      "usage": "口服，每日固定时间服用，剂量与疗程严格遵医嘱；不可自行加量或停药。",
+      "risks": [
+        "踝部水肿、面部潮红、头痛、头晕",
+        "心悸",
+        "严重低血压、严重主动脉瓣狭窄者慎用",
+        "重度肝功能不全者须由医师评估剂量",
+        "效果不佳时应复诊调整方案，而非自行加量"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "非洛地平",
@@ -349,7 +659,22 @@
       "height": 2964,
       "sizeBytes": 120635,
       "verified": false,
-      "sourceTitle": "File:Plendil ER 10 mg tbl.jpg"
+      "sourceTitle": "File:Plendil ER 10 mg tbl.jpg",
+      "summary": "二氢吡啶类钙通道阻滞剂，用于高血压与心绞痛。",
+      "indications": [
+        "高血压",
+        "心绞痛"
+      ],
+      "usage": "口服，缓释片整片吞服不可掰开，须用足量水送服；剂量与疗程严格遵医嘱。避免饮用西柚汁。",
+      "risks": [
+        "踝部水肿、面部潮红、头痛、牙龈增生",
+        "心悸、头晕",
+        "严重心力衰竭、严重主动脉瓣狭窄者慎用",
+        "与 CYP3A4 强抑制剂合用可显著升高浓度，须告知医师全部用药"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "尼莫地平",
@@ -366,7 +691,23 @@
       "height": 2066,
       "sizeBytes": 23965,
       "verified": false,
-      "sourceTitle": "File:Nimodipine Structural Formulae.png"
+      "sourceTitle": "File:Nimodipine Structural Formulae.png",
+      "summary": "二氢吡啶类钙通道阻滞剂，对脑血管选择性较高，主要用于蛛网膜下腔出血后脑血管痉挛的防治。",
+      "indications": [
+        "蛛网膜下腔出血后脑血管痉挛的预防与神经功能缺损改善",
+        "部分医疗机构用于缺血性脑血管病辅助治疗"
+      ],
+      "usage": "口服或遵医嘱静脉给药（静脉仅限医疗机构）；须尽早开始并按医嘱完成疗程，剂量与疗程严格遵医嘱。",
+      "risks": [
+        "血压下降、头痛、面部潮红、胃肠道不适",
+        "脑水肿、颅内压增高者慎用",
+        "肝功能不全者禁用或须调整",
+        "与 CYP3A4 抑制剂合用可升高浓度",
+        "本品为处方药，须在医疗机构明确诊断后使用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "缬沙坦",
@@ -383,7 +724,24 @@
       "height": 1018,
       "sizeBytes": 77989,
       "verified": false,
-      "sourceTitle": "File:Diovan 160 mg.jpg"
+      "sourceTitle": "File:Diovan 160 mg.jpg",
+      "summary": "血管紧张素Ⅱ受体拮抗剂（ARB），阻断 AT1 受体而降压，对靶器官有保护作用。",
+      "indications": [
+        "高血压",
+        "心力衰竭（不能耐受 ACEI 者的替代）",
+        "心肌梗死后或慢性肾病患者的靶器官保护"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；每日固定时间服用，不可自行停药或加量。",
+      "risks": [
+        "头晕、高钾血症、肾功能一过性恶化",
+        "双侧肾动脉狭窄、严重肾功能不全者禁用或慎用",
+        "妊娠中晚期禁用（胎儿毒性），育龄女性须避孕",
+        "与保钾利尿剂、补钾药合用可致高钾，须告知医师全部用药",
+        "出现血管性水肿（口唇、舌、咽喉肿胀）须立即就医"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "氯沙坦",
@@ -400,7 +758,24 @@
       "height": 600,
       "sizeBytes": 23484,
       "verified": false,
-      "sourceTitle": "File:000771lg Cozaar 100 MG Oral Tablet.jpg"
+      "sourceTitle": "File:000771lg Cozaar 100 MG Oral Tablet.jpg",
+      "summary": "ARB 类降压药，兼有利尿尿酸作用，适用于高血压合并高尿酸血症者。",
+      "indications": [
+        "高血压",
+        "高血压合并左心室肥厚或糖尿病肾病的靶器官保护",
+        "高尿酸血症合并高血压者（相对优势）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；每日固定时间服用，不可自行调整。",
+      "risks": [
+        "头晕、高钾血症、血尿酸变化",
+        "双侧肾动脉狭窄、严重肾功能不全者禁用或慎用",
+        "妊娠中晚期禁用",
+        "与保钾利尿剂或补钾药合用须监测血钾",
+        "出现血管性水肿须立即就医"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "厄贝沙坦",
@@ -417,7 +792,23 @@
       "height": 3936,
       "sizeBytes": 116554,
       "verified": false,
-      "sourceTitle": "File:Aprovel Sales In China.jpg"
+      "sourceTitle": "File:Aprovel Sales In China.jpg",
+      "summary": "ARB 类降压药，作用持久，用于高血压及其靶器官保护。",
+      "indications": [
+        "高血压",
+        "2 型糖尿病肾病合并高血压者的肾脏保护"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；每日固定时间服用，不可自行停药。",
+      "risks": [
+        "头晕、高钾血症、乏力",
+        "双侧肾动脉狭窄、严重肾功能不全者禁用或慎用",
+        "妊娠中晚期禁用",
+        "与利尿剂合用可增加低血压风险，须告知医师全部用药",
+        "出现血管性水肿须立即就医"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "卡托普利",
@@ -435,7 +826,25 @@
       "sizeBytes": 4907,
       "verified": false,
       "sourceTitle": "File:Captopril structure.svg",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "血管紧张素转换酶抑制剂（ACEI），抑制血管紧张素Ⅱ生成并减少缓激肽降解，用于降压与靶器官保护。",
+      "indications": [
+        "高血压",
+        "心力衰竭",
+        "心肌梗死后左心室功能不全的长期治疗",
+        "糖尿病肾病等靶器官保护（须遵医嘱）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；建议每日固定时间服用。为减少食物对吸收的影响，部分情况建议餐前服用。不可自行停药或加量。",
+      "risks": [
+        "干咳较常见，与缓激肽相关，影响生活时须告知医师调整方案",
+        "高钾血症、血肌酐升高，需定期复查电解质与肾功能",
+        "血管性水肿罕见但可严重（口唇、舌、咽喉肿胀），出现须立即就医",
+        "妊娠中晚期禁用，育龄女性须避孕",
+        "双侧肾动脉狭窄、严重肾功能不全者禁用或慎用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "依那普利",
@@ -453,7 +862,24 @@
       "sizeBytes": 6457,
       "verified": false,
       "sourceTitle": "File:Enalapril structure.svg",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "ACEI 类降压药，作用持续时间较长，用于高血压与心力衰竭。",
+      "indications": [
+        "高血压",
+        "心力衰竭",
+        "心肌梗死后或慢性心功能不全的长期管理"
+      ],
+      "usage": "口服，每日一次或按医嘱分次服用，剂量与疗程严格遵医嘱；不可自行调整。",
+      "risks": [
+        "干咳、头晕、高钾血症",
+        "肾功能一过性恶化，需定期监测肾功能与电解质",
+        "血管性水肿罕见但严重，出现须立即就医",
+        "妊娠中晚期禁用",
+        "与保钾利尿剂、补钾药合用须监测血钾"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "培哚普利",
@@ -470,7 +896,24 @@
       "height": 2532,
       "sizeBytes": 118419,
       "verified": false,
-      "sourceTitle": "File:Prestance 5 mg-5 mg tbl.jpg"
+      "sourceTitle": "File:Prestance 5 mg-5 mg tbl.jpg",
+      "summary": "ACEI 类降压药，用于高血压与心血管事件风险降低。",
+      "indications": [
+        "高血压",
+        "稳定性冠心病、心肌梗死后的心血管事件预防",
+        "慢性心力衰竭的辅助治疗"
+      ],
+      "usage": "口服，通常每日一次，剂量与疗程严格遵医嘱；须规律服用，不可自行停药。",
+      "risks": [
+        "干咳、头晕、血压过低",
+        "高钾血症与肾功能变化，需定期复查",
+        "血管性水肿罕见但严重，出现须立即就医",
+        "妊娠中晚期禁用",
+        "双侧肾动脉狭窄、严重肾功能不全者禁用或慎用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "氢氯噻嗪",
@@ -487,7 +930,23 @@
       "height": 560,
       "sizeBytes": 307501,
       "verified": false,
-      "sourceTitle": "File:001850277lg Benazepril hydrochloride 20 MG Hydrochlorothiazide 25 MG Oral Tablet.jpg"
+      "sourceTitle": "File:001850277lg Benazepril hydrochloride 20 MG Hydrochlorothiazide 25 MG Oral Tablet.jpg",
+      "summary": "噻嗪类利尿剂，通过排钠利尿降低血容量并扩张血管，用于高血压与水肿。",
+      "indications": [
+        "高血压",
+        "轻中度水肿（心力衰竭、肾病、肝硬化等引起，须就医明确病因）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；通常清晨服用以避免夜尿影响睡眠。不可自行加量。",
+      "risks": [
+        "低钾、低钠、低氯等电解质紊乱，需定期复查",
+        "血尿酸升高，痛风或高尿酸血症者须告知医师",
+        "血糖、血脂代谢可能受影响，糖尿病患者须监测血糖",
+        "磺胺类药物过敏者可能交叉过敏",
+        "无尿、严重肾功能不全、肝性脑病者禁用或慎用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "呋塞米",
@@ -504,7 +963,26 @@
       "height": 1146,
       "sizeBytes": 102371,
       "verified": false,
-      "sourceTitle": "File:Furosemide for veterinary use.jpg"
+      "sourceTitle": "File:Furosemide for veterinary use.jpg",
+      "summary": "袢利尿剂，利尿作用强而迅速，用于水肿与高血压急症等。",
+      "indications": [
+        "心力衰竭、肾病综合征、肝硬化等引起的明显水肿",
+        "急性肺水肿（须紧急就医）",
+        "高血压（多作为联合用药或难治性高血压）",
+        "高钙血症、急性肾功能不全时的处理（须就医）"
+      ],
+      "usage": "口服或静脉（静脉仅限医疗机构），剂量与疗程严格遵医嘱；长期使用者不可自行停药或加量，须定期复查电解质与肾功能。",
+      "risks": [
+        "电解质紊乱（低钾、低钠、低氯、低镁）可致乏力、心律失常，须监测",
+        "脱水、血容量不足、血压下降",
+        "耳毒性（大剂量或快速静脉给药时风险升高）",
+        "血尿酸升高",
+        "磺胺类药物过敏者可能交叉过敏",
+        "无尿、严重低钾、肝性脑病者禁用或慎用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "螺内酯",
@@ -521,7 +999,25 @@
       "height": 2326,
       "sizeBytes": 83207,
       "verified": false,
-      "sourceTitle": "File:Estradiol valerate and spironolactone.jpg"
+      "sourceTitle": "File:Estradiol valerate and spironolactone.jpg",
+      "summary": "醛固酮受体拮抗剂类保钾利尿剂，用于心力衰竭、水肿及高血压的联合治疗。",
+      "indications": [
+        "心力衰竭（射血分数降低者的长期治疗）",
+        "肝硬化腹水、肾病性水肿等",
+        "难治性高血压的联合用药",
+        "原发性醛固酮增多症的诊断与治疗（须就医）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；须定期复查血钾与肾功能。不可自行加量或与补钾药同用。",
+      "risks": [
+        "高钾血症为主要风险，严重时可致心律失常，须定期监测血钾",
+        "男性乳房发育、月经紊乱、性功能减退等内分泌相关不良反应",
+        "肾功能不全者高钾风险更高",
+        "严重肾功能不全、高钾血症、无尿者禁用",
+        "与 ACEI/ARB、补钾药合用须密切监测血钾"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "托拉塞米",
@@ -538,7 +1034,23 @@
       "height": 1516,
       "sizeBytes": 192727,
       "verified": false,
-      "sourceTitle": "File:Torasemide 3D ball-and-stick crystal.png"
+      "sourceTitle": "File:Torasemide 3D ball-and-stick crystal.png",
+      "summary": "袢利尿剂，作用与呋塞米类似，用于水肿与高血压。",
+      "indications": [
+        "心力衰竭、肾病、肝硬化等引起的水肿",
+        "高血压"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；长期使用者须定期复查电解质与肾功能，不可自行停药或加量。",
+      "risks": [
+        "电解质紊乱（低钾、低钠等）",
+        "脱水、血压下降、头晕",
+        "血尿酸升高",
+        "耳毒性风险（大剂量静脉给药时）",
+        "严重低钾、无尿、肝性脑病者禁用或慎用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "单硝酸异山梨酯",
@@ -556,7 +1068,23 @@
       "sizeBytes": 8086,
       "verified": false,
       "sourceTitle": "File:Isosorbide mononitrate.svg",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "硝酸酯类长效制剂，扩张静脉与冠状动脉，降低心肌耗氧，用于心绞痛的长期预防。",
+      "indications": [
+        "慢性稳定性心绞痛的预防",
+        "心力衰竭的辅助治疗（须遵医嘱）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；须保证每日有无药间期以降低耐药，具体给药方案由医师决定。不可自行加量。",
+      "risks": [
+        "头痛、面部潮红、头晕、低血压",
+        "耐药性（不规则服用易发生）",
+        "与磷酸二酯酶-5 抑制剂（如西地那非）合用可致严重低血压，禁用",
+        "严重低血压、急性循环衰竭者禁用",
+        "青光眼、颅内压增高者慎用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "硝酸甘油",
@@ -573,7 +1101,23 @@
       "height": 3120,
       "sizeBytes": 115033,
       "verified": false,
-      "sourceTitle": "File:Нитроглицерин.jpg"
+      "sourceTitle": "File:Нитроглицерин.jpg",
+      "summary": "硝酸酯类速效制剂，舌下含服用于心绞痛急性发作的缓解。",
+      "indications": [
+        "心绞痛急性发作的对症缓解",
+        "部分情况下用于心绞痛发作的预防（须遵医嘱）"
+      ],
+      "usage": "舌下含服，按医嘱使用；坐位含服可减少头晕与低血压。若含服后数分钟不缓解，应按医嘱重复或立即就医。不可吞服。",
+      "risks": [
+        "头痛、面部潮红、头晕、体位性低血压",
+        "与磷酸二酯酶-5 抑制剂合用可致危及生命的低血压，禁用",
+        "连续含服不缓解可能提示急性心肌梗死，须立即就医",
+        "严重贫血、颅内压增高、青光眼者慎用",
+        "药品开封后易失效，须按说明定期更换"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "曲美他嗪",
@@ -591,7 +1135,22 @@
       "sizeBytes": 4048,
       "verified": false,
       "sourceTitle": "File:Trimetazidine.svg",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "抗心绞痛药，通过优化心肌能量代谢改善心肌缺血，用于心绞痛的辅助治疗。",
+      "indications": [
+        "心绞痛的辅助治疗（在常规抗心绞痛治疗基础上）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；不可自行加量或停药，须规律服用。",
+      "risks": [
+        "可能出现头晕、胃肠道不适、皮疹",
+        "罕见帕金森样症状或运动障碍，出现须告知医师",
+        "严重肾功能不全者须调整或禁用",
+        "不作为心绞痛急性发作的急救药",
+        "老年患者须由医师评估获益风险"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "阿托伐他汀",
@@ -608,7 +1167,25 @@
       "height": 2568,
       "sizeBytes": 101944,
       "verified": false,
-      "sourceTitle": "File:Amlator 10-5 mg tbl.jpg"
+      "sourceTitle": "File:Amlator 10-5 mg tbl.jpg",
+      "summary": "羟甲基戊二酰辅酶 A（HMG-CoA）还原酶抑制剂（他汀），降低低密度脂蛋白胆固醇并稳定斑块。",
+      "indications": [
+        "高胆固醇血症及混合型血脂异常",
+        "动脉粥样硬化性心血管疾病的一级与二级预防",
+        "冠心病、脑卒中等心脑血管事件风险降低"
+      ],
+      "usage": "口服，每日一次，可在一天中固定时间服用（部分剂型建议晚间服用）；剂量与疗程严格遵医嘱，不可自行停药或加量。",
+      "risks": [
+        "肌肉疼痛、无力，罕见横纹肌溶解，出现明显肌肉不适应立即就医",
+        "肝功能异常，需定期监测肝酶",
+        "血糖可能轻度升高",
+        "与 CYP3A4 强抑制剂、环孢素等合用可能升高血药浓度，须告知医师全部用药",
+        "活动性肝病、不明原因转氨酶显著升高者禁用",
+        "妊娠期及哺乳期禁用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "辛伐他汀",
@@ -626,7 +1203,23 @@
       "sizeBytes": 43790,
       "verified": false,
       "sourceTitle": "File:Simvastatin Structural Formulae.svg",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "他汀类调脂药，降低总胆固醇与低密度脂蛋白胆固醇，用于血脂异常与心血管事件预防。",
+      "indications": [
+        "高胆固醇血症及混合型血脂异常",
+        "冠心病等动脉粥样硬化性心血管病的一级与二级预防"
+      ],
+      "usage": "口服，通常晚间服用，剂量与疗程严格遵医嘱；不可自行加量或停药。",
+      "risks": [
+        "肌肉疼痛、无力，罕见横纹肌溶解",
+        "肝功能异常，需定期监测",
+        "与 CYP3A4 强抑制剂（如伊曲康唑、大环内酯类抗生素）、胺碘酮、维拉帕米等合用可增加肌病风险",
+        "活动性肝病、转氨酶持续显著升高者禁用",
+        "妊娠期及哺乳期禁用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "瑞舒伐他汀",
@@ -643,7 +1236,25 @@
       "height": 2077,
       "sizeBytes": 108785,
       "verified": false,
-      "sourceTitle": "File:Crestor Tablets (rosuvastatin).jpg"
+      "sourceTitle": "File:Crestor Tablets (rosuvastatin).jpg",
+      "summary": "强效他汀类调脂药，降低低密度脂蛋白胆固醇，用于血脂异常与心血管事件风险降低。",
+      "indications": [
+        "高胆固醇血症及混合型血脂异常",
+        "动脉粥样硬化性心血管疾病的一级与二级预防",
+        "冠心病等心脑血管事件风险降低"
+      ],
+      "usage": "口服，每日一次，可在一天中固定时间服用；剂量与疗程严格遵医嘱，不可自行停药或加量。",
+      "risks": [
+        "肌肉疼痛、无力，罕见横纹肌溶解，出现明显肌肉不适应立即就医",
+        "肝功能异常，需定期监测肝酶",
+        "与华法林合用可能增强抗凝作用，须告知医师",
+        "严重肾功能不全者须调整剂量",
+        "活动性肝病、转氨酶显著升高者禁用",
+        "妊娠期及哺乳期禁用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "阿仑膦酸钠",
@@ -660,7 +1271,25 @@
       "height": 560,
       "sizeBytes": 229592,
       "verified": false,
-      "sourceTitle": "File:003783568lg Alendronic acid 35 MG (as alendronate sodium 45.7 MG) Oral Tablet.jpg"
+      "sourceTitle": "File:003783568lg Alendronic acid 35 MG (as alendronate sodium 45.7 MG) Oral Tablet.jpg",
+      "summary": "双膦酸盐类骨吸收抑制剂，用于骨质疏松的防治。",
+      "indications": [
+        "绝经后女性骨质疏松的治疗与骨折预防",
+        "男性骨质疏松",
+        "糖皮质激素诱导的骨质疏松（须遵医嘱）"
+      ],
+      "usage": "口服，须严格按说明书/医嘱的空腹、足量清水送服并保持直立一段时间，以减少食管刺激与保证吸收；剂量与疗程严格遵医嘱。",
+      "risks": [
+        "食管刺激、胃灼热，服药方式不当可致食管溃疡",
+        "低钙血症，须保证充足的钙与维生素 D 摄入",
+        "罕见下颌骨坏死（多见于长期用药及有创牙科操作后）",
+        "罕见非典型股骨骨折",
+        "严重肾功能不全、食管排空障碍、无法保持直立者禁用",
+        "服药期间出现颌骨疼痛、大腿疼痛须告知医师"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "碳酸钙",
@@ -677,7 +1306,23 @@
       "height": 3077,
       "sizeBytes": 146417,
       "verified": false,
-      "sourceTitle": "File:Prenatal vitamin tablets.jpg"
+      "sourceTitle": "File:Prenatal vitamin tablets.jpg",
+      "summary": "钙补充剂，用于钙摄入不足或骨质疏松等情况的钙补充。",
+      "indications": [
+        "钙摄入不足的补充",
+        "骨质疏松防治中的钙补充（须结合其他治疗）"
+      ],
+      "usage": "口服，随餐或餐后服用吸收较好；剂量须遵医嘱或说明书，避免长期超量补充。",
+      "risks": [
+        "便秘、腹胀、嗳气",
+        "长期过量可致高钙血症、肾结石风险升高",
+        "与噻嗪类利尿剂合用可升高血钙，须告知医师",
+        "高钙血症、高钙尿症、严重肾功能不全者禁用或慎用",
+        "与某些药物（如四环素、喹诺酮类、左甲状腺素）同服影响吸收，须间隔服用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "骨化三醇",
@@ -694,7 +1339,24 @@
       "height": 2748,
       "sizeBytes": 130949,
       "verified": false,
-      "sourceTitle": "File:Rocaltrol 0,25 ug tbl.jpg"
+      "sourceTitle": "File:Rocaltrol 0,25 ug tbl.jpg",
+      "summary": "活性维生素 D（骨化三醇），直接促进肠道钙吸收，用于钙磷代谢异常。",
+      "indications": [
+        "慢性肾功能不全伴钙磷代谢异常者的骨病管理",
+        "维生素 D 依赖性佝偻病、低钙血症",
+        "绝经后骨质疏松的辅助治疗（须遵医嘱）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；须定期监测血钙、血磷与肾功能，不可自行加量。",
+      "risks": [
+        "高钙血症为主要风险，表现为食欲减退、恶心、多尿、烦渴、心律失常",
+        "长期过量可致肾结石、血管钙化",
+        "须定期复查血钙、血磷、甲状旁腺激素",
+        "高钙血症、维生素 D 中毒者禁用",
+        "与噻嗪类利尿剂合用可升高血钙"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "维生素D",
@@ -711,7 +1373,24 @@
       "height": 1536,
       "sizeBytes": 97390,
       "verified": false,
-      "sourceTitle": "File:FlattenedRoundPills.jpg"
+      "sourceTitle": "File:FlattenedRoundPills.jpg",
+      "summary": "维生素 D 补充剂，促进钙吸收、维持骨骼与肌肉健康。",
+      "indications": [
+        "维生素 D 缺乏的纠正与预防",
+        "骨质疏松防治中的基础补充",
+        "日照不足、吸收障碍等人群的补充"
+      ],
+      "usage": "口服，剂量须遵医嘱或说明书，避免长期超量；可与含脂肪食物同服以增加吸收。",
+      "risks": [
+        "长期过量可致高钙血症、恶心、多尿、肾损伤",
+        "须避免与其他含维生素 D 的复合制剂叠加超量",
+        "高钙血症、维生素 D 中毒者禁用",
+        "与噻嗪类利尿剂合用可升高血钙",
+        "肾功能不全者须由医师评估剂量"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "奥美拉唑",
@@ -728,7 +1407,25 @@
       "height": 2848,
       "sizeBytes": 47615,
       "verified": false,
-      "sourceTitle": "File:Omeprazol Activis capsules.jpg"
+      "sourceTitle": "File:Omeprazol Activis capsules.jpg",
+      "summary": "质子泵抑制剂（PPI），抑制胃酸分泌，用于酸相关疾病。",
+      "indications": [
+        "胃食管反流病、消化性溃疡",
+        "幽门螺杆菌根除的联合用药",
+        "上消化道出血的辅助治疗（须就医）",
+        "非甾体抗炎药相关胃黏膜损伤的预防（须遵医嘱）"
+      ],
+      "usage": "口服，通常餐前服用，剂量与疗程严格遵医嘱；不可自行长期连续使用。须整粒吞服，不可嚼碎。",
+      "risks": [
+        "常见头痛、腹泻、恶心、腹痛",
+        "长期大剂量使用可能影响维生素 B12、镁吸收，并增加骨折、肠道感染风险",
+        "与氯吡格雷可能存在相互作用，合用须告知医师",
+        "须先排除恶性肿瘤再用于长期抑酸，以免掩盖症状",
+        "严重肝功能不全者须调整剂量"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "泮托拉唑",
@@ -746,7 +1443,24 @@
       "sizeBytes": 6241,
       "verified": false,
       "sourceTitle": "File:Pantoprazole.svg",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "质子泵抑制剂（PPI），用于酸相关疾病与应激性黏膜病变的预防。",
+      "indications": [
+        "胃食管反流病、消化性溃疡",
+        "上消化道出血的治疗与预防（须就医）",
+        "危重患者应激性黏膜病变的预防"
+      ],
+      "usage": "口服或静脉（静脉仅限医疗机构），剂量与疗程严格遵医嘱；不可自行长期使用。",
+      "risks": [
+        "头痛、腹泻、恶心",
+        "长期使用可能影响维生素 B12、镁吸收，增加骨折与肠道感染风险",
+        "与氯吡格雷等药物可能存在相互作用，须告知医师全部用药",
+        "须先排除恶性肿瘤",
+        "严重肝功能不全者须调整剂量"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "雷贝拉唑",
@@ -763,7 +1477,24 @@
       "height": 2772,
       "sizeBytes": 120034,
       "verified": false,
-      "sourceTitle": "File:Zulbex 20 mg tbl.jpg"
+      "sourceTitle": "File:Zulbex 20 mg tbl.jpg",
+      "summary": "质子泵抑制剂（PPI），用于胃食管反流病与消化性溃疡。",
+      "indications": [
+        "胃食管反流病",
+        "消化性溃疡",
+        "幽门螺杆菌根除的联合用药"
+      ],
+      "usage": "口服，通常餐前服用，剂量与疗程严格遵医嘱；不可自行长期使用。",
+      "risks": [
+        "头痛、腹泻、恶心、腹痛",
+        "长期使用可能影响维生素 B12、镁吸收，增加骨折与肠道感染风险",
+        "与部分药物存在相互作用，须告知医师全部用药",
+        "严重肝功能不全者须调整剂量",
+        "须先排除恶性肿瘤再用于长期抑酸"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "铝碳酸镁",
@@ -780,7 +1511,24 @@
       "height": 6000,
       "sizeBytes": 245622,
       "verified": false,
-      "sourceTitle": "File:Hydrotalcite (49025268066).jpg"
+      "sourceTitle": "File:Hydrotalcite (49025268066).jpg",
+      "summary": "铝碳酸镁抗酸及胃黏膜保护药，中和胃酸并吸附胆酸，用于胃酸相关不适。",
+      "indications": [
+        "胃灼热、反酸、胃痛等胃酸相关症状",
+        "慢性胃炎、消化性溃疡的辅助治疗",
+        "胆汁反流相关不适"
+      ],
+      "usage": "口服，通常餐后或症状出现时嚼碎后吞服；剂量与疗程遵说明书或医嘱。不宜长期连续大剂量使用。",
+      "risks": [
+        "偶见便秘、腹泻、恶心",
+        "长期大剂量可致电解质紊乱",
+        "严重肾功能不全者慎用",
+        "与多种药物（如四环素、喹诺酮类、铁剂、左甲状腺素）同服影响吸收，须间隔服用",
+        "病因未明的持续腹痛须就医，不宜长期自行用药"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "乳果糖",
@@ -798,7 +1546,23 @@
       "sizeBytes": 17481,
       "verified": false,
       "sourceTitle": "File:Lactulose structure.svg",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "渗透性泻药，在结肠被分解为有机酸而增加肠腔渗透压、刺激排便，用于便秘与肝性脑病。",
+      "indications": [
+        "慢性便秘",
+        "肝性脑病（肝昏迷）的辅助治疗（须遵医嘱）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱或说明书；可根据排便情况在医师指导下调整。不可长期依赖。",
+      "risks": [
+        "腹胀、排气增多、腹痛",
+        "长期使用可能影响电解质平衡",
+        "半乳糖血症、肠梗阻、对本品成分过敏者禁用",
+        "与抗酸药合用可降低疗效，须间隔服用",
+        "糖尿病患者须注意制剂含糖"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "蒙脱石散",
@@ -815,7 +1579,23 @@
       "height": 1088,
       "sizeBytes": 152516,
       "verified": false,
-      "sourceTitle": "File:Montmorillonite (GeoDIL number - 2341).jpg"
+      "sourceTitle": "File:Montmorillonite (GeoDIL number - 2341).jpg",
+      "summary": "蒙脱石散，吸附消化道内的病毒、细菌及其毒素并覆盖保护黏膜，用于腹泻。",
+      "indications": [
+        "急慢性腹泻的辅助治疗",
+        "食管、胃、十二指肠疾病相关症状的辅助治疗（须遵医嘱）"
+      ],
+      "usage": "口服，将药粉混入适量温水中搅匀后服用；剂量与疗程遵说明书或医嘱。与其他药物须间隔服用。",
+      "risks": [
+        "偶见便秘、口感不适",
+        "过量可致便秘",
+        "与其他药物同服影响吸收，须间隔约 1-2 小时",
+        "病因未明的严重腹泻、便血、高热须就医",
+        "急性腹泻伴脱水者须同时补液"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "硫酸亚铁",
@@ -832,7 +1612,23 @@
       "height": 1104,
       "sizeBytes": 138782,
       "verified": false,
-      "sourceTitle": "File:Iron pill aspiration - Ferrous sulfate - Bronchus (52026606151).jpg"
+      "sourceTitle": "File:Iron pill aspiration - Ferrous sulfate - Bronchus (52026606151).jpg",
+      "summary": "铁补充剂，用于缺铁性贫血的纠正与预防。",
+      "indications": [
+        "缺铁性贫血的治疗",
+        "铁摄入不足、需求增加等情况的补充（须明确诊断）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；宜餐后服用以减轻胃部刺激，具体服用方式与维生素 C 同服等遵医嘱。不可自行加量。",
+      "risks": [
+        "恶心、上腹不适、便秘或腹泻",
+        "黑便（属正常现象，但需与消化道出血区分）",
+        "长期过量可致铁过载，损伤肝、心、胰腺",
+        "与抗酸药、四环素、喹诺酮类、左甲状腺素同服影响吸收，须间隔服用",
+        "血色病、含铁血黄素沉着症、非缺铁性贫血者禁用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "甲钴胺",
@@ -849,7 +1645,24 @@
       "height": 1344,
       "sizeBytes": 166121,
       "verified": false,
-      "sourceTitle": "File:Mecobalamin tablets.jpg"
+      "sourceTitle": "File:Mecobalamin tablets.jpg",
+      "summary": "活性维生素 B12 制剂（甲钴胺），参与神经髓鞘合成与造血，用于周围神经病变与巨幼细胞性贫血。",
+      "indications": [
+        "糖尿病周围神经病变等周围神经损伤的辅助治疗",
+        "巨幼细胞性贫血（维生素 B12 缺乏所致）",
+        "维生素 B12 缺乏的补充（须明确诊断）"
+      ],
+      "usage": "口服或肌内注射（注射须由医疗机构执行），剂量与疗程严格遵医嘱；不可自行加量。",
+      "risks": [
+        "偶见食欲减退、恶心、皮疹",
+        "长期使用须明确是否存在维生素 B12 缺乏及病因",
+        "对本品过敏者禁用",
+        "汞及其化合物作业者不宜长期大量使用",
+        "出现持续不适应告知医师"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "阿莫西林",
@@ -866,7 +1679,24 @@
       "height": 2485,
       "sizeBytes": 112058,
       "verified": false,
-      "sourceTitle": "File:Antibiotic pills.jpg"
+      "sourceTitle": "File:Antibiotic pills.jpg",
+      "summary": "青霉素类广谱抗生素，通过抑制细菌细胞壁合成发挥杀菌作用。",
+      "indications": [
+        "敏感菌所致的呼吸道、泌尿道、皮肤软组织等感染",
+        "幽门螺杆菌根除的联合用药（须遵医嘱）",
+        "中耳炎、鼻窦炎等（须遵医嘱）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；须按疗程规范使用，不可症状一缓解就自行停药。青霉素过敏者禁用。",
+      "risks": [
+        "过敏反应（皮疹、荨麻疹，严重者可发生过敏性休克），用药前须确认过敏史",
+        "腹泻、恶心、皮疹",
+        "长期或广谱使用可致菌群失调、二重感染",
+        "传染性单核细胞增多症患者易出现皮疹",
+        "须做青霉素皮试者按医疗机构要求执行"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "头孢呋辛",
@@ -883,7 +1713,24 @@
       "height": 2048,
       "sizeBytes": 232106,
       "verified": false,
-      "sourceTitle": "File:20120127-CefuroximeTablets-from-TKOH-SDC13826.JPG"
+      "sourceTitle": "File:20120127-CefuroximeTablets-from-TKOH-SDC13826.JPG",
+      "summary": "第二代头孢菌素类抗生素，用于敏感菌感染。",
+      "indications": [
+        "敏感菌所致的呼吸道、泌尿道、皮肤软组织感染",
+        "中耳炎、鼻窦炎等（须遵医嘱）",
+        "手术前预防感染（须遵医嘱）"
+      ],
+      "usage": "口服或肌内/静脉注射（注射须由医疗机构执行），剂量与疗程严格遵医嘱；须按疗程规范使用。",
+      "risks": [
+        "过敏反应，对头孢菌素过敏者禁用；与青霉素存在交叉过敏可能，须告知过敏史",
+        "腹泻、恶心、皮疹",
+        "长期使用可致菌群失调",
+        "用药期间及停药后一段时间内饮酒可能发生双硫仑样反应，须避免",
+        "严重肾功能不全者须调整剂量"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "头孢克肟",
@@ -900,7 +1747,24 @@
       "height": 1200,
       "sizeBytes": 136826,
       "verified": false,
-      "sourceTitle": "File:Tag 39 nach erstem Symptom Tropfen, 2-ter Tag nach Cefixim 800mg.jpg"
+      "sourceTitle": "File:Tag 39 nach erstem Symptom Tropfen, 2-ter Tag nach Cefixim 800mg.jpg",
+      "summary": "第三代口服头孢菌素类抗生素，用于敏感菌感染。",
+      "indications": [
+        "敏感菌所致的呼吸道、泌尿道感染",
+        "中耳炎、鼻窦炎、单纯性淋病等（须遵医嘱）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；须按疗程规范使用，不可自行停药。",
+      "risks": [
+        "腹泻、腹痛、恶心、皮疹",
+        "过敏反应，对头孢菌素过敏者禁用",
+        "与青霉素存在交叉过敏可能",
+        "长期使用可致菌群失调",
+        "严重肾功能不全者须调整剂量",
+        "用药期间及停药后一段时间内避免饮酒"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "左氧氟沙星",
@@ -918,7 +1782,24 @@
       "sizeBytes": 5332,
       "verified": false,
       "sourceTitle": "File:Levofloxacin skeletal.svg",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "氟喹诺酮类抗生素，通过抑制细菌 DNA 回旋酶发挥杀菌作用。",
+      "indications": [
+        "敏感菌所致的呼吸道、泌尿道、皮肤软组织等感染",
+        "社区获得性肺炎、慢性支气管炎急性发作等（须遵医嘱）"
+      ],
+      "usage": "口服或静脉（静脉仅限医疗机构），剂量与疗程严格遵医嘱；须按疗程规范使用，不可自行停药或加量。",
+      "risks": [
+        "胃肠道反应、头痛、头晕、失眠",
+        "肌腱炎、肌腱断裂风险（老年人、合用糖皮质激素者尤甚），出现肌腱疼痛须立即就医",
+        "可能致 QT 间期延长、血糖紊乱、光敏反应",
+        "18 岁以下人群、孕妇及哺乳期禁用或避免使用",
+        "有癫痫病史、重症肌无力者慎用",
+        "与含铝、镁、铁、锌制剂同服影响吸收，须间隔服用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "阿奇霉素",
@@ -935,7 +1816,24 @@
       "height": 2448,
       "sizeBytes": 208968,
       "verified": false,
-      "sourceTitle": "File:Zithromax (Azithromycin) tablets.jpg"
+      "sourceTitle": "File:Zithromax (Azithromycin) tablets.jpg",
+      "summary": "大环内酯类抗生素，用于敏感菌感染及青霉素过敏者的替代治疗。",
+      "indications": [
+        "呼吸道感染（如支原体、衣原体肺炎，须遵医嘱）",
+        "中耳炎、鼻窦炎、皮肤软组织感染",
+        "青霉素过敏患者的替代治疗"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；不同感染疗程差异较大，须按医嘱完成。不可自行停药或加量。",
+      "risks": [
+        "胃肠道反应（恶心、呕吐、腹泻、腹痛）较常见",
+        "可能致 QT 间期延长，心律失常者须告知医师",
+        "肝功能异常，长期或大剂量使用须监测肝功能",
+        "对大环内酯类过敏者禁用",
+        "与含铝、镁的抗酸药同服影响吸收，须间隔服用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "甲硝唑",
@@ -952,7 +1850,26 @@
       "height": 6336,
       "sizeBytes": 52856,
       "verified": false,
-      "sourceTitle": "File:Metronidazole 500mg Antibiotic Pills (K 11) (55006373575).jpg"
+      "sourceTitle": "File:Metronidazole 500mg Antibiotic Pills (K 11) (55006373575).jpg",
+      "summary": "硝基咪唑类抗菌药，对厌氧菌及某些原虫有效。",
+      "indications": [
+        "厌氧菌感染（腹腔、盆腔、口腔、脑脓肿等，须就医）",
+        "滴虫病、阿米巴病等原虫感染",
+        "幽门螺杆菌根除的联合用药（须遵医嘱）",
+        "手术前预防厌氧菌感染（须遵医嘱）"
+      ],
+      "usage": "口服或静脉（静脉仅限医疗机构），剂量与疗程严格遵医嘱；须按疗程规范使用。用药期间及停药后须严格禁酒。",
+      "risks": [
+        "恶心、口腔金属味、腹痛",
+        "双硫仑样反应：用药期间及停药后至少 3 天内禁止饮酒或食用含酒精制品",
+        "周围神经病变（长期大剂量使用）",
+        "癫痫、中枢神经系统病变者慎用",
+        "妊娠早期禁用，哺乳期须由医师评估",
+        "可致尿液颜色变深"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "对乙酰氨基酚",
@@ -969,7 +1886,24 @@
       "height": 2304,
       "sizeBytes": 55372,
       "verified": false,
-      "sourceTitle": "File:Paracetamol acetaminophen 500 mg pills.jpg"
+      "sourceTitle": "File:Paracetamol acetaminophen 500 mg pills.jpg",
+      "summary": "对乙酰氨基酚（扑热息痛），解热镇痛，退热效果确切、胃肠道刺激较小，但过量可致肝损伤。",
+      "indications": [
+        "轻中度疼痛（头痛、牙痛、肌肉痛、痛经等）",
+        "发热",
+        "不宜使用非甾体抗炎药者的替代选择"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱或说明书，须间隔足够时间服用；24 小时内不得超过说明书上限，不可与其他含对乙酰氨基酚的复方药叠加使用。",
+      "risks": [
+        "过量可致严重肝损伤甚至肝衰竭，须严格控量",
+        "长期大量饮酒者、肝功能不全者风险更高",
+        "与其他含对乙酰氨基酚的复方制剂同服易超量",
+        "罕见皮疹、血液系统异常",
+        "出现恶心、腹痛、黄疸等肝损伤征象须立即就医"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "布洛芬",
@@ -986,7 +1920,25 @@
       "height": 1883,
       "sizeBytes": 199956,
       "verified": false,
-      "sourceTitle": "File:Amneal Pharmaceuticals ibuprofen tablets.jpg"
+      "sourceTitle": "File:Amneal Pharmaceuticals ibuprofen tablets.jpg",
+      "summary": "非甾体抗炎药（NSAID），通过抑制环氧合酶发挥解热、镇痛、抗炎作用。",
+      "indications": [
+        "轻中度疼痛（头痛、牙痛、关节痛、痛经、肌肉痛）",
+        "发热",
+        "类风湿关节炎、骨关节炎等炎症性疼痛（须遵医嘱）"
+      ],
+      "usage": "口服，餐后服用以减少胃部刺激；剂量与疗程严格遵医嘱或说明书，不可自行加量或延长使用时间。",
+      "risks": [
+        "胃肠道损伤与出血风险，活动性消化道溃疡或出血者禁用",
+        "肾功能损害、水钠潴留、血压升高",
+        "心血管事件风险（长期大剂量使用时）",
+        "对阿司匹林或其他 NSAID 过敏者禁用",
+        "妊娠晚期禁用",
+        "与抗凝药、抗血小板药合用增加出血风险"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "双氯芬酸",
@@ -1003,7 +1955,26 @@
       "height": 10150,
       "sizeBytes": 796845,
       "verified": false,
-      "sourceTitle": "File:Pharmacological Capsule Diclofenac μCT.jpg"
+      "sourceTitle": "File:Pharmacological Capsule Diclofenac μCT.jpg",
+      "summary": "非甾体抗炎药，抗炎镇痛作用较强，用于炎症性疼痛。",
+      "indications": [
+        "类风湿关节炎、骨关节炎",
+        "急性痛风、肌肉扭伤劳损等疼痛",
+        "痛经（须遵医嘱）"
+      ],
+      "usage": "口服或外用，剂量与疗程严格遵医嘱或说明书；须餐后服用，不可自行加量或长期使用。外用制剂亦须按说明使用。",
+      "risks": [
+        "胃肠道损伤与出血风险",
+        "心血管事件风险（长期使用尤须警惕）",
+        "肝功能异常，须定期监测",
+        "对 NSAID 或阿司匹林过敏者禁用",
+        "活动性消化道溃疡或出血、严重心衰者禁用",
+        "妊娠晚期禁用",
+        "与抗凝药合用增加出血风险"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "塞来昔布",
@@ -1021,7 +1992,26 @@
       "sizeBytes": 44759,
       "verified": false,
       "sourceTitle": "File:Celecoxib structure.png",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "选择性 COX-2 抑制剂类非甾体抗炎药，胃肠道不良反应相对较少。",
+      "indications": [
+        "骨关节炎、类风湿关节炎",
+        "急性疼痛（如术后、外伤后疼痛，须遵医嘱）",
+        "强直性脊柱炎（须遵医嘱）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱或说明书；不可自行加量或长期使用。",
+      "risks": [
+        "心血管事件风险（心肌梗死、卒中），长期大剂量使用风险升高",
+        "胃肠道不良反应虽较少但仍可发生",
+        "肾功能损害、水钠潴留",
+        "对磺胺类药物过敏者禁用",
+        "对 NSAID 过敏者禁用",
+        "活动性消化道溃疡或出血、严重心衰者禁用",
+        "妊娠晚期禁用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "多奈哌齐",
@@ -1038,7 +2028,24 @@
       "height": 1912,
       "sizeBytes": 131395,
       "verified": false,
-      "sourceTitle": "File:Donepezil 10 mg tbl.jpg"
+      "sourceTitle": "File:Donepezil 10 mg tbl.jpg",
+      "summary": "乙酰胆碱酯酶抑制剂，提高脑内乙酰胆碱水平，用于阿尔茨海默病等认知障碍的对症治疗。",
+      "indications": [
+        "轻、中、重度阿尔茨海默病的认知功能改善",
+        "部分其他痴呆的对症治疗（须由专科医师评估）"
+      ],
+      "usage": "口服，通常睡前服用，剂量与疗程严格遵医嘱；须由专科医师评估后使用，不可自行调整。",
+      "risks": [
+        "恶心、腹泻、呕吐、食欲减退等胃肠道反应",
+        "心动过缓、晕厥，心脏病患者须告知医师",
+        "失眠、肌肉痉挛、乏力",
+        "消化性溃疡、哮喘者慎用",
+        "须定期复诊评估疗效与安全性",
+        "不可突然自行停药"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "美金刚",
@@ -1055,7 +2062,23 @@
       "height": 2864,
       "sizeBytes": 157582,
       "verified": false,
-      "sourceTitle": "File:Ebixa 20 mg tbl.jpg"
+      "sourceTitle": "File:Ebixa 20 mg tbl.jpg",
+      "summary": "NMDA 受体拮抗剂，用于中重度阿尔茨海默病的认知功能改善。",
+      "indications": [
+        "中、重度阿尔茨海默病",
+        "部分其他痴呆的对症治疗（须由专科医师评估）"
+      ],
+      "usage": "口服，剂量须遵医嘱逐步递增，不可自行加量；须由专科医师评估后使用。",
+      "risks": [
+        "头晕、头痛、便秘、嗜睡或激越",
+        "肾功能不全者须调整剂量",
+        "癫痫、严重肝功能不全者慎用",
+        "须定期复诊评估疗效与安全性",
+        "不可突然自行停药"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "艾司唑仑",
@@ -1072,7 +2095,24 @@
       "height": 2736,
       "sizeBytes": 228258,
       "verified": false,
-      "sourceTitle": "File:Estazolam (eurodin).jpg"
+      "sourceTitle": "File:Estazolam (eurodin).jpg",
+      "summary": "苯二氮䓬类镇静催眠药，用于失眠与焦虑。",
+      "indications": [
+        "入睡困难、睡眠维持障碍等失眠",
+        "焦虑的辅助治疗（须遵医嘱）"
+      ],
+      "usage": "口服，仅短期、按需使用，剂量与疗程严格遵医嘱；不可自行加量、延长使用时间或与酒精同用。",
+      "risks": [
+        "次日嗜睡、头晕、乏力、记忆力下降",
+        "依赖性与耐受性，长期使用风险升高",
+        "突然停药可致反跳性失眠或戒断症状，减量须由医师指导",
+        "老年人使用后跌倒风险增加",
+        "重症肌无力、严重呼吸功能不全、睡眠呼吸暂停者禁用",
+        "妊娠期及哺乳期禁用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "唑吡坦",
@@ -1089,7 +2129,24 @@
       "height": 480,
       "sizeBytes": 265151,
       "verified": false,
-      "sourceTitle": "File:In September 2020, CBP personnel at the San Francisco International Mail Facility seized 108 grams of Zolpidem tablets, a Schedule IV controlled substance, in a parcel from China (50432695658).jpg"
+      "sourceTitle": "File:In September 2020, CBP personnel at the San Francisco International Mail Facility seized 108 grams of Zolpidem tablets, a Schedule IV controlled substance, in a parcel from China (50432695658).jpg",
+      "summary": "非苯二氮䓬类镇静催眠药（Z 药），用于入睡困难型失眠。",
+      "indications": [
+        "入睡困难",
+        "短暂性失眠的短期治疗"
+      ],
+      "usage": "口服，临睡前服用，剂量与疗程严格遵医嘱；仅限短期使用，不可自行加量或与酒精同用。",
+      "risks": [
+        "次日嗜睡、头晕、注意力下降",
+        "复杂睡眠行为（如睡行、梦游、睡眠驾驶），出现须立即告知医师并停药",
+        "依赖性与耐受性",
+        "突然停药可致反跳性失眠",
+        "严重呼吸功能不全、睡眠呼吸暂停、重症肌无力者禁用",
+        "妊娠期及哺乳期禁用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "左乙拉西坦",
@@ -1106,7 +2163,24 @@
       "height": 1926,
       "sizeBytes": 127057,
       "verified": false,
-      "sourceTitle": "File:UCB Keppra 1000mg.jpg"
+      "sourceTitle": "File:UCB Keppra 1000mg.jpg",
+      "summary": "抗癫痫药，通过结合突触囊泡蛋白 SV2A 发挥抗惊厥作用。",
+      "indications": [
+        "部分性癫痫发作（单用或联合）",
+        "全身性强直-阵挛发作的辅助治疗",
+        "肌阵挛发作（须遵医嘱）"
+      ],
+      "usage": "口服或静脉（静脉仅限医疗机构），剂量与疗程严格遵医嘱；不可因无发作而自行停药，减量须由医师逐步进行。",
+      "risks": [
+        "嗜睡、头晕、乏力、行为与情绪改变（易激惹、抑郁）",
+        "精神症状（罕见但需警惕，出现自伤/他伤念头须立即就医）",
+        "肾功能不全者须调整剂量",
+        "突然停药可致癫痫发作加重",
+        "须定期复诊评估疗效与安全性"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "丙戊酸钠",
@@ -1124,7 +2198,26 @@
       "sizeBytes": 15438,
       "verified": false,
       "sourceTitle": "File:Sodium-valproate-2D-skeletal.png",
-      "kind": "化学结构式"
+      "kind": "化学结构式",
+      "summary": "丙戊酸钠，广谱抗癫痫药，亦用于双相情感障碍的躁狂发作（须遵医嘱）。",
+      "indications": [
+        "多种类型癫痫发作",
+        "双相情感障碍躁狂发作的急性期治疗（须由专科医师评估）",
+        "偏头痛预防（须遵医嘱）"
+      ],
+      "usage": "口服或静脉（静脉仅限医疗机构），剂量与疗程严格遵医嘱；须定期复查肝功能、血常规与血药浓度，不可自行停药或加量。",
+      "risks": [
+        "胃肠道反应、震颤、体重增加、脱发",
+        "肝毒性、胰腺炎（可严重），出现持续呕吐、腹痛、黄疸须立即就医",
+        "血小板减少、出血风险",
+        "致畸风险高，育龄女性须严格避孕并由专科医师评估",
+        "妊娠期禁用",
+        "尿素循环障碍者禁用",
+        "突然停药可致癫痫发作加重"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "卡马西平",
@@ -1141,7 +2234,26 @@
       "height": 1714,
       "sizeBytes": 132391,
       "verified": false,
-      "sourceTitle": "File:Polish Neurotop Retard (carbamazepine) tablets, 600 mg.jpg"
+      "sourceTitle": "File:Polish Neurotop Retard (carbamazepine) tablets, 600 mg.jpg",
+      "summary": "抗癫痫药，亦用于三叉神经痛与双相情感障碍（须遵医嘱）。",
+      "indications": [
+        "部分性癫痫发作、全身性强直-阵挛发作",
+        "三叉神经痛",
+        "双相情感障碍的维持治疗（须由专科医师评估）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；须定期复查血常规、肝功能与血药浓度，不可自行停药或加量。",
+      "risks": [
+        "头晕、嗜睡、复视、恶心",
+        "低钠血症，老年患者尤须注意",
+        "严重皮肤不良反应（如 Stevens-Johnson 综合征），出现皮疹须立即就医",
+        "血液系统抑制，须定期复查血常规",
+        "与多种药物存在相互作用，须告知医师全部用药",
+        "妊娠期须由专科医师评估致畸风险",
+        "突然停药可致癫痫发作加重"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "左甲状腺素",
@@ -1158,7 +2270,24 @@
       "height": 1518,
       "sizeBytes": 182253,
       "verified": false,
-      "sourceTitle": "File:Levothyroxine 25mcg Tablets.jpg"
+      "sourceTitle": "File:Levothyroxine 25mcg Tablets.jpg",
+      "summary": "左甲状腺素钠，用于甲状腺功能减退的替代治疗。",
+      "indications": [
+        "甲状腺功能减退症",
+        "甲状腺肿（须遵医嘱）",
+        "甲状腺癌术后的抑制治疗（须遵医嘱）"
+      ],
+      "usage": "口服，通常清晨空腹服用，剂量与疗程严格遵医嘱；须定期复查甲状腺功能并据此调整，不可自行加量或停药。",
+      "risks": [
+        "过量可致心悸、手抖、多汗、体重下降、失眠等甲亢症状",
+        "长期过量可致骨质疏松、心房颤动",
+        "须定期监测甲状腺功能",
+        "与含钙、铁、铝制剂及某些食物同服影响吸收，须间隔服用",
+        "未经治疗的肾上腺皮质功能不全、甲亢者禁用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "坦索罗辛",
@@ -1175,7 +2304,23 @@
       "height": 5890,
       "sizeBytes": 83927,
       "verified": false,
-      "sourceTitle": "File:Tamsulosin - ARISTO Pharma - 0,4 mg Retardtabletten - Urologikum.jpg"
+      "sourceTitle": "File:Tamsulosin - ARISTO Pharma - 0,4 mg Retardtabletten - Urologikum.jpg",
+      "summary": "选择性 α1 受体阻滞剂，松弛前列腺与膀胱颈平滑肌，用于良性前列腺增生的排尿症状。",
+      "indications": [
+        "良性前列腺增生引起的排尿困难、尿频、夜尿等症状"
+      ],
+      "usage": "口服，通常每日一次、餐后服用，剂量与疗程严格遵医嘱；不可自行加量。",
+      "risks": [
+        "头晕、体位性低血压、乏力",
+        "逆行射精、性功能影响",
+        "鼻塞、面部潮红",
+        "与降压药或其他 α 受体阻滞剂合用可增加低血压风险",
+        "严重肝功能不全者慎用",
+        "跌倒风险升高，老年人改变体位时宜缓慢"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "非那雄胺",
@@ -1192,7 +2337,23 @@
       "height": 2005,
       "sizeBytes": 237338,
       "verified": false,
-      "sourceTitle": "File:Propecia box and tablet.jpg"
+      "sourceTitle": "File:Propecia box and tablet.jpg",
+      "summary": "5α-还原酶抑制剂，降低双氢睾酮水平，用于良性前列腺增生与男性雄激素性脱发。",
+      "indications": [
+        "良性前列腺增生（改善症状、缩小体积）",
+        "男性雄激素性脱发（须遵医嘱）"
+      ],
+      "usage": "口服，剂量与疗程严格遵医嘱；须规律服用，不可自行加量。妊娠期女性须避免接触本药。",
+      "risks": [
+        "性欲减退、勃起功能障碍、射精异常",
+        "乳房增大或压痛",
+        "罕见抑郁情绪，出现须告知医师",
+        "须定期复诊评估疗效与安全性",
+        "妊娠期女性及儿童禁用，须避免接触"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "沙丁胺醇",
@@ -1209,7 +2370,25 @@
       "height": 3120,
       "sizeBytes": 95328,
       "verified": false,
-      "sourceTitle": "File:Inhalateur pour l'asthme isolé sur fond blanc (1) 03.jpg"
+      "sourceTitle": "File:Inhalateur pour l'asthme isolé sur fond blanc (1) 03.jpg",
+      "summary": "短效 β2 受体激动剂（SABA），快速舒张支气管平滑肌，用于哮喘与慢阻肺的症状缓解。",
+      "indications": [
+        "支气管哮喘急性发作的对症缓解",
+        "慢性阻塞性肺疾病的可逆性气道痉挛缓解",
+        "运动诱发型哮喘的预防（须遵医嘱）"
+      ],
+      "usage": "吸入或口服，吸入为首选；须严格按说明书或医嘱使用，不可因症状缓解不佳而自行频繁加量。若需频繁使用提示控制不佳，须就医调整方案。",
+      "risks": [
+        "心悸、震颤、头痛",
+        "低钾血症（大剂量或长期使用时）",
+        "耐受性（长期规律使用短效药效果下降）",
+        "过量可致心律失常",
+        "甲状腺功能亢进、心血管疾病者慎用",
+        "不可作为长期控制药物单独使用"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "布地奈德福莫特罗",
@@ -1226,7 +2405,25 @@
       "height": 2112,
       "sizeBytes": 102381,
       "verified": false,
-      "sourceTitle": "File:Symbicort image.jpg"
+      "sourceTitle": "File:Symbicort image.jpg",
+      "summary": "吸入用糖皮质激素（布地奈德）与长效 β2 受体激动剂（福莫特罗）的复方制剂，用于哮喘与慢阻肺的控制与缓解。",
+      "indications": [
+        "支气管哮喘的长期控制",
+        "慢性阻塞性肺疾病的维持治疗",
+        "部分方案用于症状缓解（须按医嘱）"
+      ],
+      "usage": "吸入，须严格按说明书或医嘱使用，不可自行停药或加量；吸后须漱口以减少口咽部不良反应。",
+      "risks": [
+        "口咽部念珠菌感染、声音嘶哑（吸后漱口可减轻）",
+        "心悸、震颤",
+        "长期大剂量吸入糖皮质激素可能影响骨密度、眼压",
+        "不可用于急性发作的急救（具体按医嘱方案）",
+        "活动性肺结核、未经治疗的气道感染须告知医师",
+        "出现症状加重须及时就医"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "ingredient": "氨溴索",
@@ -1243,7 +2440,23 @@
       "height": 1300,
       "sizeBytes": 794489,
       "verified": false,
-      "sourceTitle": "File:Antbron 15mg by Towa Pharmaceutical.jpg"
+      "sourceTitle": "File:Antbron 15mg by Towa Pharmaceutical.jpg",
+      "summary": "黏液溶解与祛痰药，促进痰液稀化与排出，用于痰液黏稠、咳痰困难。",
+      "indications": [
+        "急慢性支气管炎、肺炎等引起的痰液黏稠、排痰困难",
+        "慢性阻塞性肺疾病等呼吸道疾病的祛痰辅助治疗"
+      ],
+      "usage": "口服或雾化（雾化须遵医嘱），剂量与疗程严格遵医嘱；不可自行加量。",
+      "risks": [
+        "偶见胃部不适、恶心、腹泻、食欲减退",
+        "皮疹等过敏反应",
+        "罕见严重皮肤不良反应，出现皮疹须立即就医",
+        "妊娠早期须由医师评估",
+        "不宜与强力镇咳药同时使用，以免痰液无法排出"
+      ],
+      "evidenceLevel": "A",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     }
   ]
 }

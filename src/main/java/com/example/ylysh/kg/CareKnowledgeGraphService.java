@@ -58,6 +58,7 @@ public class CareKnowledgeGraphService {
     private final DrugInteractionService drugInteractionService;
     private final KnowledgeMasteryMapper masteryMapper;
     private final KnowledgeAnswerLogMapper answerLogMapper;
+    private final DrugAssetKnowledgeService drugAssetKnowledgeService;
 
     /** 一次答题提交项 */
     public record Answer(String questionKey, String choice) {
@@ -695,70 +696,58 @@ public class CareKnowledgeGraphService {
         }
         List<DrugMaster> drugs = drugKnowledgeService.all();
         String wanted = name.trim();
+        // 药品主数据（西药）优先；不在主数据里、但素材清单有知识的药材（中药）走知识字段兜底，
+        // 两条路径共用同一套详情结构，前端不需要区分数据来源。
         DrugMaster drug = drugs.stream()
                 .filter(item -> matchDrugName(item, wanted))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("药品主数据里没有「" + wanted + "」"));
-        String canonical = drug.getGenericName().trim();
-        String key = CareKnowledgeGraph.drugKey(canonical);
-
-        CareKnowledgeGraph.Graph graph = CareKnowledgeGraph.build(
-                drugs, drugInteractionService.rules(), MAX_DRUG_LIMIT);
-        Map<String, CareKnowledgeGraph.Node> nodes = new LinkedHashMap<>();
-        for (CareKnowledgeGraph.Node node : graph.nodes()) {
-            nodes.put(node.key(), node);
+                .orElse(null);
+        Map<String, Object> knowledge = drugAssetKnowledgeService.knowledgeFor(wanted);
+        if (drug == null && knowledge.isEmpty()) {
+            throw new IllegalArgumentException("药品主数据里没有「" + wanted + "」");
         }
+        String canonical = drug != null ? drug.getGenericName().trim() : String.valueOf(knowledge.get("name"));
+        String key = drug == null ? null : CareKnowledgeGraph.drugKey(canonical);
 
         List<Map<String, Object>> interactions = new ArrayList<>();
         List<Map<String, Object>> cautions = new ArrayList<>();
-        for (CareKnowledgeGraph.Edge edge : graph.edges()) {
-            boolean outgoing = key.equals(edge.source());
-            if (!outgoing && !key.equals(edge.target())) {
-                continue;
-            }
-            String otherKey = outgoing ? edge.target() : edge.source();
-            CareKnowledgeGraph.Node other = nodes.get(otherKey);
-            if (other == null) {
-                continue;
-            }
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("name", other.label());
-            row.put("type", other.type());
-            row.put("detail", edge.detail());
-            row.put("weight", edge.weight());
-            if (CareKnowledgeGraph.REL_INTERACTS.equals(edge.relation())) {
-                row.put("severity", edge.weight() >= 3 ? "high" : edge.weight() >= 2 ? "medium" : "low");
-                // 只有药品才有知识卡可跳；西柚、造影剂这类目录外对象点不出东西
-                row.put("inCatalog", CareKnowledgeGraph.TYPE_DRUG.equals(other.type()));
-                interactions.add(row);
-            } else if (CareKnowledgeGraph.REL_CAUTION.equals(edge.relation())) {
-                cautions.add(row);
-            }
+        if (drug != null) {
+            collectGraphEdges(drugs, key, interactions, cautions);
         }
-        interactions.sort(Comparator.comparingInt(
-                (Map<String, Object> item) -> -(int) item.get("weight")));
 
         Map<String, KnowledgeMastery> mastery = masteryByNode(userId);
         KnowledgeMastery row = mastery.get(key);
         Double score = displayedScore(mastery, canonical, LocalDateTime.now());
 
         Map<String, Object> base = new LinkedHashMap<>();
-        base.put("name", canonical);
-        base.put("ingredient", drug.getIngredient());
-        base.put("aliases", drug.getAliases());
-        base.put("atcCode", drug.getAtcCode());
-        base.put("category", drug.getCategory());
-        base.put("criticality", drug.getCriticality());
-        base.put("dosageForm", drug.getDosageForm());
-        base.put("standardDose", drug.getStandardDose());
-        base.put("maxDailyDose", drug.getMaxDailyDose());
-        base.put("doseUnit", drug.getDoseUnit());
-        base.put("mealAdvice", drug.getMealAdvice());
-        base.put("renalNote", drug.getRenalNote());
-        base.put("hepaticNote", drug.getHepaticNote());
-        base.put("elderlyNote", drug.getElderlyNote());
-        base.put("source", drug.getSource());
-        base.put("usageInstructions", usageInstructions(drug));
+        if (drug != null) {
+            base.put("name", canonical);
+            base.put("ingredient", drug.getIngredient());
+            base.put("aliases", drug.getAliases());
+            base.put("atcCode", drug.getAtcCode());
+            base.put("category", drug.getCategory());
+            base.put("criticality", drug.getCriticality());
+            base.put("dosageForm", drug.getDosageForm());
+            base.put("standardDose", drug.getStandardDose());
+            base.put("maxDailyDose", drug.getMaxDailyDose());
+            base.put("doseUnit", drug.getDoseUnit());
+            base.put("mealAdvice", drug.getMealAdvice());
+            base.put("renalNote", drug.getRenalNote());
+            base.put("hepaticNote", drug.getHepaticNote());
+            base.put("elderlyNote", drug.getElderlyNote());
+            base.put("source", drug.getSource());
+            base.put("usageInstructions", usageInstructions(drug));
+        } else {
+            // 药材兜底卡：不伪造剂量/肾肝等主数据字段，只给知识性内容与来源
+            base.put("name", canonical);
+            base.put("category", knowledge.getOrDefault("tcmCategory", "中药"));
+            base.put("tcm", true);
+            base.put("latinName", knowledge.get("latinName"));
+            base.put("source", drugAssetKnowledgeService.find(wanted)
+                    .map(item -> item.get("source")).orElse(null));
+        }
+        // 素材清单里的详解字段（概述/适应证/用法/风险/证据等级）叠加到详情上
+        base.putAll(knowledge);
 
         Map<String, Object> masteryInfo = new LinkedHashMap<>();
         masteryInfo.put("score", score == null ? null : round3(score));
@@ -767,9 +756,10 @@ public class CareKnowledgeGraphService {
         masteryInfo.put("correct", row == null || row.getCorrect() == null ? 0 : row.getCorrect());
         masteryInfo.put("lastAnswerAt", row == null ? null : row.getLastAnswerAt());
 
-        List<String> targetCategories = CareKnowledgeGraph.splitCategories(drug.getCategory());
+        List<String> targetCategories = drug == null
+                ? List.of() : CareKnowledgeGraph.splitCategories(drug.getCategory());
         List<Map<String, Object>> related = new ArrayList<>();
-        for (DrugMaster other : drugs) {
+        for (DrugMaster other : drug == null ? List.<DrugMaster>of() : drugs) {
             if (other.getGenericName() == null || other.getGenericName().isBlank()
                     || other.getGenericName().trim().equals(canonical)) {
                 continue;
@@ -806,6 +796,47 @@ public class CareKnowledgeGraphService {
         result.put("relatedTotal", relatedTotal);
         result.put("legend", legend());
         return result;
+    }
+
+    /**
+     * 收集与某个药品节点直接相连的相互作用/注意事项边，逻辑与原内联实现一致。
+     * 抽成方法是为了让「主数据外药材」的兜底详情不必构建整张图。
+     */
+    private void collectGraphEdges(List<DrugMaster> drugs, String key,
+                                   List<Map<String, Object>> interactions,
+                                   List<Map<String, Object>> cautions) {
+        CareKnowledgeGraph.Graph graph = CareKnowledgeGraph.build(
+                drugs, drugInteractionService.rules(), MAX_DRUG_LIMIT);
+        Map<String, CareKnowledgeGraph.Node> nodes = new LinkedHashMap<>();
+        for (CareKnowledgeGraph.Node node : graph.nodes()) {
+            nodes.put(node.key(), node);
+        }
+        for (CareKnowledgeGraph.Edge edge : graph.edges()) {
+            boolean outgoing = key.equals(edge.source());
+            if (!outgoing && !key.equals(edge.target())) {
+                continue;
+            }
+            String otherKey = outgoing ? edge.target() : edge.source();
+            CareKnowledgeGraph.Node other = nodes.get(otherKey);
+            if (other == null) {
+                continue;
+            }
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", other.label());
+            row.put("type", other.type());
+            row.put("detail", edge.detail());
+            row.put("weight", edge.weight());
+            if (CareKnowledgeGraph.REL_INTERACTS.equals(edge.relation())) {
+                row.put("severity", edge.weight() >= 3 ? "high" : edge.weight() >= 2 ? "medium" : "low");
+                // 只有药品才有知识卡可跳；西柚、造影剂这类目录外对象点不出东西
+                row.put("inCatalog", CareKnowledgeGraph.TYPE_DRUG.equals(other.type()));
+                interactions.add(row);
+            } else if (CareKnowledgeGraph.REL_CAUTION.equals(edge.relation())) {
+                cautions.add(row);
+            }
+        }
+        interactions.sort(Comparator.comparingInt(
+                (Map<String, Object> item) -> -(int) item.get("weight")));
     }
 
     /**

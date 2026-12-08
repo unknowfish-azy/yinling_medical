@@ -36,9 +36,11 @@ class DrugLibraryQueryTest {
     private final DrugInteractionService drugInteractionService = mock(DrugInteractionService.class);
     private final KnowledgeMasteryMapper masteryMapper = mock(KnowledgeMasteryMapper.class);
     private final KnowledgeAnswerLogMapper answerLogMapper = mock(KnowledgeAnswerLogMapper.class);
+    private final DrugAssetKnowledgeService drugAssetKnowledgeService = mock(DrugAssetKnowledgeService.class);
 
     private final CareKnowledgeGraphService service = new CareKnowledgeGraphService(
-            drugKnowledgeService, drugInteractionService, masteryMapper, answerLogMapper);
+            drugKnowledgeService, drugInteractionService, masteryMapper, answerLogMapper,
+            drugAssetKnowledgeService);
 
     private DrugMaster drug(String name, String category) {
         DrugMaster row = new DrugMaster();
@@ -55,6 +57,9 @@ class DrugLibraryQueryTest {
         when(masteryMapper.selectList(any(Wrapper.class))).thenReturn(List.of());
         when(answerLogMapper.selectList(any(Wrapper.class))).thenReturn(List.of());
         when(drugInteractionService.rules()).thenReturn(List.of());
+        // 默认没有素材知识字段；需要注入知识的用例自行覆盖
+        when(drugAssetKnowledgeService.knowledgeFor(any())).thenReturn(Map.of());
+        when(drugAssetKnowledgeService.find(any())).thenReturn(java.util.Optional.empty());
     }
 
     private void givenDrugs(DrugMaster... rows) {
@@ -199,5 +204,62 @@ class DrugLibraryQueryTest {
         assertEquals(Boolean.FALSE, byName.get("西柚").get("inCatalog"));
         assertNotNull(byName.get("阿司匹林").get("severity"));
         assertEquals("high", byName.get("阿司匹林").get("severity"));
+    }
+
+    @Test
+    @DisplayName("西药详情叠加素材知识字段，但不覆盖主数据的剂量与类别")
+    void westernDetailMergesAssetKnowledge() {
+        DrugMaster aspirin = drug("阿司匹林", "抗血小板");
+        aspirin.setStandardDose("75-100 mg 每日一次");
+        givenDrugs(aspirin);
+        Map<String, Object> knowledge = new java.util.LinkedHashMap<>();
+        knowledge.put("name", "阿司匹林");
+        knowledge.put("tcm", false);
+        knowledge.put("summary", "抑制血小板聚集");
+        knowledge.put("indications", List.of("缺血性心脑血管病二级预防"));
+        knowledge.put("usage", "餐后服用，具体剂量遵医嘱");
+        knowledge.put("risks", List.of("活动性出血禁用", "胃肠道不良反应"));
+        when(drugAssetKnowledgeService.knowledgeFor("阿司匹林")).thenReturn(knowledge);
+
+        Map<String, Object> detail = service.drugDetail(1L, "阿司匹林");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> row = (Map<String, Object>) detail.get("drug");
+
+        assertEquals("抗血小板", row.get("category"), "主数据类别不该被素材字段覆盖");
+        assertEquals("75-100 mg 每日一次", row.get("standardDose"), "主数据剂量必须保留");
+        assertEquals("抑制血小板聚集", row.get("summary"));
+        assertEquals(List.of("活动性出血禁用", "胃肠道不良反应"), row.get("risks"));
+    }
+
+    @Test
+    @DisplayName("中药不在主数据里时，用素材清单知识兜底出详情卡，不伪造剂量字段")
+    void tcmFallsBackToAssetKnowledge() {
+        Map<String, Object> knowledge = new java.util.LinkedHashMap<>();
+        knowledge.put("name", "黄芪");
+        knowledge.put("tcm", true);
+        knowledge.put("latinName", "Astragalus membranaceus");
+        knowledge.put("tcmCategory", "补气药");
+        knowledge.put("summary", "补气升阳、固表止汗");
+        knowledge.put("indications", List.of("脾胃气虚", "表虚自汗"));
+        knowledge.put("usage", "常规煎服，用量遵医嘱");
+        knowledge.put("risks", List.of("表实邪盛者不宜"));
+        when(drugAssetKnowledgeService.knowledgeFor("黄芪")).thenReturn(knowledge);
+        when(drugAssetKnowledgeService.find("黄芪"))
+                .thenReturn(java.util.Optional.of(Map.of("source", "Wikimedia Commons")));
+
+        Map<String, Object> detail = service.drugDetail(1L, "黄芪");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> row = (Map<String, Object>) detail.get("drug");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> interactions = (List<Map<String, Object>>) detail.get("interactions");
+
+        assertEquals("黄芪", row.get("name"));
+        assertEquals(Boolean.TRUE, row.get("tcm"));
+        assertEquals("补气药", row.get("category"));
+        assertEquals("Astragalus membranaceus", row.get("latinName"));
+        assertEquals("Wikimedia Commons", row.get("source"));
+        assertEquals("补气升阳、固表止汗", row.get("summary"));
+        assertFalse(row.containsKey("standardDose"), "兜底卡不该伪造剂量字段");
+        assertTrue(interactions.isEmpty());
     }
 }

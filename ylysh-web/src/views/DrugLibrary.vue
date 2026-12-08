@@ -161,6 +161,7 @@
             <h2>{{ detail.drug.name }}</h2>
             <p class="drawer-sub">
               {{ detail.drug.category || '未分类' }}
+              <span v-if="detail.drug.latinName">· {{ detail.drug.latinName }}</span>
               <span v-if="detail.drug.dosageForm">· {{ detail.drug.dosageForm }}</span>
               <span v-if="detail.drug.criticality === 'L1'">· 关键药</span>
             </p>
@@ -210,6 +211,44 @@
         <div v-if="detail.drug.usageInstructions" class="section">
           <h3>用药使用说明</h3>
           <p class="usage-text">{{ detail.drug.usageInstructions }}</p>
+        </div>
+
+        <div v-if="detail.drug.summary" class="section">
+          <h3>概述</h3>
+          <p>{{ detail.drug.summary }}</p>
+        </div>
+
+        <template v-if="detail.drug.tcm">
+          <div v-if="detail.drug.properties" class="section">
+            <h3>性味归经</h3>
+            <p>{{ detail.drug.properties }}</p>
+          </div>
+          <div v-if="detail.drug.tcmCategory" class="section">
+            <h3>功效分类</h3>
+            <p>{{ detail.drug.tcmCategory }}</p>
+          </div>
+        </template>
+
+        <div v-if="hasIndications" class="section">
+          <h3>{{ detail.drug.tcm ? '适用场景' : '适应证' }}</h3>
+          <ul class="knowledge-list">
+            <li v-for="(item, index) in detail.drug.indications" :key="index">{{ item }}</li>
+          </ul>
+        </div>
+
+        <div v-if="detail.drug.usage" class="section">
+          <h3>用法用量要点</h3>
+          <p>{{ detail.drug.usage }}</p>
+        </div>
+
+        <div v-if="hasRisks" class="section">
+          <h3>风险与禁忌</h3>
+          <ul class="knowledge-list risk">
+            <li v-for="(item, index) in detail.drug.risks" :key="index">{{ item }}</li>
+          </ul>
+          <p v-if="detail.drug.evidenceLevel" class="hint">
+            证据等级 {{ detail.drug.evidenceLevel }}<span v-if="detail.drug.reviewedBy"> · 复核：{{ detail.drug.reviewedBy }}</span>
+          </p>
         </div>
 
         <div v-if="cautionNotes.length" class="section">
@@ -302,6 +341,13 @@ const size = ref(12)
 const summary = ref('')
 const detail = ref(null)
 const detailName = ref('')
+/** 素材清单里的知识字段：适应证/适用场景、风险禁忌，可能为空 */
+const hasIndications = computed(
+  () => Array.isArray(detail.value?.drug?.indications) && detail.value.drug.indications.length > 0,
+)
+const hasRisks = computed(
+  () => Array.isArray(detail.value?.drug?.risks) && detail.value.drug.risks.length > 0,
+)
 /** 药品图片静态清单：按 ingredient 建立映射，缺失或异常统一回落占位图 */
 const PLACEHOLDER_IMAGE = '/drug-assets/images/placeholder.svg'
 const drugImageMap = ref(new Map())
@@ -989,6 +1035,21 @@ onBeforeUnmount(() => {
   line-height: 1.8;
   color: #334155;
   white-space: pre-line;
+}
+
+.knowledge-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #334155;
+}
+
+.knowledge-list.risk li::marker {
+  color: #ef4444;
 }
 
 .interaction-list {

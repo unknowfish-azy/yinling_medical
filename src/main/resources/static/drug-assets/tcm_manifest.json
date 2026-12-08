@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "updatedAt": "2026-12-08T13:42:51+0800",
+  "updatedAt": "2026-12-08",
   "category": "traditional_chinese_medicine",
   "source": "Wikimedia Commons",
   "licensePolicy": "仅收录自由授权（CC0/CC BY/CC BY-SA/GFDL/PD），逐条记录授权与作者",
@@ -20,7 +20,27 @@
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Astragalus_membranaceus.jpg",
       "sourceTitle": "File:Astragalus membranaceus.jpg",
       "image": "/drug-assets/images/huangqi.jpg",
-      "sizeBytes": 77549
+      "sizeBytes": 77549,
+      "summary": "补气升阳、固表止汗，兼能利水消肿、生津养血、托毒生肌。",
+      "indications": [
+        "脾胃气虚之食少乏力",
+        "肺气不足之气短自汗",
+        "中气下陷之久泻脱肛、脏器脱垂",
+        "气虚水肿、气血两虚之面色萎黄",
+        "疮疡难溃或久溃不敛"
+      ],
+      "usage": "常规煎服，用量与疗程遵中医师处方；益气补中多炙用，固表利水多生用。",
+      "risks": [
+        "表实邪盛、气滞湿阻、食积内停者不宜",
+        "阴虚阳亢、痈疽已溃或热毒尚盛者慎用",
+        "高血压、肾病等慢病用药期间使用须由中医师评估",
+        "不宜长期大剂量自行服用"
+      ],
+      "properties": "甘，微温；归脾、肺经",
+      "tcmCategory": "补气药",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "slug": "danggui",
@@ -35,7 +55,26 @@
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Angelica_sinensis_%287%29.jpg",
       "sourceTitle": "File:Angelica sinensis (7).jpg",
       "image": "/drug-assets/images/danggui.jpg",
-      "sizeBytes": 2598737
+      "sizeBytes": 2598737,
+      "summary": "补血活血、调经止痛、润肠通便，为妇科调经常用药。",
+      "indications": [
+        "血虚萎黄、眩晕心悸",
+        "月经不调、经闭痛经",
+        "虚寒腹痛、风湿痹痛、跌扑损伤",
+        "血虚肠燥便秘"
+      ],
+      "usage": "常规煎服，用量与疗程遵中医师处方；传统有归身补血、归尾活血、全归和血之分，具体按医嘱。",
+      "risks": [
+        "湿阻中满、大便溏泄者慎用",
+        "月经过多及有出血倾向者慎用",
+        "孕妇、备孕人群须由中医师评估",
+        "外感发热期间不宜自行服用"
+      ],
+      "properties": "甘、辛，温；归肝、心、脾经",
+      "tcmCategory": "补血药",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "slug": "renshen",
@@ -49,7 +88,26 @@
       "height": 3000,
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Panax_ginseng_sticks.jpg",
       "sourceTitle": "File:Panax ginseng sticks.jpg",
-      "image": "/drug-assets/images/placeholder.svg"
+      "image": "/drug-assets/images/placeholder.svg",
+      "summary": "大补元气、复脉固脱，兼补脾益肺、生津养血、安神益智。",
+      "indications": [
+        "气虚欲脱、肢冷脉微之危重症候（须立即就医）",
+        "脾虚食少、肺虚喘咳",
+        "津伤口渴、内热消渴",
+        "气血亏虚之心悸失眠"
+      ],
+      "usage": "常规煎服，用量与疗程遵中医师处方；急救用量与给药方式由医师决定，一般另煎兑服。",
+      "risks": [
+        "实证、热证而正气不虚者忌服",
+        "不宜与藜芦、五灵脂同用（中药配伍禁忌）",
+        "高血压未控制、感冒发热、失眠烦躁者慎用",
+        "儿童、孕妇及慢病患者不可长期自行大量服用"
+      ],
+      "properties": "甘、微苦，微温；归脾、肺、心、肾经",
+      "tcmCategory": "补气药",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "slug": "danshen",
@@ -63,7 +121,26 @@
       "height": 2448,
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Salvia_miltiorrhiza_%281%29.jpg",
       "sourceTitle": "File:Salvia miltiorrhiza (1).jpg",
-      "image": "/drug-assets/images/placeholder.svg"
+      "image": "/drug-assets/images/placeholder.svg",
+      "summary": "活血祛瘀、通经止痛、清心除烦、凉血消痈。",
+      "indications": [
+        "胸痹心痛、脘腹胁痛",
+        "癥瘕积聚、跌打损伤",
+        "月经不调、经闭痛经",
+        "热痹疼痛、疮疡肿毒、心烦不眠"
+      ],
+      "usage": "常规煎服，用量与疗程遵中医师处方；活血调经多酒炙用。",
+      "risks": [
+        "不宜与藜芦同用（中药配伍禁忌）",
+        "孕妇、月经过多及有出血倾向者慎用",
+        "正在使用抗凝或抗血小板药（如华法林、阿司匹林）者须由医师评估相互作用",
+        "虚寒体质者慎用"
+      ],
+      "properties": "苦，微寒；归心、肝经",
+      "tcmCategory": "活血化瘀药",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "slug": "gouqi",
@@ -77,7 +154,25 @@
       "height": 1086,
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Lycium_barbarum_%28goji_berry%2C_Chinese_wolfberry%29%2C_fruit_%28SaatPilot%29.jpg",
       "sourceTitle": "File:Lycium barbarum, fruit (SaatPilot).jpg",
-      "image": "/drug-assets/images/placeholder.svg"
+      "image": "/drug-assets/images/placeholder.svg",
+      "summary": "滋补肝肾、益精明目，为平补肝肾之品。",
+      "indications": [
+        "肝肾阴虚之腰膝酸软、头晕目眩",
+        "精血不足之视力减退、目昏不明",
+        "虚劳咳嗽、消渴"
+      ],
+      "usage": "常规煎服或泡水、入丸散，用量与疗程遵中医师处方；亦可作食疗，但慢病用药期间应告知医师。",
+      "risks": [
+        "外感发热、脾虚便溏者慎用",
+        "内有郁火、痰湿偏盛者不宜过量",
+        "糖尿病患者注意含糖量",
+        "不宜长期大量自行服用"
+      ],
+      "properties": "甘，平；归肝、肾经",
+      "tcmCategory": "补阴药",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "slug": "gancao",
@@ -92,7 +187,27 @@
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Glycyrrhiza_uralensis_-_Chelsea_Physic_Garden_-_DSC02839.jpg",
       "sourceTitle": "File:Glycyrrhiza uralensis - Chelsea Physic Garden - DSC02839.jpg",
       "image": "/drug-assets/images/gancao.jpg",
-      "sizeBytes": 6072762
+      "sizeBytes": 6072762,
+      "summary": "补脾益气、清热解毒、祛痰止咳、缓急止痛、调和诸药。",
+      "indications": [
+        "脾胃虚弱、倦怠乏力",
+        "心悸气短、脉结代",
+        "咳嗽痰多",
+        "脘腹及四肢挛急疼痛",
+        "热毒疮疡及药物、食物中毒（须就医）"
+      ],
+      "usage": "常规煎服，用量与疗程遵中医师处方；补气止咳多蜜炙用，清热解毒多生用。不宜大剂量长期使用。",
+      "risks": [
+        "不宜与甘遂、大戟、海藻、芫花同用（中药配伍禁忌）",
+        "大剂量或长期使用可致水肿、血压升高、低钾，高血压、肾病、心衰患者尤其注意",
+        "湿盛胀满、水肿者慎用",
+        "不宜自行长期含服或大量泡水饮用"
+      ],
+      "properties": "甘，平；归心、肺、脾、胃经",
+      "tcmCategory": "补气药",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "slug": "fuling",
@@ -106,7 +221,25 @@
       "height": 354,
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Poria_cocos.jpg",
       "sourceTitle": "File:Poria cocos.jpg",
-      "image": "/drug-assets/images/placeholder.svg"
+      "image": "/drug-assets/images/placeholder.svg",
+      "summary": "利水渗湿、健脾宁心，药性平和，利水而不伤正气。",
+      "indications": [
+        "水肿尿少、痰饮眩悸",
+        "脾虚食少、便溏泄泻",
+        "心神不安、惊悸失眠"
+      ],
+      "usage": "常规煎服，用量与疗程遵中医师处方；朱砂拌茯苓须严格遵医嘱，不建议自行使用。",
+      "risks": [
+        "虚寒滑精、气虚下陷者慎用",
+        "阴虚而无湿热者慎用",
+        "正在使用利尿剂者须告知医师避免叠加",
+        "孕妇及儿童使用前咨询中医师"
+      ],
+      "properties": "甘、淡，平；归心、脾、肾经",
+      "tcmCategory": "利水渗湿药",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "slug": "baizhu",
@@ -120,7 +253,26 @@
       "height": 3000,
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Atractylodes_macrocephala_slices.jpg",
       "sourceTitle": "File:Atractylodes macrocephala slices.jpg",
-      "image": "/drug-assets/images/placeholder.svg"
+      "image": "/drug-assets/images/placeholder.svg",
+      "summary": "健脾益气、燥湿利水、止汗安胎，为健脾燥湿要药。",
+      "indications": [
+        "脾虚食少、腹胀泄泻",
+        "痰饮眩悸、水肿",
+        "气虚自汗",
+        "脾虚胎动不安（须就医评估）"
+      ],
+      "usage": "常规煎服，用量与疗程遵中医师处方；健脾止泻多炒用，燥湿利水多生用。",
+      "risks": [
+        "阴虚内热、津液亏耗者慎用",
+        "气滞胀满者不宜",
+        "便秘、实热者慎用",
+        "孕妇安胎须由中医师辨证使用"
+      ],
+      "properties": "苦、甘，温；归脾、胃经",
+      "tcmCategory": "补气药",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "slug": "huanglian",
@@ -134,7 +286,26 @@
       "height": 1234,
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:%E6%A4%8D%E7%89%A9%E5%90%8D%E5%AF%A6%E5%9C%96%E8%80%83%C2%B7%E9%BB%83%E9%80%A3.jpg",
       "sourceTitle": "File:植物名實圖考·黃連.jpg",
-      "image": "/drug-assets/images/placeholder.svg"
+      "image": "/drug-assets/images/placeholder.svg",
+      "summary": "清热燥湿、泻火解毒，善清中焦湿热与心胃实火。",
+      "indications": [
+        "湿热痞满、呕吐吞酸、泻痢黄疸",
+        "高热神昏、心火亢盛、心烦不寐",
+        "目赤牙痛、消渴",
+        "痈肿疔疮、湿疹湿疮（外用须遵医嘱）"
+      ],
+      "usage": "常规煎服，用量与疗程遵中医师处方；苦寒易伤胃，多制用或配伍和中，不宜长期大量服用。",
+      "risks": [
+        "脾胃虚寒者忌用",
+        "阴虚津伤者慎用",
+        "长期使用可致食欲减退、腹泻，肾功能不全者尤需注意",
+        "孕妇及儿童须由中医师评估"
+      ],
+      "properties": "苦，寒；归心、脾、胃、肝、胆、大肠经",
+      "tcmCategory": "清热药（清热燥湿）",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "slug": "jinyinhua",
@@ -148,7 +319,26 @@
       "height": 3240,
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Lonicera_japonica%2C_2021-06-11%2C_Banksville%2C_02.jpg",
       "sourceTitle": "File:Lonicera japonica, 2021-06-11, Banksville, 02.jpg",
-      "image": "/drug-assets/images/placeholder.svg"
+      "image": "/drug-assets/images/placeholder.svg",
+      "summary": "清热解毒、疏散风热，为治外感风热与热毒疮痈常用药。",
+      "indications": [
+        "风热感冒、温病发热",
+        "咽喉肿痛",
+        "痈肿疔疮、喉痹丹毒",
+        "热毒血痢"
+      ],
+      "usage": "常规煎服，用量与疗程遵中医师处方；疏散风热多生用，不宜久煎。",
+      "risks": [
+        "脾胃虚寒者慎用",
+        "气虚、疮疡脓清者慎用",
+        "经期、孕期及儿童须由中医师评估",
+        "不宜长期大量代茶饮"
+      ],
+      "properties": "甘，寒；归肺、心、胃经",
+      "tcmCategory": "清热解毒药",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "slug": "sanqi",
@@ -162,7 +352,25 @@
       "height": 3000,
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Panax_notoginseng.jpg",
       "sourceTitle": "File:Panax notoginseng.jpg",
-      "image": "/drug-assets/images/placeholder.svg"
+      "image": "/drug-assets/images/placeholder.svg",
+      "summary": "散瘀止血、消肿定痛，为止血不留瘀、化瘀不伤正之佳品。",
+      "indications": [
+        "咯血、吐血、衄血、便血、崩漏等各种出血",
+        "跌打损伤、瘀血肿痛",
+        "胸痹心痛、中风后遗症（须就医）"
+      ],
+      "usage": "常规煎服或研末吞服，用量与疗程遵中医师处方；止血多生用。",
+      "risks": [
+        "孕妇慎用",
+        "月经期及有出血倾向者慎用",
+        "正在使用抗凝或抗血小板药（如华法林、阿司匹林、氯吡格雷）者须由医师评估",
+        "感冒发热期间不宜自行服用"
+      ],
+      "properties": "甘、微苦，温；归肝、胃经",
+      "tcmCategory": "止血药（化瘀止血）",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     },
     {
       "slug": "juhua",
@@ -176,7 +384,25 @@
       "height": 3333,
       "sourceUrl": "https://commons.wikimedia.org/wiki/File:Chrysanthemum_morifolium_%281%29.jpg",
       "sourceTitle": "File:Chrysanthemum morifolium (1).jpg",
-      "image": "/drug-assets/images/placeholder.svg"
+      "image": "/drug-assets/images/placeholder.svg",
+      "summary": "疏散风热、平抑肝阳、清肝明目、清热解毒。",
+      "indications": [
+        "风热感冒、温病初起",
+        "头痛眩晕、目赤肿痛、眼目昏花",
+        "疮痈肿毒"
+      ],
+      "usage": "常规煎服或泡水代茶饮，用量与疗程遵中医师处方；疏散风热多用黄菊，平肝明目多用白菊。",
+      "risks": [
+        "气虚胃寒、食少泄泻者慎用",
+        "脾胃虚寒、易腹泻者不宜长期饮用",
+        "过敏体质者慎用",
+        "不宜长期与茶叶同泡浓饮"
+      ],
+      "properties": "甘、苦，微寒；归肺、肝经",
+      "tcmCategory": "解表药（疏散风热）",
+      "evidenceLevel": "C",
+      "reviewedBy": "待人工复核",
+      "updatedAt": "2026-12-08"
     }
   ],
   "total": 12,
