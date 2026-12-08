@@ -24,14 +24,16 @@ defineProps({
   state: { type: String, default: 'idle' },
   expression: { type: String, default: 'neutral' },
   scene: { type: String, default: 'home' },
-  autoRotate: { type: Boolean, default: false }
+  autoRotate: { type: Boolean, default: false },
+  // 加载中与降级时停用控制，避免用户对着未就绪的场景操作
+  disabled: { type: Boolean, default: false }
 })
 
 const emit = defineEmits(['state', 'expression', 'scene', 'toggle-rotate', 'reset-view'])
 </script>
 
 <template>
-  <div class="twin-controls">
+  <div class="twin-controls" :class="{ disabled }">
     <section class="group">
       <h2>动作</h2>
       <div class="row">
@@ -41,6 +43,7 @@ const emit = defineEmits(['state', 'expression', 'scene', 'toggle-rotate', 'rese
           type="button"
           class="btn"
           :class="{ on: state === item.key }"
+          :disabled="disabled"
           @click="emit('state', item.key)"
         >
           {{ item.label }}
@@ -57,6 +60,7 @@ const emit = defineEmits(['state', 'expression', 'scene', 'toggle-rotate', 'rese
           type="button"
           class="btn"
           :class="{ on: expression === item.key }"
+          :disabled="disabled"
           @click="emit('expression', item.key)"
         >
           {{ item.label }}
@@ -71,6 +75,7 @@ const emit = defineEmits(['state', 'expression', 'scene', 'toggle-rotate', 'rese
           type="button"
           class="btn"
           :class="{ on: scene === 'home' }"
+          :disabled="disabled"
           @click="emit('scene', 'home')"
         >
           家庭陪伴
@@ -79,6 +84,7 @@ const emit = defineEmits(['state', 'expression', 'scene', 'toggle-rotate', 'rese
           type="button"
           class="btn"
           :class="{ on: scene === 'showcase' }"
+          :disabled="disabled"
           @click="emit('scene', 'showcase')"
         >
           独立展示
@@ -89,10 +95,16 @@ const emit = defineEmits(['state', 'expression', 'scene', 'toggle-rotate', 'rese
     <section class="group">
       <h2>镜头</h2>
       <div class="row">
-        <button type="button" class="btn" :class="{ on: autoRotate }" @click="emit('toggle-rotate')">
+        <button
+          type="button"
+          class="btn"
+          :class="{ on: autoRotate }"
+          :disabled="disabled"
+          @click="emit('toggle-rotate')"
+        >
           自动旋转
         </button>
-        <button type="button" class="btn" @click="emit('reset-view')">复位</button>
+        <button type="button" class="btn" :disabled="disabled" @click="emit('reset-view')">复位</button>
       </div>
       <p class="hint">提示：拖动可旋转，滚轮或双指可缩放。</p>
     </section>
@@ -140,5 +152,13 @@ const emit = defineEmits(['state', 'expression', 'scene', 'toggle-rotate', 'rese
   margin: 10px 0 0;
   font-size: 14px;
   color: #6b7a76;
+}
+
+.twin-controls.disabled {
+  opacity: 0.55;
+}
+
+.twin-controls.disabled .btn {
+  cursor: not-allowed;
 }
 </style>

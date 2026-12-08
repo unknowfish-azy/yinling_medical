@@ -2,54 +2,79 @@
 /**
  * 数字伙伴 3D 场景容器。
  *
- * 只负责「渲染 + 状态表现」：业务事实一律由后端经 TwinEventBridge 驱动，
- * 组件内不产生 confirmed/emergency。加载失败交给 TwinFallback，业务不中断。
+ * three 的渲染细节在 useGuardianTwin 里，这里只负责：
+ * 1. 把组件挂到页面并暴露动作方法；
+ * 2. 渲染期间给出明确进度，加载失败时降级为头像占位，避免白屏；
+ * 3. 对外暴露 retry，便于验收时反复触发加载。
  */
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useGuardianTwin } from '../composables/useGuardianTwin'
-import { openTwinStream } from '../bridge/TwinEventBridge'
 import TwinFallback from './guardian-twin/TwinFallback.vue'
+import GuardianAvatar from './GuardianAvatar.vue'
 
 const props = defineProps({
-  subjectId: { type: String, default: '' },
+  subjectId: { type: [String, Number], default: '' },
   scene: { type: String, default: 'home' },
   modelUrl: { type: String, default: '' }
 })
 
-const emit = defineEmits(['ready', 'unsupported'])
+const emit = defineEmits(['ready', 'unsupported', 'loading', 'progress', 'attempt'])
 
 const host = ref(null)
 const twin = useGuardianTwin()
-let closeStream = null
+const state = twin.state
+
+watch(
+  () => props.scene,
+  (value) => {
+    if (value) twin.setScene(value)
+  }
+)
 
 async function mount() {
-  const result = await twin.init(host.value, {
-    scene: props.scene,
-    modelUrl: props.modelUrl || undefined
-  })
-  if (!result) {
-    emit('unsupported', twin.state.error)
-    return
+  const modelUrl = props.modelUrl || undefined
+  // 每次加载都重新走一遍：进度、重试、降级都随之复位
+  state.attempt = 0
+  const result = await twin.init(host.value, { modelUrl, maxAttempts: 3 })
+  if (result) {
+    emit('ready', {
+      clips: Object.keys(result.clips),
+      morphs: result.morphs,
+      manifest: result.manifest,
+      meta: result.meta
+    })
+    emit('loading', false)
+  } else {
+    emit('unsupported', state.error)
+    emit('loading', false)
   }
-  emit('ready', { clips: Object.keys(result.asset.clips) })
 }
-
-onMounted(async () => {
-  await mount()
-  if (props.subjectId && twin.state.ready) {
-    closeStream = openTwinStream(props.subjectId, (next) => twin.setState(next))
-  }
-})
 
 function retry() {
-  closeStream?.()
-  closeStream = null
-  twin.destroy()
-  mount()
+  emit('loading', true)
+  return mount()
 }
 
+watch(
+  () => state.loading,
+  (loading) => emit('loading', loading)
+)
+
+watch(
+  () => state.progress,
+  (progress) => emit('progress', progress)
+)
+
+watch(
+  () => state.attempt,
+  (attempt) => emit('attempt', attempt)
+)
+
+onMounted(mount)
+onBeforeUnmount(() => twin.destroy())
+
 defineExpose({
-  state: twin.state,
+  state,
   setState: twin.setState,
   setScene: twin.setScene,
   setExpression: twin.setExpression,
@@ -60,33 +85,92 @@ defineExpose({
 </script>
 
 <template>
-  <div class="guardian-twin">
-    <div ref="host" class="gt-host" />
+  <div ref="host" class="twin-scene">
+    <div v-if="state.loading" class="twin-loading" role="status" aria-live="polite">
+      <GuardianAvatar class="twin-loading-avatar" />
+      <div class="twin-loading-text">
+        <strong>正在加载 3D 形象</strong>
+        <span>{{ state.progress }}%</span>
+        <small v-if="state.attempt > 1">网络较慢，第 {{ state.attempt }} 次重试…</small>
+        <small v-else>首次加载需要下载模型，请稍候</small>
+      </div>
+      <div class="twin-progress" aria-hidden="true">
+        <i :style="{ width: state.progress + '%' }" />
+      </div>
+    </div>
+
     <TwinFallback
-      v-if="twin.state.degraded"
-      :message="twin.state.error"
-      :status="twin.state.character"
+      v-if="state.degraded"
+      :message="state.error"
       @retry="retry"
     />
-    <slot />
   </div>
 </template>
 
 <style scoped>
-.guardian-twin {
+.twin-scene {
   position: relative;
-  display: block;
-  width: 100%;
-  min-height: 420px;
-  overflow: hidden;
-  border-radius: 20px;
-  background: radial-gradient(circle at 50% 28%, #f4faf8 0%, #dceeeb 100%);
-}
-
-.gt-host {
-  display: block;
   width: 100%;
   height: 100%;
-  min-height: 420px;
+  overflow: hidden;
+  border-radius: var(--radius-lg, 20px);
+}
+
+.twin-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: linear-gradient(135deg, rgba(18, 34, 29, 0.94), rgba(31, 52, 46, 0.9));
+  color: #f4efe6;
+  text-align: center;
+  padding: 20px;
+}
+
+.twin-loading-avatar {
+  width: 92px;
+  height: 92px;
+}
+
+.twin-loading-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+
+.twin-loading-text strong {
+  font-size: 16px;
+}
+
+.twin-loading-text span {
+  font-size: 13px;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.twin-loading-text small {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.twin-progress {
+  width: min(240px, 62%);
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.twin-progress i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #e6b873, #d18b5c);
+  transition: width 0.2s ease-out;
 }
 </style>

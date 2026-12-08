@@ -1,8 +1,8 @@
 /**
  * 3D 资源登记与释放。
  *
- * GLB 加载会带出 geometry / material / texture，切场景或卸载页面时
- * 必须逐个 dispose，否则移动端很容易攒出一堆 WebGL 上下文。
+ * GLB 加载会带出 geometry / material / texture，重试或卸载页面时
+ * 必须逐个 dispose，否则移动端很容易攒出一堆 WebGL 资源。
  * 这里只做登记 + 统一释放，不缓存模型（模型由调用方持有）。
  */
 export class ResourceManager {
@@ -17,7 +17,26 @@ export class ResourceManager {
     return item
   }
 
-  /** 已释放数量，给加载进度/内存观测用 */
+  /**
+   * 登记整棵模型树（geometry / material / texture）。
+   * 只 dispose 材质会漏掉贴图，整树登记才能保证重试后显存回落。
+   */
+  trackObject(root) {
+    if (!root) return
+    root.traverse?.((item) => {
+      if (item.geometry) this.track(item.geometry)
+      const material = item.material
+      const list = Array.isArray(material) ? material : material ? [material] : []
+      list.forEach((materialItem) => {
+        this.track(materialItem)
+        Object.values(materialItem || {}).forEach((value) => {
+          if (value && value.isTexture) this.track(value)
+        })
+      })
+    })
+  }
+
+  /** 已登记数量，给加载进度/内存观测用 */
   get size() {
     return this.tracked.length
   }
@@ -44,7 +63,7 @@ export function disposeObject(root) {
     const material = item.material
     const list = Array.isArray(material) ? material : material ? [material] : []
     list.forEach((m) => {
-      Object.values(m).forEach((value) => {
+      Object.values(m || {}).forEach((value) => {
         if (value && value.isTexture) value.dispose?.()
       })
       m.dispose?.()

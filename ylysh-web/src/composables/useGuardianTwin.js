@@ -1,178 +1,354 @@
-import { onBeforeUnmount, reactive, readonly, ref } from 'vue'
-import { ACESFilmicToneMapping, PerspectiveCamera, Vector3, WebGLRenderer } from 'three'
-import { AnimationController } from '../three/guardianTwin/animationController'
-import { EnvironmentController } from '../three/guardianTwin/environmentController'
+import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import {
+  ACESFilmicToneMapping,
+  Clock,
+  DirectionalLight,
+  PerspectiveCamera,
+  Scene,
+  SRGBColorSpace,
+  Vector3,
+  WebGLRenderer
+} from 'three'
 import { OrbitCamera } from '../three/guardianTwin/orbitControls'
+import { EnvironmentController } from '../three/guardianTwin/environmentController'
+import { AnimationController } from '../three/guardianTwin/animationController'
+import { ResourceManager, disposeObject } from '../three/guardianTwin/resourceManager'
 import { loadGuardianModel } from '../three/guardianTwin/modelLoader'
-import { ResourceManager } from '../three/guardianTwin/resourceManager'
+import { twinError, twinLog, twinStage } from '../three/guardianTwin/twinLogger'
 import { lipLevel } from './useLipSync'
 
+/** 模型地址：当前用 elder-female.glb 代跑阶段二，正式伙伴模型待建模后替换 */
 const DEFAULT_MODEL = '/digital-human/elder-female.glb'
+/** 加载失败自动重试次数（不含首次），移动端弱网也能自愈 */
+const MAX_ATTEMPTS = 3
+/** 每次重试前的退避基数（毫秒），按次数线性增长 */
+const RETRY_BASE_DELAY = 600
 
-/**
- * 数字伙伴场景统一入口。
- *
- * 用法：`init(canvas, { scene: 'showcase' })` → `setState(twinState)` → `destroy()`。
- * 加载失败或 WebGL 不可用会把 `state.degraded` 置真，由 TwinFallback 接管，
- * 不影响用药确认、语音、SOS 等业务（V1.0 §1 红线 4）。
- */
+/** @returns {{state: Readonly<import('vue').UnwrapNestedRefs<object>>, init: Function, setState: Function, setScene: Function, setExpression: Function, toggleRotate: Function, resetView: Function, destroy: Function}} */
 export function useGuardianTwin() {
   const state = reactive({
     ready: false,
+    loading: false,
+    /** 0~100，供加载提示展示 */
+    progress: 0,
+    /** 当前第几次尝试（1 起） */
+    attempt: 0,
     degraded: false,
     error: '',
     scene: 'home',
-    character: 'idle',
+    autoRotate: false,
+    character: { state: 'idle' },
     expression: 'neutral',
-    autoRotate: false
+    /** 资源观测：已登记的可释放对象数，排查内存泄漏用 */
+    tracked: 0
   })
 
   const host = ref(null)
-  let mgr = null
+  const modelUrl = ref(DEFAULT_MODEL)
+  const sceneRef = ref(null)
+  const asset = ref(null)
+  const mgr = new ResourceManager()
+
+  let renderer = null
   let env = null
   let anim = null
   let orbit = null
-  let renderer = null
-  let camera = null
   let raf = 0
-  let lastTs = 0
-  let observer = null
-  let resizeObserver = null
-  let reducedQuery = null
-  let reducedHandler = null
-  let reduced = false
+  let ro = null
+  let io = null
+  let onContextLost = null
+  let running = false
+  let inited = false
+  const clock = new Clock()
+  // 减少动效偏好：只影响动画层，不影响模型加载
+  const reducedMotion = { value: detectReducedMotion() }
+
+  const expression = computed({
+    get: () => state.expression,
+    set: (value) => {
+      state.expression = value
+      anim?.setExpression(value)
+    }
+  })
+
+  const unsupported = computed(() => state.degraded)
+
+  /**
+   * 初始化 3D 场景。加载失败按 MAX_ATTEMPTS 自动重试，全部失败才降级。
+   * @param {HTMLElement} hostEl 容器（div），渲染 canvas 会挂进去
+   */
+  async function init(hostEl, options = {}) {
+    if (!hostEl) return null
+    reset()
+    host.value = hostEl
+    inited = true
+    state.loading = true
+    state.degraded = false
+    state.error = ''
+    state.progress = 0
+    modelUrl.value = options.modelUrl || DEFAULT_MODEL
+
+    const maxAttempts = Number(options.maxAttempts) > 0 ? Number(options.maxAttempts) : MAX_ATTEMPTS
+    let lastError = null
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      state.attempt = attempt
+      twinStage('download', attempt > 1 ? 'retry' : 'start', {
+        url: modelUrl.value,
+        attempt,
+        maxAttempts
+      })
+      try {
+        const loaded = await boot(options)
+        state.loading = false
+        state.ready = true
+        state.tracked = mgr.size
+        twinStage('download', 'ok', { attempt, bytes: loaded.meta.bytes, ms: loaded.meta.elapsedMs })
+        return loaded
+      } catch (error) {
+        lastError = error
+        // 本次尝试的 renderer / 模型 / 观察器全部回收，避免重试叠加显存与 canvas
+        cleanupRuntime()
+        twinStage(stageOf(error), 'fail', {
+          attempt,
+          code: error?.code,
+          message: error?.message
+        })
+        if (attempt < maxAttempts) {
+          await delay(RETRY_BASE_DELAY * attempt)
+        }
+      }
+    }
+
+    state.loading = false
+    state.progress = 0
+    state.degraded = true
+    state.error = lastError?.message || '3D 场景初始化失败'
+    twinError('runtime', `加载失败已降级（重试 ${maxAttempts} 次）`, {
+      code: lastError?.code,
+      message: lastError?.message
+    })
+    return null
+  }
+
+  /** 单次启动：渲染上下文 + 模型 + 动画 + 环境 + 观察器 */
+  async function boot(options = {}) {
+    const scene = new Scene()
+    sceneRef.value = scene
+    env = new EnvironmentController()
+    env.setMode(state.scene)
+    scene.background = env.scene.background
+
+    const isCoarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+    // 移动端 DPR 封顶，避免高分屏把帧缓冲撑到掉帧/触发上下文丢失
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, isCoarse ? 1.5 : 2)
+    try {
+      renderer = new WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'low-power'
+      })
+      renderer.setPixelRatio(pixelRatio)
+      renderer.setSize(host.value.clientWidth, host.value.clientHeight)
+      renderer.outputColorSpace = SRGBColorSpace
+      renderer.toneMapping = ACESFilmicToneMapping
+      renderer.toneMappingExposure = 1.05
+      // 先清掉容器里可能残留的 canvas，防止重复 init 叠加
+      host.value.querySelectorAll('canvas').forEach((item) => item.remove())
+      host.value.appendChild(renderer.domElement)
+    } catch (error) {
+      throw Object.assign(new Error(`WebGL 初始化失败：${error?.message || error}`), {
+        code: 'TWIN_WEBGL',
+        cause: error
+      })
+    }
+
+    // WebGL 上下文丢失（移动端切后台、显存回收）后不再恢复，直接降级并可重试
+    onContextLost = (event) => {
+      event.preventDefault()
+      twinError('runtime', 'WebGL 上下文丢失，已停止渲染', { attempt: state.attempt })
+      stop()
+      state.degraded = true
+      state.error = '显卡上下文丢失，请点击重新加载'
+      state.ready = false
+    }
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost)
+
+    const key = new DirectionalLight(0xfff1dd, 2.4)
+    key.position.set(2.2, 3.0, 2.4)
+    scene.add(key)
+
+    state.progress = 8
+    const loaded = await loadGuardianModel(modelUrl.value, mgr, {
+      onProgress: ({ ratio }) => {
+        state.progress = Math.round(8 + Math.min(1, ratio) * 72)
+      },
+      timeout: options.timeout,
+      signal: options.signal
+    })
+    state.progress = 84
+
+    if (options.signal?.aborted) {
+      disposeObject(loaded.model)
+      mgr.dispose()
+      throw Object.assign(new Error('已取消'), { code: 'TWIN_ABORTED' })
+    }
+
+    asset.value = loaded
+    env.scene.add(loaded.model)
+    anim = new AnimationController(loaded.model, loaded.clips)
+    anim.setReduced(reducedMotion.value)
+
+    const frame = loaded.frame
+    const camera = new PerspectiveCamera(42, host.value.clientWidth / host.value.clientHeight, 0.1, 50)
+    const distance = Math.max(frame.height * 1.9, frame.radius * 4)
+    camera.position.set(frame.center.x + distance * 0.62, frame.center.y + frame.height * 0.22, frame.center.z + distance)
+    orbit = new OrbitCamera(camera, renderer.domElement, {
+      target: new Vector3(frame.center.x, frame.center.y + frame.height * 0.48, frame.center.z),
+      minDistance: Math.max(frame.height * 0.7, 0.8),
+      maxDistance: Math.max(frame.height * 3.6, 4.5),
+      minPolar: 0.28,
+      maxPolar: Math.PI / 2 + 0.12
+    })
+
+    // 老浏览器/测试环境可能没有观察器，缺一个都不该阻断渲染
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(resize)
+      ro.observe(host.value)
+    }
+    if (typeof IntersectionObserver !== 'undefined') {
+      io = new IntersectionObserver(() => resume(), { threshold: 0.02 })
+      io.observe(renderer.domElement)
+    }
+
+    resize()
+    state.progress = 100
+    running = true
+    clock.start()
+    tick()
+    return loaded
+  }
+
+  function tick() {
+    raf = requestAnimationFrame(tick)
+    if (!renderer) return
+    const camera = currentCamera()
+    if (!camera || !sceneRef.value) return
+    const dt = Math.min(clock.getDelta(), 0.05)
+    env?.update(dt)
+    anim?.update(dt)
+    orbit?.update(dt)
+    if (anim?.currentState === 'speaking' && lipLevel.value > 0) {
+      anim.setMouthOpen(lipLevel.value)
+    }
+    renderer.render(sceneRef.value, camera)
+  }
+
+  /** 渲染相机由 orbit 持有，这里只做取用，避免重复持有第二份引用 */
+  function currentCamera() {
+    return orbit?.camera
+  }
 
   function resize() {
-    if (!renderer || !camera || !host.value) return
-    const w = host.value.clientWidth || 1
-    const h = host.value.clientHeight || 1
-    renderer.setSize(w, h, false)
-    camera.aspect = w / h
+    if (!host.value || !renderer) return
+    const width = host.value.clientWidth || 1
+    const height = host.value.clientHeight || 1
+    renderer.setSize(width, height)
+    const camera = currentCamera()
+    if (!camera) return
+    camera.aspect = width / height
     camera.updateProjectionMatrix()
   }
 
-  function tick(ts) {
-    raf = requestAnimationFrame(tick)
-    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0
-    lastTs = ts
-    anim?.update(dt)
-    env?.update(dt)
-    if (state.character === 'speaking') anim?.setMouthOpen(lipLevel.value)
-    orbit?.update(dt)
-    renderer?.render(env.scene, camera)
-  }
-
-  function start() {
-    if (raf) return
-    lastTs = 0
-    raf = requestAnimationFrame(tick)
+  function resume() {
+    if (!renderer) return
+    const camera = currentCamera()
+    if (camera) {
+      camera.aspect = (host.value.clientWidth || 1) / (host.value.clientHeight || 1)
+      camera.updateProjectionMatrix()
+    }
+    resize()
+    if (running) return
+    running = true
+    clock.start()
+    tick()
   }
 
   function stop() {
+    running = false
     cancelAnimationFrame(raf)
-    raf = 0
   }
 
-  function applyFrame(frame) {
-    const { center, height } = frame
-    const target = new Vector3(center.x, height * 0.5, center.z)
-    camera.position.set(target.x, target.y + height * 0.05, height * 1.9)
-    camera.lookAt(target)
-    orbit = new OrbitCamera(camera, renderer.domElement, {
-      target,
-      minDistance: height * 0.7,
-      maxDistance: height * 3.2
+  /** 回收本次启动产生的运行时（渲染器 / 模型 / 观察器 / DOM canvas） */
+  function cleanupRuntime() {
+    stop()
+    io?.disconnect()
+    ro?.disconnect()
+    io = null
+    ro = null
+    orbit?.dispose()
+    orbit = null
+    anim?.dispose()
+    anim = null
+    if (renderer) {
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost)
+      onContextLost = null
+      renderer.domElement.remove()
+      renderer.forceContextLoss()
+      renderer.dispose()
+      renderer = null
+    }
+    if (asset.value) {
+      env?.scene.remove(asset.value.model)
+      // 模型资源整树释放，保证重试后显存/内存回落
+      disposeObject(asset.value.model)
+      asset.value = null
+    }
+    if (env) {
+      env.dispose()
+      env = null
+    }
+    sceneRef.value = null
+    mgr.dispose()
+  }
+
+  function reset() {
+    cleanupRuntime()
+    Object.assign(state, {
+      ready: false,
+      loading: false,
+      progress: 0,
+      attempt: 0,
+      degraded: false,
+      error: '',
+      scene: state.scene,
+      autoRotate: false,
+      character: { state: 'idle' },
+      expression: 'neutral',
+      tracked: 0
     })
-    orbit.autoRotate = state.autoRotate
   }
 
-  async function init(canvas, options = {}) {
-    host.value = canvas
-    mgr = new ResourceManager()
-    state.scene = options.scene === 'showcase' ? 'showcase' : 'home'
-    state.degraded = false
-    state.error = ''
-    state.ready = false
-
-    try {
-      renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' })
-      if (!renderer.getContext()) throw new Error('WebGL 不可用')
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-      renderer.toneMapping = ACESFilmicToneMapping
-      renderer.toneMappingExposure = 1.05
-      renderer.domElement.style.display = 'block'
-      renderer.domElement.style.width = '100%'
-      renderer.domElement.style.height = '100%'
-      canvas.appendChild(renderer.domElement)
-
-      camera = new PerspectiveCamera(32, 1, 0.1, 100)
-      env = new EnvironmentController()
-      env.setMode(state.scene)
-
-      const asset = await loadGuardianModel(options.modelUrl || DEFAULT_MODEL, mgr)
-      env.scene.add(asset.model)
-      anim = new AnimationController(asset.model, asset.clips)
-      anim.setReduced(reduced)
-
-      applyFrame(asset.frame)
-      resize()
-
-      reducedQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-      reduced = Boolean(reducedQuery?.matches)
-      reducedHandler = (event) => {
-        reduced = event.matches
-        anim?.setReduced(reduced)
-      }
-      reducedQuery?.addEventListener?.('change', reducedHandler)
-
-      resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(() => resize()) : null
-      if (resizeObserver) resizeObserver.observe(canvas)
-
-      observer =
-        typeof IntersectionObserver === 'function'
-          ? new IntersectionObserver(
-              (entries) => (entries.some((entry) => entry.isIntersecting) ? start() : stop()),
-              { threshold: 0.01 }
-            )
-          : null
-      if (observer) observer.observe(canvas)
-      else start()
-
-      state.ready = true
-      return { asset }
-    } catch (error) {
-      state.degraded = true
-      state.error = error?.message || '3D 场景初始化失败'
-      stop()
-      return null
-    }
+  function destroy() {
+    if (!inited) return
+    inited = false
+    cleanupRuntime()
+    host.value = null
   }
 
-  /** 接收 twinState（已过 TwinEventBridge 校验），只取表现层字段 */
-  function setState(next) {
-    if (!next || !anim) return
-    const character = next.character || {}
-    if (character.state) {
-      state.character = character.state
-      anim.setState(character.state)
-    }
-    if (character.expression) {
-      state.expression = character.expression
-      anim.setExpression(character.expression)
-    }
-    if (next.environment?.mode) setScene(next.environment.mode)
+  function setState(patch) {
+    Object.assign(state.character, patch.character || {})
+    if (patch.character?.state) anim?.setState(patch.character.state)
   }
 
-  function setScene(mode) {
-    if (mode !== 'home' && mode !== 'showcase') return
-    if (!env) return
-    state.scene = mode
-    env.setMode(mode)
+  function setScene(scene) {
+    state.scene = scene
+    env?.setMode(scene)
+    if (env) sceneRef.value.background = env.scene.background
   }
 
-  function setExpression(name) {
-    state.expression = name
-    anim?.setExpression(name)
+  function setExpression(value) {
+    expression.value = value
   }
 
   function toggleRotate() {
@@ -184,34 +360,37 @@ export function useGuardianTwin() {
     orbit?.reset()
   }
 
-  function destroy() {
-    stop()
-    observer?.disconnect()
-    observer = null
-    resizeObserver?.disconnect()
-    resizeObserver = null
-    if (reducedQuery && reducedHandler) reducedQuery.removeEventListener('change', reducedHandler)
-    reducedQuery = null
-    reducedHandler = null
-    orbit?.dispose()
-    orbit = null
-    anim?.dispose()
-    anim = null
-    env?.dispose()
-    env = null
-    mgr?.dispose()
-    mgr = null
-    renderer?.forceContextLoss?.()
-    renderer?.dispose()
-    renderer?.domElement?.remove?.()
-    renderer = null
-    camera = null
-    host.value = null
-    state.ready = false
-    state.degraded = false
-  }
-
   onBeforeUnmount(destroy)
 
-  return { state: readonly(state), init, setState, setScene, setExpression, toggleRotate, resetView, destroy }
+  twinLog('runtime', '组合式函数已创建', { model: DEFAULT_MODEL })
+
+  return {
+    state,
+    expression,
+    unsupported,
+    init,
+    setState,
+    setScene,
+    setExpression,
+    toggleRotate,
+    resetView,
+    destroy
+  }
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/** 埋点阶段归类：渲染上下文 / 下载 / 解析，便于按链路定位失败根因 */
+function stageOf(error) {
+  const code = error?.code || ''
+  if (code === 'TWIN_WEBGL' || code === 'TWIN_RENDER_INIT') return 'render'
+  if (code === 'TWIN_TIMEOUT' || code === 'TWIN_NETWORK' || code === 'TWIN_HTTP_STATUS') return 'download'
+  return 'parse'
+}
+
+/** 系统「减少动态效果」偏好，缺 matchMedia 的环境按不减少处理 */
+function detectReducedMotion() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }

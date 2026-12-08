@@ -14,6 +14,9 @@ const sceneRef = ref(null)
 const unsupported = ref('')
 const ready = ref(false)
 const autoRotate = ref(false)
+const loading = ref(false)
+const progress = ref(0)
+const attempt = ref(0)
 
 const state = ref('idle')
 const expression = ref('neutral')
@@ -21,6 +24,19 @@ const env = ref('home')
 
 function onReady() {
   ready.value = true
+}
+
+function onLoading(value) {
+  loading.value = value
+  if (value) unsupported.value = ''
+}
+
+function onProgress(value) {
+  progress.value = value
+}
+
+function onAttempt(value) {
+  attempt.value = value
 }
 
 function onUnsupported(message) {
@@ -59,10 +75,13 @@ function resetView() {
         <h1>数字伙伴展示</h1>
         <p class="sub">《数字人设计与实施 V1.0》阶段二：3D 场景与动作验收</p>
       </div>
-      <TwinStatusBadge :online="ready && !unsupported" :scene="env" />
+      <TwinStatusBadge :online="ready && !unsupported && !loading" :scene="env" />
     </header>
 
-    <p v-if="unsupported" class="warn">3D 场景不可用：{{ unsupported }}（已降级为 2D 形象）</p>
+    <p v-if="loading" class="loading">
+      正在加载 3D 模型… {{ progress }}%<template v-if="attempt > 1">（第 {{ attempt }} 次重试）</template>
+    </p>
+    <p v-else-if="unsupported" class="warn">3D 场景不可用：{{ unsupported }}（已降级为 2D 形象）</p>
 
     <div class="layout">
       <GuardianTwinScene
@@ -71,12 +90,16 @@ function resetView() {
         :scene="env"
         @ready="onReady"
         @unsupported="onUnsupported"
+        @loading="onLoading"
+        @progress="onProgress"
+        @attempt="onAttempt"
       />
       <TwinControls
         :state="state"
         :expression="expression"
         :scene="env"
         :auto-rotate="autoRotate"
+        :disabled="loading || !!unsupported"
         @state="applyState"
         @expression="applyExpression"
         @scene="setScene"
@@ -119,6 +142,15 @@ function resetView() {
   color: #8a3b12;
   background: #fdf1e7;
   border-radius: 12px;
+}
+
+.loading {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  color: #0f5c55;
+  background: #e8f4f1;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .layout {
