@@ -291,6 +291,13 @@ const routes = [
     name: 'ElderlyConfirm',
     component: () => import('../views/ElderlyConfirm.vue'),
     meta: { title: '用药确认', standalone: true, requiresSubject: ROLE.ELDER, requiresElder: true }
+  },
+  {
+    // GLB 数字人独立预览：先给评审验收，通过前不接入老人端
+    path: '/digital-human-preview',
+    name: 'DigitalHumanPreview',
+    component: () => import('../views/DigitalHumanPreview.vue'),
+    meta: { title: '数字人预览', standalone: true }
   }
 ]
 
