@@ -298,6 +298,13 @@ const routes = [
     name: 'DigitalHumanPreview',
     component: () => import('../views/DigitalHumanPreview.vue'),
     meta: { title: '数字人预览', standalone: true }
+  },
+  {
+    // 数字伙伴独立展示页：验证 3D 场景的旋转/缩放/动作/表情/双环境与降级，通过前不接入老人端
+    path: '/guardian-twin-showcase',
+    name: 'GuardianTwinShowcase',
+    component: () => import('../views/GuardianTwinShowcase.vue'),
+    meta: { title: '数字伙伴展示', standalone: true }
   }
 ]
 
