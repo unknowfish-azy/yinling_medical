@@ -758,6 +758,7 @@ public class CareKnowledgeGraphService {
         base.put("hepaticNote", drug.getHepaticNote());
         base.put("elderlyNote", drug.getElderlyNote());
         base.put("source", drug.getSource());
+        base.put("usageInstructions", usageInstructions(drug));
 
         Map<String, Object> masteryInfo = new LinkedHashMap<>();
         masteryInfo.put("score", score == null ? null : round3(score));
@@ -805,6 +806,34 @@ public class CareKnowledgeGraphService {
         result.put("relatedTotal", relatedTotal);
         result.put("legend", legend());
         return result;
+    }
+
+    /**
+     * 用药使用说明：把主数据里已审核过的结构化字段拼成一段人读说明，
+     * 不新增任何未经复核的临床结论；字段全空时返回 null，前端不显示该区块。
+     */
+    private String usageInstructions(DrugMaster drug) {
+        List<String> lines = new ArrayList<>();
+        if (drug.getStandardDose() != null && !drug.getStandardDose().isBlank()) {
+            lines.add("常用剂量：" + drug.getStandardDose().trim());
+        }
+        if (drug.getMaxDailyDose() != null) {
+            String unit = drug.getDoseUnit() == null ? "" : drug.getDoseUnit().trim();
+            lines.add("每日上限：" + drug.getMaxDailyDose().toPlainString() + unit);
+        }
+        if (drug.getMealAdvice() != null && !drug.getMealAdvice().isBlank()) {
+            lines.add("给药时机：" + drug.getMealAdvice().trim());
+        }
+        if (drug.getRenalNote() != null && !drug.getRenalNote().isBlank()) {
+            lines.add("肾功能不全：" + drug.getRenalNote().trim());
+        }
+        if (drug.getHepaticNote() != null && !drug.getHepaticNote().isBlank()) {
+            lines.add("肝功能不全：" + drug.getHepaticNote().trim());
+        }
+        if (drug.getElderlyNote() != null && !drug.getElderlyNote().isBlank()) {
+            lines.add("老年人：" + drug.getElderlyNote().trim());
+        }
+        return lines.isEmpty() ? null : String.join("\n", lines);
     }
 
     /** 薄弱最先、待巩固次之、未测评再次、已掌握最后 */

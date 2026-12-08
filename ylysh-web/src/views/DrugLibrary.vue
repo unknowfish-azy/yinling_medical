@@ -207,6 +207,11 @@
           <div><dt>ATC</dt><dd>{{ detail.drug.atcCode || '—' }}</dd></div>
         </dl>
 
+        <div v-if="detail.drug.usageInstructions" class="section">
+          <h3>用药使用说明</h3>
+          <p class="usage-text">{{ detail.drug.usageInstructions }}</p>
+        </div>
+
         <div v-if="cautionNotes.length" class="section">
           <h3>特殊人群</h3>
           <div v-for="note in cautionNotes" :key="note.label" class="caution-item">
@@ -976,6 +981,14 @@ onBeforeUnmount(() => {
 .caution-text {
   color: #334155;
   line-height: 1.6;
+}
+
+.usage-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #334155;
+  white-space: pre-line;
 }
 
 .interaction-list {

@@ -1,7 +1,8 @@
 # 药物图片素材库规范
 
-- 版本：v1.0
+- 版本：v1.1
 - 建立时间：2026-12-07
+- 最近更新：2026-12-08
 - 维护责任：项目组（素材采集与授权复核）
 - 数据来源：Wikimedia Commons（https://commons.wikimedia.org）
 - 覆盖范围：`DrugCatalog` 中全部 72 款药物
@@ -41,7 +42,7 @@ docs/drug-assets/
 | --- | --- | --- |
 | 文件名 | `<slug>.<ext>`，slug 取自 `scripts/tools/drug_en_names.csv` | `metoprolol.jpg` |
 | slug | 英文通用名小写，空格与斜杠转 `-` | `isosorbide-mononitrate`、`sodium-valproate` |
-| 扩展名 | 与源文件 MIME 一致（jpg/png/webp） | `.jpg` |
+| 扩展名 | 与源文件 MIME 一致（jpg/png/webp/svg） | `.jpg` |
 | 通用名 | 与 `DrugCatalog` 中的 `ingredient` 完全一致 | `阿司匹林` |
 | 目录 | 统一置于 `images/`，不使用子分类 | — |
 
@@ -55,8 +56,8 @@ docs/drug-assets/
   "licensePolicy": "仅收录自由授权（CC0/CC BY/CC BY-SA/GFDL/PD），逐条记录授权与作者",
   "verified": false,
   "total": 72,
-  "available": 59,
-  "missing": 13,
+  "available": 72,
+  "missing": 0,
   "items": [
     {
       "ingredient": "阿司匹林",
@@ -94,6 +95,7 @@ docs/drug-assets/
 | `author` / `credit` | 建议 | 作者与署名信息，用于页脚署名 |
 | `width` / `height` / `sizeBytes` | 建议 | 规格信息 |
 | `verified` | 是 | 是否已人工复核（默认 `false`） |
+| `kind` | 否 | 图片类型：`制剂照片` / `化学结构式`；缺制剂图时以结构式补充 |
 | `reason` | 缺失时 | 未命中原因 |
 | `summary` / `indications` / `usage` / `risks` | 否 | **预留扩展位**：供智能体后续写入药物详解 |
 
@@ -163,6 +165,9 @@ python scripts/tools/fetch_drug_images.py --dry-run
 2. 提供自由授权来源链接与授权证明（或项目组自摄）；
 3. 按命名规则放入 `images/`，更新 manifest 条目并设 `verified=true`；
 4. 在清单中标记完成。
+
+缺制剂照片时，可用 Wikimedia Commons 上的化学结构式（2D skeletal / structure）补充，
+在条目 `kind` 记为 `化学结构式`，授权与溯源字段照常填写。
 
 ## 8. 合规声明
 

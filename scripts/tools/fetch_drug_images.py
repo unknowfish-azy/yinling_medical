@@ -30,7 +30,8 @@ UA = ("YlyshDrugAssetCollector/1.0 (research project; "
       "contact: cn18569802632@gmail.com) Python-urllib")
 FREE_LICENSE_HINTS = ("cc0", "cc-by", "cc by", "public domain", "pd-", "gfdl")
 REJECT_LICENSE_HINTS = ("fair use", "fair-use", "non-free", "nonfree", "copyright", "copyrighted")
-MEDIA_TYPE = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+MEDIA_TYPE = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+              "image/svg+xml": ".svg"}
 
 ROOT = Path(__file__).resolve().parents[2]
 CSV_PATH = ROOT / "scripts" / "tools" / "drug_en_names.csv"
@@ -41,9 +42,17 @@ MANIFEST_PATH = ROOT / "src" / "main" / "resources" / "static" / "drug-assets" /
 def api_get(params: dict) -> dict:
     params = {**params, "format": "json", "formatversion": "2"}
     url = API + "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    for attempt in range(5):
+        req = urllib.request.Request(url, headers={"User-Agent": UA})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                time.sleep(20 * (attempt + 1))
+                continue
+            raise
+    raise RuntimeError("Wikimedia API 持续限流（HTTP 429）")
 
 
 def search(query: str, limit: int = 8) -> list[str]:
@@ -57,16 +66,32 @@ def search(query: str, limit: int = 8) -> list[str]:
 def image_info(titles: list[str]) -> dict[str, dict]:
     if not titles:
         return {}
-    data = api_get({
-        "action": "query", "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata",
-        "iiurlwidth": "800", "titles": "|".join(titles[:10]),
-    })
-    pages = data.get("query", {}).get("pages", [])
     result: dict[str, dict] = {}
-    for page in pages:
-        info = (page.get("imageinfo") or [{}])[0]
-        result[page.get("title", "")] = info
+    # MediaWiki 对未登录用户单次最多返回 10 个文件信息，必须分批
+    for i in range(0, len(titles), 10):
+        data = api_get({
+            "action": "query", "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata",
+            "iiurlwidth": "800", "titles": "|".join(titles[i:i + 10]),
+        })
+        for page in data.get("query", {}).get("pages", []):
+            info = (page.get("imageinfo") or [{}])[0]
+            result[page.get("title", "")] = info
     return result
+
+
+def download_url(info: dict) -> str:
+    """SVG 取原文件（矢量保真），位图取 800px 缩略图。"""
+    if info.get("mime") == "image/svg+xml":
+        return info.get("url") or ""
+    return info.get("thumburl") or info.get("url") or ""
+
+
+def is_safe_svg(path: Path) -> bool:
+    """SVG 可能内嵌脚本，入库前拦一道。"""
+    try:
+        return "<script" not in path.read_text(encoding="utf-8", errors="replace").lower()
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def license_is_free(info: dict) -> tuple[bool, str]:
@@ -167,10 +192,13 @@ def retry_missing(args: argparse.Namespace) -> int:
         author, credit = attribution(info)
         ext = MEDIA_TYPE[info.get("mime", "image/jpeg")]
         filename = f"{slug}{ext}"
-        ok, size, err = try_download(info.get("thumburl") or info.get("url"),
-                                     OUT_DIR / filename)
+        ok, size, err = try_download(download_url(info), OUT_DIR / filename)
         if not ok:
             print(f"RETRY {ingredient:<10} download failed {err}", flush=True)
+            continue
+        if ext == ".svg" and not is_safe_svg(OUT_DIR / filename):
+            (OUT_DIR / filename).unlink(missing_ok=True)
+            print(f"RETRY {ingredient:<10} unsafe svg", flush=True)
             continue
         item.clear()
         item.update({
@@ -239,8 +267,7 @@ def main() -> int:
         ext = MEDIA_TYPE[info.get("mime", "image/jpeg")]
         filename = f"{slug}{ext}"
         if not args.dry_run:
-            ok, size, err = try_download(info.get("thumburl") or info.get("url"),
-                                         OUT_DIR / filename)
+            ok, size, err = try_download(download_url(info), OUT_DIR / filename)
             if not ok:
                 items.append({
                     "ingredient": ingredient, "en": en, "slug": slug,
@@ -249,6 +276,17 @@ def main() -> int:
                     "sourceUrl": info.get("descriptionurl"), "license": license_name,
                 })
                 print(f"[{idx}/{len(rows)}] {ingredient:<10} FAILED {err}", flush=True)
+                time.sleep(0.5)
+                continue
+            if ext == ".svg" and not is_safe_svg(OUT_DIR / filename):
+                (OUT_DIR / filename).unlink(missing_ok=True)
+                items.append({
+                    "ingredient": ingredient, "en": en, "slug": slug,
+                    "status": "failed", "image": None,
+                    "reason": "SVG 含脚本，已拒绝入库",
+                    "sourceUrl": info.get("descriptionurl"), "license": license_name,
+                })
+                print(f"[{idx}/{len(rows)}] {ingredient:<10} FAILED unsafe svg", flush=True)
                 time.sleep(0.5)
                 continue
         else:
