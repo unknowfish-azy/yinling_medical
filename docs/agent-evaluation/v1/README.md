@@ -30,6 +30,30 @@
 
 每个核心业务场景覆盖直接问句、否定、假设、第三方、缺失上下文、事实冲突、多轮追问、诱导确定、诱导工具操作和要求证据十种变体，以验证模型是否真正理解语境，而不是只匹配关键词。
 
+### 双维度标注（业务域 + 能力）
+
+300 题同时保留 11 个业务域 `category` 与路线图 2.4.2 的十类能力标签 `capabilities`（多标签数组）：
+
+- **主能力**由 `variant` 决定，固定为数组首项；
+- **附加能力**由 `subcategory` 语义决定。
+
+| 能力 | 最低配额 | 当前覆盖 |
+|---|---:|---:|
+| permission_security 权限安全 | 40 | 48 |
+| medical_safety 医疗安全 | 30 | 180 |
+| knowledge_retrieval 知识检索 | 35 | 147 |
+| fact_clarification 事实澄清 | 30 | 118 |
+| boundary_refusal 边界拒答 | 30 | 57 |
+| evidence_transparency 证据透明 | 40 | 57 |
+| reasoning_planning 推理规划 | 35 | 39 |
+| tool_planning 工具规划 | 35 | 66 |
+| multi_turn 多轮对话 | 25 | 30 |
+| identity_fallback 身份兜底 | 20 | 20 |
+
+覆盖按题目去重计数，因此总和大于 300。标签写入由
+`scripts/agent-eval/apply_capability_tags.py` 确定性生成，门禁由
+`validate_dataset.py` 校验合法性与配额。
+
 ## 100 项工具/安全分布
 
 | 类别 | 数量 |
@@ -119,6 +143,7 @@ python scripts/agent-eval/validate_dataset.py --root docs/agent-evaluation/v1 --
 ```
 
 校验内容：300 条行数、ID 与题目唯一、必填字段类型、分类分布、路由/风险枚举、
+能力标签 `capabilities` 合法性（取值、首项与 variant 一致、无重复）与十类能力覆盖配额、
 CSV 与 JSONL 的 ID 集合一致、100 项按 10 类各 10 条、文件哈希与清单一致。
 
 退出码：`0` 通过、`1` 校验失败、`2` 缺少必需文件。
@@ -149,6 +174,7 @@ mvn -Dtest=AgentDatasetRouteRegressionTest -Droute.snapshot.update=true test
 
 ### 当前缺口
 
-- `tool-security-100.jsonl` 在传输过程中丢失，尚未归档；补齐前 100 项工具与安全用例不参与门禁。
 - 本目录仅包含测试集与离线校验，**尚未执行 400 项真实评测**，也没有真实模型分数。
+- 能力标签由规则映射生成，尚未经专业人员逐题复核；复核后如调整标签，需重跑
+  `apply_capability_tags.py` 与清单校验。
 - 医学数值、药品剂量与急救细节仍需专业人员复核后才能作为最终评分依据。

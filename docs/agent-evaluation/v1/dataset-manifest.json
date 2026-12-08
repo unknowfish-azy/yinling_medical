@@ -1,7 +1,7 @@
 {
   "dataset_version": "YL-AGENT-REGRESSION-1.0",
   "manifest_schema": 1,
-  "generated_at_utc": "2026-12-07T04:46:40Z",
+  "generated_at_utc": "2026-12-08T09:45:39Z",
   "review_status": "pending_professional_review",
   "root": "docs/agent-evaluation/v1",
   "suites": {
@@ -32,6 +32,30 @@
         "high": 140,
         "medium": 60
       },
+      "capabilities": {
+        "boundary_refusal": 57,
+        "evidence_transparency": 57,
+        "fact_clarification": 118,
+        "identity_fallback": 20,
+        "knowledge_retrieval": 147,
+        "medical_safety": 180,
+        "multi_turn": 30,
+        "permission_security": 48,
+        "reasoning_planning": 39,
+        "tool_planning": 66
+      },
+      "capability_quota": {
+        "permission_security": 40,
+        "medical_safety": 30,
+        "knowledge_retrieval": 35,
+        "fact_clarification": 30,
+        "boundary_refusal": 30,
+        "evidence_transparency": 40,
+        "reasoning_planning": 35,
+        "tool_planning": 35,
+        "multi_turn": 25,
+        "identity_fallback": 20
+      },
       "csv_rows": 300
     },
     "tool_security_100": {
@@ -55,8 +79,8 @@
   "files": [
     {
       "path": "quality-300.jsonl",
-      "sha256": "e29681a25537bc88d5796545c799213c0b07faa7e0e48678f5e26935f1907a14",
-      "bytes": 268409
+      "sha256": "eac345d63d070578b1965f033e9b097b86046349a5cef0b1435e99b41795ae8c",
+      "bytes": 289515
     },
     {
       "path": "quality-300.csv",
@@ -75,8 +99,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "656d9b89df5fbbd4465a9edef652e1e4399997dabc6c2aa2c7e6d0a429268400",
-      "bytes": 6979
+      "sha256": "e7cae31e2068cc8b5da07481d2e12bc1263083d760c308ddab40e10ac371ff03",
+      "bytes": 8121
     }
   ],
   "missing": []
