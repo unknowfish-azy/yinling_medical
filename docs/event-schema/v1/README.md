@@ -2,7 +2,7 @@
 
 - 规范正文：`E:\ICT\docs\统一事件Schema_V1.0.md`
 - 机器可读 Schema：`event-schema-v1.json`
-- 五类事件示例：`examples/`
+- 五类事件示例：`examples/`（`verification_transitions.json` 是状态迁移夹具，供 `validate_evidence_semantics.py` 使用，不是事件示例）
 - 校验脚本：`scripts/event-schema/validate_event_schema.py`
 
 ```bash

@@ -111,6 +111,11 @@ def check_example(path: Path, result: Result) -> str | None:
         result.error(f"{name} JSON 解析失败：{exc}")
         return None
 
+    # examples/ 目录同时存放证据语义示例，只校验事件对象，其余交给对应脚本
+    if not isinstance(event, dict) or "event_type" not in event:
+        result.note(f"{name} 非事件示例，已跳过（由证据语义校验负责）")
+        return None
+
     for field in REQUIRED_FIELDS:
         if field not in event:
             result.error(f"{name} 缺少必填字段 {field}")
@@ -157,6 +162,15 @@ def check_example(path: Path, result: Result) -> str | None:
     return prefix
 
 
+def is_event_file(path: Path) -> bool:
+    """examples/ 下的状态迁移夹具不是事件示例，跳过而不是报错。"""
+    try:
+        content = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return True
+    return isinstance(content, dict) and "event_type" in content
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="统一事件 Schema 校验")
     parser.add_argument("--root", default="docs/event-schema/v1")
@@ -179,6 +193,9 @@ def main() -> int:
         if not files:
             result.error(f"{example_dir} 下没有示例文件")
         for path in files:
+            if not is_event_file(path):
+                result.note(f"跳过非事件示例：{path.name}")
+                continue
             prefix = check_example(path, result)
             if prefix:
                 prefixes.add(prefix)
