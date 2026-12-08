@@ -7,9 +7,9 @@
  *   1. 首屏结构与状态（连接、数据来源、更新时间、进度）正确渲染；
  *   2. 三个操作各自的调用参数与结果处理正确，且「无数据时不伪造已服药」；
  *   3. 适老化偏好与退出登录等辅助操作真正生效；
- *   4. 空数据 / 请求失败 / 3D 不可用 / 呼救误触等边界不会白屏或误发。
+ *   4. 空数据 / 请求失败 / 形象渲染 / 呼救误触等边界不会白屏或误发。
  *
- * 3D 与语音识别在 happy-dom 里都不可用，统一用替身：
+ * 形象组件与语音识别统一用替身：
  * 组件拿到的是「同一批响应式引用」，所以测试里改 ref 就等于模拟浏览器行为。
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -97,17 +97,18 @@ vi.mock('../src/composables/useSpeech', () => ({
     return speechMock
   }
 }))
-// 没有 WebGL 的环境：只保留 props 与降级事件，不真正建渲染器
-vi.mock('../src/components/Avatar3D.vue', () => ({
+// 形象组件不依赖 WebGL：替身只保留 props，用来断言状态与尺寸传递
+vi.mock('../src/components/GuardianAvatar.vue', () => ({
   default: {
-    name: 'Avatar3D',
-    props: ['size', 'state', 'role'],
-    template: '<div class="avatar3d-stub" :data-state="state" :data-role="role" :data-size="size" />'
+    name: 'GuardianAvatar',
+    props: ['avatarSrc', 'status', 'caption', 'size', 'label'],
+    template:
+      '<div class="guardian-avatar-stub" :data-status="status" :data-size="size" :data-label="label" />'
   }
 }))
 
 const GuardianSpace = (await import('../src/views/GuardianSpace.vue')).default
-const Avatar3D = (await import('../src/components/Avatar3D.vue')).default
+const GuardianAvatar = (await import('../src/components/GuardianAvatar.vue')).default
 
 beforeEach(() => {
   elderStoreMock.activeElderId.value = 1
@@ -189,16 +190,17 @@ describe('数字守护空间 · 首屏渲染', () => {
     wrapper.unmount()
   })
 
-  it('有待确认记录时展示药名与提醒时间，并渲染 3D 形象', async () => {
+  it('有待确认记录时展示药名与提醒时间，并渲染数字伙伴形象', async () => {
     api.getPendingRecord.mockResolvedValue(createPendingRecord())
     const wrapper = await mountSpace()
 
     expect(wrapper.find('.g-key-sub').text()).toContain('二甲双胍缓释片')
     expect(wrapper.find('.g-key-sub').text()).toContain('08:00')
-    const avatar = wrapper.findComponent(Avatar3D)
+    const avatar = wrapper.findComponent(GuardianAvatar)
     expect(avatar.exists()).toBe(true)
-    expect(avatar.props('role')).toBe('communicate')
-    expect(avatar.props('state')).toBe('idle')
+    expect(avatar.props('label')).toBe('灵犀守护照护助手')
+    expect(avatar.props('size')).toBe(216)
+    expect(avatar.props('status')).toBe('idle')
     wrapper.unmount()
   })
 
@@ -308,11 +310,11 @@ describe('数字守护空间 · 用药确认', () => {
     await wrapper.find('.g-layer-primary').trigger('click')
     await nextTick()
 
-    expect(wrapper.findComponent(Avatar3D).props('state')).toBe('thinking')
+    expect(wrapper.findComponent(GuardianAvatar).props('status')).toBe('thinking')
 
     resolveConfirm({ code: 0 })
     await flushPromises()
-    expect(wrapper.findComponent(Avatar3D).props('state')).toBe('idle')
+    expect(wrapper.findComponent(GuardianAvatar).props('status')).toBe('idle')
     wrapper.unmount()
   })
 
@@ -522,12 +524,12 @@ describe('数字守护空间 · 语音问答', () => {
 
     speechMock.listening.value = true
     await nextTick()
-    expect(wrapper.findComponent(Avatar3D).props('state')).toBe('listening')
+    expect(wrapper.findComponent(GuardianAvatar).props('status')).toBe('listening')
 
     speechMock.listening.value = false
     speechMock.speaking.value = true
     await nextTick()
-    expect(wrapper.findComponent(Avatar3D).props('state')).toBe('speaking')
+    expect(wrapper.findComponent(GuardianAvatar).props('status')).toBe('speaking')
     wrapper.unmount()
   })
 })
@@ -619,15 +621,12 @@ describe('数字守护空间 · 状态与偏好', () => {
     wrapper.unmount()
   })
 
-  it('3D 不可用时降级为文字形象，不留白板', async () => {
+  it('形象不依赖 WebGL，任何环境下都渲染，不留白板', async () => {
     const wrapper = await mountSpace()
 
-    await wrapper.findComponent(Avatar3D).vm.$emit('unsupported', 'no-webgl')
-    await nextTick()
-
-    expect(wrapper.findComponent(Avatar3D).exists()).toBe(false)
-    expect(wrapper.find('.g-fallback-avatar').exists()).toBe(true)
-    expect(ElMessage.info).toHaveBeenCalled()
+    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(true)
+    expect(wrapper.find('.guardian-avatar-stub').exists()).toBe(true)
+    expect(wrapper.find('.g-fallback-avatar').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -708,14 +707,13 @@ describe('数字守护空间 · 边界与降级', () => {
     wrapper.unmount()
   })
 
-  it('3D 降级事件不带原因时使用通用文案', async () => {
+  it('呼救待确认时形象进入告警态', async () => {
     const wrapper = await mountSpace()
 
-    await wrapper.findComponent(Avatar3D).vm.$emit('unsupported')
+    await wrapper.find('.g-key-sos').trigger('click')
     await nextTick()
 
-    expect(wrapper.find('.g-fallback-avatar').exists()).toBe(true)
-    expect(ElMessage.info).toHaveBeenCalledWith(expect.stringContaining('已切换为文字陪伴'))
+    expect(wrapper.findComponent(GuardianAvatar).props('status')).toBe('alert')
     wrapper.unmount()
   })
 

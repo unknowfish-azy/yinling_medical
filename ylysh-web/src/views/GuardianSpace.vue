@@ -12,7 +12,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import Avatar3D from '../components/Avatar3D.vue'
+import GuardianAvatar from '../components/GuardianAvatar.vue'
 import StateBlock from '../components/StateBlock.vue'
 import {
   DEFAULT_CARE_MODE,
@@ -97,8 +97,6 @@ function markUpdated() {
 
 /* ---------------- 数字伙伴 ---------------- */
 const bubbleText = ref(mode.value.greeting)
-const avatarUnsupported = ref(false)
-
 const { listening, interimText, speaking, speak, stopSpeak, startVoiceInput, stopVoiceInput } = useSpeech({
   onResult: (text, isFinal) => {
     if (!isFinal) {
@@ -317,12 +315,6 @@ async function loadNurseContext() {
   }
 }
 
-function onUnsupported(reason) {
-  avatarUnsupported.value = true
-  // WebGL 不可用时退化为文字伙伴，不留白板
-  ElMessage.info(typeof reason === 'string' ? `3D 形象不可用：${reason}` : '3D 形象不可用，已切换为文字陪伴')
-}
-
 function logout() {
   clearElderAuth()
   ElMessage.success('已退出登录')
@@ -352,14 +344,12 @@ function logout() {
 
     <main class="g-main">
       <section class="g-stage">
-        <Avatar3D
-          v-if="!avatarUnsupported"
+        <!-- 数字伙伴：Gemini 生成的 3D 照护助手形象，状态随语音流程与呼救状态切换 -->
+        <GuardianAvatar
           :size="216"
-          :state="effectiveAvatarState"
-          role="communicate"
-          @unsupported="onUnsupported"
+          :status="sosArmed ? 'alert' : effectiveAvatarState"
+          label="灵犀守护照护助手"
         />
-        <div v-else class="g-fallback-avatar" aria-hidden="true">犀</div>
         <p class="g-state">{{ listening ? '正在聆听您说话' : speaking ? '正在为您播报' : '随时为您服务' }}</p>
       </section>
 
@@ -475,8 +465,7 @@ function logout() {
     linear-gradient(172deg, #3a2414 0%, #2a1a0f 62%, #1d120a 100%);
 }
 
-.guardian-page.mode-child .g-logo,
-.guardian-page.mode-child .g-fallback-avatar {
+.guardian-page.mode-child .g-logo {
   color: #4a2409;
   background: linear-gradient(145deg, #ffe0b8 0%, #ffb36b 52%, #ff8f3d 100%);
 }
@@ -488,8 +477,7 @@ function logout() {
     linear-gradient(172deg, #171a3a 0%, #11132a 62%, #0b0d1d 100%);
 }
 
-.guardian-page.mode-youth .g-logo,
-.guardian-page.mode-youth .g-fallback-avatar {
+.guardian-page.mode-youth .g-logo {
   color: #1a1d47;
   background: linear-gradient(145deg, #d7dcff 0%, #a5b4fc 52%, #818cf8 100%);
 }
@@ -501,8 +489,7 @@ function logout() {
     linear-gradient(172deg, #2a1836 0%, #1f1129 62%, #140b1c 100%);
 }
 
-.guardian-page.mode-support .g-logo,
-.guardian-page.mode-support .g-fallback-avatar {
+.guardian-page.mode-support .g-logo {
   color: #2c1546;
   background: linear-gradient(145deg, #eadcff 0%, #c9a6ff 52%, #a974f0 100%);
 }
@@ -611,19 +598,6 @@ function logout() {
   margin: 0;
   font-size: 16px;
   color: #9fc4bc;
-}
-
-.g-fallback-avatar {
-  width: 216px;
-  height: 216px;
-  border-radius: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 96px;
-  font-weight: 700;
-  color: #05332d;
-  background: linear-gradient(145deg, #b8ffee 0%, #6ee7d4 52%, #3dd6bf 100%);
 }
 
 .g-bubble {
