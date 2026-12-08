@@ -1,0 +1,20 @@
+{
+  "event_id": "evt_med_0001",
+  "event_type": "medication_confirmation_missing",
+  "subject_id": "elder_10086",
+  "source_type": "medication_service",
+  "source_id": "dose_task_5501",
+  "occurred_at": "2026-12-08T08:00:00+08:00",
+  "received_at": "2026-12-08T08:00:03+08:00",
+  "evidence_refs": ["dose_task:5501", "plan:9001"],
+  "data_quality": "verified_source",
+  "confidence": 1.0,
+  "status": "pending_verification",
+  "schema_version": "1.0",
+  "payload": {
+    "plan_id": 9001,
+    "medicine_name": "苯磺酸氨氯地平片",
+    "dosage": "5mg",
+    "operator_role": "system"
+  }
+}

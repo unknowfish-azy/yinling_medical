@@ -1,0 +1,19 @@
+{
+  "event_id": "evt_emg_0001",
+  "event_type": "emergency_detected",
+  "subject_id": "elder_10086",
+  "source_type": "emergency_client",
+  "source_id": "emergency_event_3301",
+  "occurred_at": "2026-12-08T08:10:00+08:00",
+  "received_at": "2026-12-08T08:10:01+08:00",
+  "evidence_refs": ["emergency_event:3301"],
+  "data_quality": "device_auto",
+  "confidence": 0.9,
+  "status": "pending_verification",
+  "schema_version": "1.0",
+  "payload": {
+    "event_type_raw": "fall",
+    "notify_level": "high",
+    "ack_status": "unhandled"
+  }
+}

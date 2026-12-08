@@ -1,0 +1,24 @@
+{
+  "event_id": "evt_agt_0001",
+  "event_type": "agent_run_completed",
+  "subject_id": "elder_10086",
+  "source_type": "agent_runtime",
+  "source_id": "agent_trajectory_8801",
+  "occurred_at": "2026-12-08T08:12:00+08:00",
+  "received_at": "2026-12-08T08:12:05+08:00",
+  "evidence_refs": ["agent_trajectory:8801"],
+  "data_quality": "model_inferred",
+  "confidence": 0.86,
+  "status": "verified",
+  "schema_version": "1.0",
+  "payload": {
+    "session_id": "sess_20261208_001",
+    "channel": "voice",
+    "planned_tools": ["knowledge_search"],
+    "executed_tools": ["knowledge_search"],
+    "failed_tools": [],
+    "grounded": true,
+    "misattributed": false,
+    "latency_ms": 4200
+  }
+}

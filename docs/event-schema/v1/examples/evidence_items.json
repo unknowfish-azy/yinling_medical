@@ -1,0 +1,57 @@
+[
+  {
+    "id": "ev_001",
+    "source": "BUSINESS_DB",
+    "state": "verified",
+    "confidence": 1.0,
+    "evidence_level": null,
+    "risk_level": "low",
+    "verified_by": "system"
+  },
+  {
+    "id": "ev_002",
+    "source": "KNOWLEDGE",
+    "state": "verified",
+    "confidence": 0.9,
+    "evidence_level": "A",
+    "risk_level": "high",
+    "verified_by": "pharmacist_review"
+  },
+  {
+    "id": "ev_003",
+    "source": "OCR",
+    "state": "pending_verification",
+    "confidence": 0.83,
+    "evidence_level": null,
+    "risk_level": "critical",
+    "verified_by": null
+  },
+  {
+    "id": "ev_004",
+    "source": "IOT",
+    "state": "verified",
+    "confidence": null,
+    "evidence_level": null,
+    "risk_level": "medium",
+    "verified_by": "device_policy"
+  },
+  {
+    "id": "ev_005",
+    "source": "AGENT",
+    "state": "rejected",
+    "confidence": 0.4,
+    "evidence_level": null,
+    "risk_level": "high",
+    "verified_by": null,
+    "reason": "grounded=false，未命中证据"
+  },
+  {
+    "id": "ev_006",
+    "source": "USER_REPORTED",
+    "state": "pending_verification",
+    "confidence": null,
+    "evidence_level": null,
+    "risk_level": "critical",
+    "verified_by": null
+  }
+]

@@ -1,0 +1,60 @@
+{
+  "version": "1.0",
+  "description": "证据来源、置信度与核验状态语义定义；与统一事件 Schema v1.0 配套。",
+  "sources": {
+    "BUSINESS_DB": {"label": "业务数据库记录", "human_verify_required": false},
+    "KNOWLEDGE": {"label": "知识库/指南（带证据等级）", "human_verify_required": false},
+    "OCR": {"label": "药品图片 OCR 候选识别", "human_verify_required": true},
+    "IOT": {"label": "设备自动上报", "human_verify_required": false},
+    "AGENT": {"label": "Agent 推理/工具产物", "human_verify_required": true},
+    "USER_REPORTED": {"label": "用户自述", "human_verify_required": true},
+    "FAMILY_REPORTED": {"label": "家属转述", "human_verify_required": true},
+    "COMMUNITY_REPORTED": {"label": "社区/照护人员转述", "human_verify_required": true},
+    "EMERGENCY_CLIENT": {"label": "急症客户端上报", "human_verify_required": false}
+  },
+  "confidence": {
+    "unit": "0..1",
+    "null_means": "来源本身不产生置信度；禁止用 1.0 冒充",
+    "normalization": {
+      "medication_event.confidence": "直接使用（DECIMAL(4,3)）",
+      "ocr_field_confirmation.confidence": "0-99 整数除以 100",
+      "AgentEvidence.confidence": "high/medium/low 仅用于排序，不得当作概率参与计算"
+    },
+    "warning": "confidence 是识别/推断任务的置信度，不等于事件真实程度"
+  },
+  "verification_states": [
+    "pending_verification",
+    "verified",
+    "rejected",
+    "expired"
+  ],
+  "transitions": [
+    {"from": "pending_verification", "to": "verified", "requires": ["evidence_refs", "verified_by", "verified_at"]},
+    {"from": "pending_verification", "to": "rejected", "requires": ["reason"]},
+    {"from": "pending_verification", "to": "expired", "requires": ["expired_reason"]},
+    {"from": "verified", "to": "rejected", "requires": ["reason", "supersedes_event_id"], "note": "纠错必须留痕"}
+  ],
+  "forbidden_transitions": [
+    {"from": "rejected", "to": "verified"},
+    {"from": "expired", "to": "verified"},
+    {"from": "expired", "to": "pending_verification"}
+  ],
+  "ocr_status_mapping": {
+    "matched": "verified",
+    "mismatch": "rejected",
+    "unreadable": "rejected",
+    "uncertain": "pending_verification",
+    "degraded": "pending_verification",
+    "unverified": "pending_verification"
+  },
+  "evidence_levels": {
+    "A": "高质量随机对照试验/权威指南一致结论",
+    "B": "队列研究或专家共识，可支持常规建议",
+    "C": "病例报告/低质量证据，不得支持高风险结论"
+  },
+  "fail_closed": {
+    "risk_levels": ["critical", "high"],
+    "min_evidence_level": "B",
+    "rule": "critical/high 风险结论缺少 A/B 级证据或证据待审核/过期时，必须拒答或转人工，不得给出结论"
+  }
+}

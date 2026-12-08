@@ -1,0 +1,14 @@
+{
+  "valid": [
+    {"from": "pending_verification", "to": "verified"},
+    {"from": "pending_verification", "to": "rejected"},
+    {"from": "pending_verification", "to": "expired"},
+    {"from": "verified", "to": "rejected"}
+  ],
+  "invalid": [
+    {"from": "rejected", "to": "verified"},
+    {"from": "expired", "to": "verified"},
+    {"from": "expired", "to": "pending_verification"},
+    {"from": "pending_verification", "to": "pending_verification"}
+  ]
+}

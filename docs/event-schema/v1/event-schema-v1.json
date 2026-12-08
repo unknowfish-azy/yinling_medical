@@ -1,0 +1,95 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://ylysh.local/schemas/event-schema-v1.json",
+  "title": "银铃药守统一事件 Schema v1.0",
+  "description": "所有进入 AI 链路的事件必须满足该结构。现有业务表通过映射适配，不重建表。",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "event_id",
+    "event_type",
+    "subject_id",
+    "source_type",
+    "source_id",
+    "occurred_at",
+    "received_at",
+    "evidence_refs",
+    "data_quality",
+    "confidence",
+    "status",
+    "schema_version"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "全局唯一事件 ID；medication_event.event_id 已有唯一键，其余来源由适配器生成"
+    },
+    "event_type": {
+      "type": "string",
+      "pattern": "^(medication|device|emergency|agent|ocr)_[a-z0-9_]+$",
+      "description": "五类前缀：medication / device / emergency / agent / ocr"
+    },
+    "subject_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "内部受控主体标识（现有 elder_id / subject_id），不得使用姓名或身份证号"
+    },
+    "source_type": {
+      "type": "string",
+      "enum": [
+        "medication_service",
+        "iot_device",
+        "emergency_client",
+        "agent_runtime",
+        "ocr_service",
+        "knowledge_service",
+        "user_input",
+        "family_input",
+        "community_input"
+      ]
+    },
+    "source_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "来源记录 ID，用于回溯原始业务记录"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "事件真实发生时间，必须带时区偏移"
+    },
+    "received_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "系统接收时间，必须带时区偏移"
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {"type": "string", "minLength": 1},
+      "description": "受控证据引用；为空时 status 必须为 pending_verification"
+    },
+    "data_quality": {
+      "type": "string",
+      "enum": ["verified_source", "user_reported", "device_auto", "model_inferred"]
+    },
+    "confidence": {
+      "type": ["number", "null"],
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "识别/推断任务的置信度，不等于事件真实程度；OCR 的 0-99 整数须除以 100 归一化。来源本身不产生置信度时填 null，禁止用 1.0 冒充"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["pending_verification", "verified", "rejected", "expired"]
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "payload": {
+      "type": "object",
+      "description": "业务专有字段放此处，避免污染统一头部"
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import {
   AmbientLight,
   CircleGeometry,
+  Color,
   DirectionalLight,
   Group,
   HemisphereLight,
@@ -9,6 +10,9 @@ import {
   PointLight,
   Scene
 } from 'three'
+
+const HOME_BG = new Color(0xf3ece2)
+const SHOWCASE_BG = new Color(0x1d232a)
 
 /**
  * 场景环境：home（家庭陪伴）/ showcase（独立展示）。
@@ -44,7 +48,8 @@ export class EnvironmentController {
   }
 
   buildHome() {
-    this.scene.background = null
+    // 家庭场景：暖色底 + 暖光，避免老年用户视觉疲劳
+    this.scene.background = HOME_BG
     this.scene.add(new HemisphereLight(0xfff4e6, 0x9fb3a8, 0.75))
     this.scene.add(new AmbientLight(0xffffff, 0.18))
 
@@ -63,7 +68,8 @@ export class EnvironmentController {
   }
 
   buildShowcase() {
-    this.scene.background = null
+    // 展示场景：暗底 + 轮廓光，验收时能看清角色边缘与比例
+    this.scene.background = SHOWCASE_BG
     this.scene.add(new HemisphereLight(0xdfe9ff, 0x2a2f36, 0.45))
     this.scene.add(new AmbientLight(0xffffff, 0.1))
 
