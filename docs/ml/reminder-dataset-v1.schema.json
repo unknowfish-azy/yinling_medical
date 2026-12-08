@@ -1,0 +1,139 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://ylysh.local/schemas/reminder-dataset-v1.schema.json",
+  "title": "提醒响应特征数据集 resp-v1",
+  "type": "object",
+  "required": ["datasetId", "version", "frozenAt", "labelDefinition", "labelSources", "featureDictionary", "splitScheme", "samples"],
+  "properties": {
+    "datasetId": {"const": "resp-v1"},
+    "version": {"const": "resp-v1"},
+    "frozenAt": {"type": "string", "format": "date"},
+    "description": {"type": "string"},
+    "labelDefinition": {
+      "type": "object",
+      "required": ["target", "positive", "negative", "separatedFields", "excluded"],
+      "properties": {
+        "target": {"type": "string"},
+        "positive": {"$ref": "#/definitions/labelValue"},
+        "negative": {"$ref": "#/definitions/labelValue"},
+        "separatedFields": {
+          "type": "object",
+          "required": ["pending", "suspectedMissed", "severeMissed"]
+        },
+        "excluded": {"type": "array", "items": {"type": "string"}, "minItems": 3}
+      }
+    },
+    "labelSources": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["key", "qualityLevel", "meaning"],
+        "properties": {
+          "key": {"enum": ["system", "user", "family", "professional"]},
+          "qualityLevel": {"type": "integer", "minimum": 1, "maximum": 4},
+          "meaning": {"type": "string"}
+        }
+      }
+    },
+    "featureDictionary": {
+      "type": "array",
+      "minItems": 18,
+      "items": {
+        "type": "object",
+        "required": ["name", "type", "group", "source", "window", "missingSemantics", "sensitive"],
+        "properties": {
+          "name": {"type": "string"},
+          "type": {"enum": ["integer", "number", "boolean", "string"]},
+          "group": {"enum": ["时间上下文", "提醒属性", "历史行为", "设备状态", "用户偏好", "行为变化"]},
+          "sensitive": {"type": "boolean"}
+        }
+      }
+    },
+    "splitScheme": {
+      "type": "object",
+      "required": ["primary", "seed", "method", "timeSplit", "splits"],
+      "properties": {
+        "primary": {"enum": ["grouped-by-elder", "time"]},
+        "seed": {"type": "integer"},
+        "timeSplit": {
+          "type": "object",
+          "required": ["cutoff", "early", "late"],
+          "properties": {"cutoff": {"type": "string"}, "early": {"type": "string"}, "late": {"type": "string"}}
+        },
+        "splits": {
+          "type": "object",
+          "required": ["train", "calibration", "test"],
+          "properties": {
+            "train": {"$ref": "#/definitions/split"},
+            "calibration": {"$ref": "#/definitions/split"},
+            "test": {"$ref": "#/definitions/split"}
+          }
+        }
+      }
+    },
+    "samples": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "elderId", "time", "label", "labelSource", "split", "timeWindow", "context"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "elderId": {"type": "integer"},
+          "time": {"type": "string"},
+          "label": {"enum": [0, 1]},
+          "labelSource": {"enum": ["system", "user", "family", "professional"]},
+          "split": {"enum": ["train", "calibration", "test"]},
+          "timeWindow": {"enum": ["early", "late"]},
+          "context": {
+            "type": "object",
+            "required": [
+              "planHour", "dayOfWeek", "holiday", "channel", "delivered",
+              "responseDelayMean", "responseDelayMedian", "responseDelayStd",
+              "recentResponseRate", "historyWindowDays", "consecutiveMissed",
+              "deviceOnlineRate", "lastOfflineMinutes", "deviceOffline", "deviceDataAvailable",
+              "preferredChannel", "channelMatched", "interactionDelta"
+            ],
+            "properties": {
+              "planHour": {"type": "integer", "minimum": 0, "maximum": 23},
+              "dayOfWeek": {"type": "integer", "minimum": 1, "maximum": 7},
+              "holiday": {"type": "boolean"},
+              "channel": {"type": "string"},
+              "delivered": {"type": "boolean"},
+              "responseDelayMean": {"type": "number", "minimum": 0},
+              "responseDelayMedian": {"type": "number", "minimum": 0},
+              "responseDelayStd": {"type": "number", "minimum": 0},
+              "recentResponseRate": {"type": "number", "minimum": 0, "maximum": 1},
+              "historyWindowDays": {"type": "integer", "minimum": 0},
+              "consecutiveMissed": {"type": "integer", "minimum": 0},
+              "deviceOnlineRate": {"type": "number", "minimum": 0, "maximum": 1},
+              "lastOfflineMinutes": {"type": "integer", "minimum": 0},
+              "deviceOffline": {"type": "boolean"},
+              "deviceDataAvailable": {"type": "boolean"},
+              "preferredChannel": {"type": "string"},
+              "channelMatched": {"type": "boolean"},
+              "interactionDelta": {"type": "number", "minimum": -1, "maximum": 1}
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "labelValue": {
+      "type": "object",
+      "required": ["value", "meaning"],
+      "properties": {"value": {"enum": [0, 1]}, "meaning": {"type": "string"}}
+    },
+    "split": {
+      "type": "object",
+      "required": ["elders", "ratio"],
+      "properties": {
+        "elders": {"type": "array", "items": {"type": "integer"}, "uniqueItems": true},
+        "ratio": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    }
+  }
+}
