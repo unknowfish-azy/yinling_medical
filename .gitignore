@@ -69,3 +69,6 @@ yinling-medguard/
 # 操作系统文件
 .DS_Store
 Thumbs.db
+
+# 评测优化临时脚本与中间产物（含本机绝对路径，不入库）
+docs/agent-evaluation/_build/
