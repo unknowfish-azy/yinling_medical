@@ -92,6 +92,16 @@ huawei:
     app-secret: ${HUAWEI_SMS_APP_SECRET:}
     sign-name: ${HUAWEI_SMS_SIGN_NAME:}
     template-id: ${HUAWEI_SMS_TEMPLATE_ID:}
+  # 验收通知（飞书自定义机器人）：Webhook + 签名校验 + 失败重试（≤3 次）
+  acceptance:
+    feishu:
+      webhook: ${FEISHU_ACCEPTANCE_WEBHOOK:}
+      secret: ${FEISHU_ACCEPTANCE_SECRET:}
+      enabled: ${FEISHU_ACCEPTANCE_ENABLED:false}
+      entry-base-url: ${ACCEPTANCE_ENTRY_BASE_URL:http://localhost:8080/acceptance/}
+      max-attempts: 3
+    # 验收逾期自动扫描（每小时一次），按需开启
+    overdue-scan-enabled: ${ACCEPTANCE_OVERDUE_SCAN_ENABLED:false}
 
 # IoT 设备上报签名：HMAC-SHA256 + 时间窗 + nonce 去重，本地联调可临时关闭
 iot:

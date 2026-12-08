@@ -1,0 +1,141 @@
+package com.example.ylysh.service;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.example.ylysh.config.FeishuAcceptanceProperties;
+import com.example.ylysh.entity.AcceptanceNotify;
+import com.example.ylysh.mapper.AcceptanceNotifyMapper;
+import com.example.ylysh.service.feishu.FeishuAcceptanceMessage;
+import com.example.ylysh.service.feishu.FeishuAcceptanceSender;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 验收通知编排：落库 + 触发飞书消息。
+ * <p>
+ * 触发规则：新建待验收任务、验收状态变更、验收逾期（每 24 小时最多提醒一次）。
+ * 发送失败不阻断验收流程，仅记录 delivery_status 与错误原因，便于补偿重发。
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class AcceptanceNotifyService {
+
+    /** 逾期重复提醒最小间隔 */
+    private static final int OVERDUE_INTERVAL_HOURS = 24;
+
+    private final AcceptanceNotifyMapper mapper;
+    private final FeishuAcceptanceSender sender;
+    private final FeishuAcceptanceProperties properties;
+
+    /**
+     * 新建待验收任务并触发创建通知。
+     */
+    @Transactional
+    public AcceptanceNotify create(String itemName, String submitter, LocalDateTime submitTime,
+                                   String attachments, LocalDateTime dueAt) {
+        AcceptanceNotify entity = new AcceptanceNotify();
+        entity.setItemName(itemName);
+        entity.setSubmitter(submitter);
+        entity.setSubmitTime(submitTime == null ? LocalDateTime.now() : submitTime);
+        entity.setAttachments(attachments);
+        entity.setStatus(AcceptanceNotify.STATUS_PENDING);
+        entity.setEventType(AcceptanceNotify.EVENT_CREATED);
+        entity.setDueAt(dueAt);
+        entity.setDeliveryStatus(AcceptanceNotify.DELIVERY_PENDING);
+        entity.setRetryCount(0);
+        entity.setCreatedAt(LocalDateTime.now());
+        entity.setUpdatedAt(LocalDateTime.now());
+        mapper.insert(entity);
+
+        entity.setEntryUrl(buildEntryUrl(entity.getId()));
+        mapper.updateById(entity);
+
+        deliver(entity, null);
+        return entity;
+    }
+
+    /**
+     * 验收状态变更并触发状态变更通知。
+     */
+    @Transactional
+    public AcceptanceNotify changeStatus(Long id, String newStatus, String operator) {
+        AcceptanceNotify entity = mapper.selectById(id);
+        if (entity == null) {
+            throw new IllegalArgumentException("验收通知记录不存在：" + id);
+        }
+        entity.setStatus(newStatus);
+        entity.setEventType(AcceptanceNotify.EVENT_STATUS_CHANGED);
+        entity.setUpdatedAt(LocalDateTime.now());
+        mapper.updateById(entity);
+        log.info("验收状态变更：id={} status={} operator={}", id, newStatus, operator);
+        deliver(entity, null);
+        return entity;
+    }
+
+    /**
+     * 扫描逾期待验收任务并触发逾期提醒（每 24 小时最多一次）。
+     *
+     * @return 本次触发的逾期通知数量
+     */
+    public int scanOverdue() {
+        LocalDateTime now = LocalDateTime.now();
+        List<AcceptanceNotify> pending = mapper.selectList(
+                Wrappers.<AcceptanceNotify>lambdaQuery()
+                        .eq(AcceptanceNotify::getStatus, AcceptanceNotify.STATUS_PENDING)
+                        .isNotNull(AcceptanceNotify::getDueAt)
+                        .lt(AcceptanceNotify::getDueAt, now));
+        int triggered = 0;
+        for (AcceptanceNotify entity : pending) {
+            LocalDateTime last = entity.getLastOverdueNotifyAt();
+            if (last != null && last.plusHours(OVERDUE_INTERVAL_HOURS).isAfter(now)) {
+                continue;
+            }
+            entity.setEventType(AcceptanceNotify.EVENT_OVERDUE);
+            entity.setLastOverdueNotifyAt(now);
+            entity.setUpdatedAt(now);
+            deliver(entity, null);
+            triggered++;
+        }
+        if (triggered > 0) {
+            log.info("验收逾期扫描完成，触发 {} 条提醒", triggered);
+        }
+        return triggered;
+    }
+
+    private void deliver(AcceptanceNotify entity, FeishuAcceptanceSender.SendResult createResult) {
+        FeishuAcceptanceSender.SendResult result = createResult == null
+                ? sender.send(toMessage(entity))
+                : createResult;
+        if (result.skipped()) {
+            entity.setDeliveryStatus(AcceptanceNotify.DELIVERY_SKIPPED);
+            entity.setLastError(result.error());
+        } else {
+            entity.setDeliveryStatus(result.success()
+                    ? AcceptanceNotify.DELIVERY_SENT : AcceptanceNotify.DELIVERY_FAILED);
+            entity.setLastError(result.success() ? null : result.error());
+        }
+        entity.setRetryCount(Math.max(entity.getRetryCount(), result.attempts()));
+        entity.setUpdatedAt(LocalDateTime.now());
+        mapper.updateById(entity);
+    }
+
+    private FeishuAcceptanceMessage toMessage(AcceptanceNotify entity) {
+        return new FeishuAcceptanceMessage(
+                entity.getItemName(), entity.getSubmitter(), entity.getSubmitTime(),
+                entity.getEntryUrl(), entity.getAttachments(), entity.getStatus(),
+                entity.getEventType(), entity.getDueAt());
+    }
+
+    private String buildEntryUrl(Long id) {
+        String base = properties.getEntryBaseUrl();
+        if (base == null || base.isBlank()) {
+            return "/acceptance/" + id;
+        }
+        return base.endsWith("/") ? base + id : base + "/" + id;
+    }
+}
