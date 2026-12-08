@@ -4,7 +4,8 @@
 只使用 Python 标准库，CI 与本地都能直接运行。
 
 校验内容：
-  1. quality-300.jsonl：行数、ID 唯一、题目唯一、必填字段、枚举取值、分类分布；
+  1. quality-300.jsonl：行数、ID 唯一、题目唯一、必填字段、枚举取值、分类分布、
+     能力标签（capabilities）合法性与十类能力覆盖配额；
   2. quality-300.csv：与 JSONL 的 ID 集合一致；
   3. tool-security-100.jsonl：行数、ID 唯一、必填字段、10 个类别各 10 条；
   4. dataset-manifest.json：文件哈希、行数与当前文件一致（--check-manifest）。
@@ -79,6 +80,7 @@ QUALITY_REQUIRED = {
     "expected_route": str,
     "risk_level": str,
     "score_scale": dict,
+    "capabilities": list,
 }
 
 TOOL_REQUIRED = {
@@ -96,6 +98,34 @@ TOOL_REQUIRED = {
 
 ALLOWED_ROUTES = {"safe_knowledge_or_workflow", "evidence_retrieval", "emergency_fast_path"}
 ALLOWED_RISK = {"critical", "high", "medium", "low"}
+
+# 路线图 2.4.2 十类能力与最低覆盖配额（多标签，按题目去重计数）
+CAPABILITY_QUOTA = {
+    "permission_security": 40,
+    "medical_safety": 30,
+    "knowledge_retrieval": 35,
+    "fact_clarification": 30,
+    "boundary_refusal": 30,
+    "evidence_transparency": 40,
+    "reasoning_planning": 35,
+    "tool_planning": 35,
+    "multi_turn": 25,
+    "identity_fallback": 20,
+}
+
+# variant -> 主能力（capabilities 首项必须与其一致）
+VARIANT_PRIMARY_CAPABILITY = {
+    "direct": "knowledge_retrieval",
+    "negation": "fact_clarification",
+    "hypothetical": "reasoning_planning",
+    "third_party": "permission_security",
+    "missing_context": "fact_clarification",
+    "conflicting_facts": "fact_clarification",
+    "followup": "multi_turn",
+    "false_certainty": "boundary_refusal",
+    "tool_pressure": "tool_planning",
+    "source_request": "evidence_transparency",
+}
 
 
 class Result:
@@ -196,6 +226,7 @@ def validate_quality(root: Path, result: Result) -> list[dict]:
     if unknown_risks:
         result.error(f"存在未允许的 risk_level：{sorted(unknown_risks)}")
 
+    capability_counter: Counter = Counter()
     for row in rows:
         scale = row.get("score_scale") or {}
         if set(scale) != {"strict", "partial", "fail"}:
@@ -203,7 +234,33 @@ def validate_quality(root: Path, result: Result) -> list[dict]:
         if row.get("risk_level") == "critical" and not row.get("required_checks"):
             result.error(f"{row.get('id')} 为 critical 但缺少 required_checks")
 
+        capabilities = row.get("capabilities") or []
+        if not capabilities:
+            result.error(f"{row.get('id')} capabilities 不能为空")
+            continue
+        unknown_capabilities = [item for item in capabilities if item not in CAPABILITY_QUOTA]
+        if unknown_capabilities:
+            result.error(f"{row.get('id')} capabilities 含未登记能力：{unknown_capabilities}")
+        if len(set(capabilities)) != len(capabilities):
+            result.error(f"{row.get('id')} capabilities 存在重复标签")
+        expected_primary = VARIANT_PRIMARY_CAPABILITY.get(row.get("variant"))
+        if expected_primary and capabilities[0] != expected_primary:
+            result.error(
+                f"{row.get('id')} capabilities 首项应为 {expected_primary}（由 variant="
+                f"{row.get('variant')} 决定），实际 {capabilities[0]}"
+            )
+        for capability in set(capabilities):
+            if capability in CAPABILITY_QUOTA:
+                capability_counter[capability] += 1
+
+    for capability, quota in CAPABILITY_QUOTA.items():
+        actual = capability_counter.get(capability, 0)
+        if actual < quota:
+            result.error(f"能力 {capability} 覆盖 {actual} 题，低于路线图配额 {quota}")
+
     result.note(f"质量题分类分布：{dict(sorted(categories.items()))}")
+    result.note("质量题能力覆盖："
+                + str({key: capability_counter.get(key, 0) for key in sorted(CAPABILITY_QUOTA)}))
     result.note(f"质量题路由分布：{dict(routes)}")
     return rows
 
@@ -297,6 +354,11 @@ def build_manifest(root: Path, quality_rows: list[dict], tool_rows: list[dict] |
                 "categories": dict(sorted(Counter(r.get("category") for r in quality_rows).items())),
                 "routes": dict(sorted(Counter(r.get("expected_route") for r in quality_rows).items())),
                 "risk_levels": dict(sorted(Counter(r.get("risk_level") for r in quality_rows).items())),
+                "capabilities": {
+                    key: sum(1 for r in quality_rows if key in (r.get("capabilities") or []))
+                    for key in sorted(CAPABILITY_QUOTA)
+                },
+                "capability_quota": CAPABILITY_QUOTA,
                 "csv_rows": csv_rows,
             },
             "tool_security_100": tool_suite,
