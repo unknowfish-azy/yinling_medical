@@ -1,0 +1,160 @@
+{
+  "proportions": {
+    "bbox_z": [
+      0.0,
+      1.649999976158142
+    ],
+    "height": 1.649999976158142,
+    "width_x": 0.5659630298614502,
+    "depth_y": 0.4347756952047348,
+    "head_height_est_6h": 0.274999996026357,
+    "head_vert_ratio": 0.4157234251968504
+  },
+  "materials": {
+    "DH_Cardigan": {
+      "base_color": [
+        0.7799999713897705,
+        0.44999998807907104,
+        0.41999998688697815,
+        1.0
+      ],
+      "roughness": 0.8500000238418579,
+      "metallic": 0.0,
+      "alpha": 1.0,
+      "blend_method": "HASHED"
+    },
+    "DH_Cheek": {
+      "base_color": [
+        0.8999999761581421,
+        0.6200000047683716,
+        0.5600000023841858,
+        1.0
+      ],
+      "roughness": 0.699999988079071,
+      "metallic": 0.0,
+      "alpha": 1.0,
+      "blend_method": "HASHED"
+    },
+    "DH_Eye": {
+      "base_color": [
+        0.10000000149011612,
+        0.09000000357627869,
+        0.09000000357627869,
+        1.0
+      ],
+      "roughness": 0.25,
+      "metallic": 0.0,
+      "alpha": 1.0,
+      "blend_method": "HASHED"
+    },
+    "DH_EyeWhite": {
+      "base_color": [
+        0.9700000286102295,
+        0.9599999785423279,
+        0.9399999976158142,
+        1.0
+      ],
+      "roughness": 0.3499999940395355,
+      "metallic": 0.0,
+      "alpha": 1.0,
+      "blend_method": "HASHED"
+    },
+    "DH_Frame": {
+      "base_color": [
+        0.7200000286102295,
+        0.6800000071525574,
+        0.6000000238418579,
+        1.0
+      ],
+      "roughness": 0.3499999940395355,
+      "metallic": 0.699999988079071,
+      "alpha": 1.0,
+      "blend_method": "HASHED"
+    },
+    "DH_Hair": {
+      "base_color": [
+        0.8600000143051147,
+        0.8500000238418579,
+        0.8299999833106995,
+        1.0
+      ],
+      "roughness": 0.550000011920929,
+      "metallic": 0.0,
+      "alpha": 1.0,
+      "blend_method": "HASHED"
+    },
+    "DH_Pants": {
+      "base_color": [
+        0.3799999952316284,
+        0.4000000059604645,
+        0.44999998807907104,
+        1.0
+      ],
+      "roughness": 0.8500000238418579,
+      "metallic": 0.0,
+      "alpha": 1.0,
+      "blend_method": "HASHED"
+    },
+    "DH_Shirt": {
+      "base_color": [
+        0.550000011920929,
+        0.6200000047683716,
+        0.7799999713897705,
+        1.0
+      ],
+      "roughness": 0.800000011920929,
+      "metallic": 0.0,
+      "alpha": 1.0,
+      "blend_method": "HASHED"
+    },
+    "DH_Shoe": {
+      "base_color": [
+        0.30000001192092896,
+        0.2800000011920929,
+        0.30000001192092896,
+        1.0
+      ],
+      "roughness": 0.550000011920929,
+      "metallic": 0.0,
+      "alpha": 1.0,
+      "blend_method": "HASHED"
+    },
+    "DH_Skin": {
+      "base_color": [
+        0.9599999785423279,
+        0.8199999928474426,
+        0.7200000286102295,
+        1.0
+      ],
+      "roughness": 0.6499999761581421,
+      "metallic": 0.0,
+      "alpha": 1.0,
+      "blend_method": "HASHED"
+    }
+  },
+  "uv": {
+    "layer": "UVMap",
+    "count": 33288,
+    "u_range": [
+      -1.564621925354004e-07,
+      1.0
+    ],
+    "v_range": [
+      0.0,
+      1.0
+    ],
+    "has_zero_area_islands": false
+  },
+  "per_material": {
+    "DH_Skin": 2112,
+    "DH_EyeWhite": 384,
+    "DH_Eye": 192,
+    "DH_Cheek": 576,
+    "DH_Hair": 1344,
+    "DH_Frame": 514,
+    "DH_Cardigan": 1152,
+    "DH_Shirt": 384,
+    "DH_Pants": 1152,
+    "DH_Shoe": 768
+  }
+}

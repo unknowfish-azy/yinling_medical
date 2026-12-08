@@ -6,28 +6,28 @@ import { AnimationMixer, LoopRepeat } from 'three'
  * 约定：
  * 1. 状态只映射到「循环姿态层」，结束后由调用方切回 idle，避免动作叠动作；
  * 2. 切换统一走 crossFade，禁止姿势跳变（V1.0 §4）；
- * 3. 模型当前只有 5 段 clip，reminding/confirmed/concerned 等语义状态
- *    回落到最接近的 clip，不额外造空动作。
+ * 3. 模型自带 9 段 clip（Idle_Breathing/Blink/Listen/Think/Speak/Greet/
+ *    Gentle_Smile/Concerned/Nod），语义状态回落到最接近的一段，不额外造空动作。
  */
 const STATE_CLIP = {
-  idle: 'idle',
-  listening: 'listening',
-  thinking: 'thinking',
-  speaking: 'speaking',
-  alert: 'alert',
-  reminding: 'alert',
-  confirmed: 'idle',
-  concerned: 'listening',
-  emergency: 'alert'
+  idle: 'Idle_Breathing',
+  listening: 'Listen',
+  thinking: 'Think',
+  speaking: 'Speak',
+  alert: 'Concerned',
+  reminding: 'Nod',
+  confirmed: 'Gentle_Smile',
+  concerned: 'Concerned',
+  emergency: 'Concerned'
 }
 
 /** 表情 → 形态键权重（模型无对应形态键时自动跳过） */
 const EXPRESSION_MORPH = {
   neutral: {},
-  smile: { Mouth_Smile: 1 },
-  happy: { Mouth_Smile: 1, Brow_Raise: 0.35 },
-  concerned: { Brow_Raise: 0.7 },
-  alert: { Brow_Raise: 0.5 }
+  smile: { Smile: 1 },
+  happy: { Smile: 1, Brow_Raise_L: 0.35, Brow_Raise_R: 0.35 },
+  concerned: { Brow_Frown: 0.7 },
+  alert: { Brow_Raise_L: 0.5, Brow_Raise_R: 0.5 }
 }
 
 export class AnimationController {
@@ -99,7 +99,7 @@ export class AnimationController {
   }
 
   setBlink(value) {
-    this.setMorph('Blink', Math.min(1, Math.max(0, Number(value) || 0)))
+    this.setMorph('Blink_Both', Math.min(1, Math.max(0, Number(value) || 0)))
   }
 
   setMorph(name, value) {

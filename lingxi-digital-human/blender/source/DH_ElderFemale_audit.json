@@ -1,0 +1,258 @@
+{
+  "file": "e:\\ICT\\Medical\\lingxi-digital-human\\blender\\source\\DH_ElderFemale.blend",
+  "objects": [
+    {
+      "name": "DH_ElderFemale",
+      "type": "MESH",
+      "vertices": 8128,
+      "faces": 8578,
+      "triangles": 16132,
+      "uv_layers": [
+        "UVMap"
+      ],
+      "dimensions": [
+        0.5659630298614502,
+        0.434775710105896,
+        1.649999976158142
+      ],
+      "location": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rotation_mode": "XYZ",
+      "shape_keys": [
+        "Basis",
+        "Mouth_Open",
+        "Mouth_Smile",
+        "Blink",
+        "Brow_Raise"
+      ],
+      "materials": [
+        "DH_Skin",
+        "DH_EyeWhite",
+        "DH_Eye",
+        "DH_Cheek",
+        "DH_Hair",
+        "DH_Frame",
+        "DH_Cardigan",
+        "DH_Shirt",
+        "DH_Pants",
+        "DH_Shoe"
+      ],
+      "armature_bones": null,
+      "parent": null
+    }
+  ],
+  "materials": [
+    {
+      "name": "DH_Cardigan",
+      "nodes": {
+        "BSDF_PRINCIPLED": [
+          "Principled BSDF"
+        ],
+        "OUTPUT_MATERIAL": [
+          "Material Output"
+        ]
+      },
+      "uv_nodes": [],
+      "texture_nodes": [],
+      "pbr": [],
+      "alpha_blend_method": "HASHED"
+    },
+    {
+      "name": "DH_Cheek",
+      "nodes": {
+        "BSDF_PRINCIPLED": [
+          "Principled BSDF"
+        ],
+        "OUTPUT_MATERIAL": [
+          "Material Output"
+        ]
+      },
+      "uv_nodes": [],
+      "texture_nodes": [],
+      "pbr": [],
+      "alpha_blend_method": "HASHED"
+    },
+    {
+      "name": "DH_Eye",
+      "nodes": {
+        "BSDF_PRINCIPLED": [
+          "Principled BSDF"
+        ],
+        "OUTPUT_MATERIAL": [
+          "Material Output"
+        ]
+      },
+      "uv_nodes": [],
+      "texture_nodes": [],
+      "pbr": [],
+      "alpha_blend_method": "HASHED"
+    },
+    {
+      "name": "DH_EyeWhite",
+      "nodes": {
+        "BSDF_PRINCIPLED": [
+          "Principled BSDF"
+        ],
+        "OUTPUT_MATERIAL": [
+          "Material Output"
+        ]
+      },
+      "uv_nodes": [],
+      "texture_nodes": [],
+      "pbr": [],
+      "alpha_blend_method": "HASHED"
+    },
+    {
+      "name": "DH_Frame",
+      "nodes": {
+        "BSDF_PRINCIPLED": [
+          "Principled BSDF"
+        ],
+        "OUTPUT_MATERIAL": [
+          "Material Output"
+        ]
+      },
+      "uv_nodes": [],
+      "texture_nodes": [],
+      "pbr": [],
+      "alpha_blend_method": "HASHED"
+    },
+    {
+      "name": "DH_Hair",
+      "nodes": {
+        "BSDF_PRINCIPLED": [
+          "Principled BSDF"
+        ],
+        "OUTPUT_MATERIAL": [
+          "Material Output"
+        ]
+      },
+      "uv_nodes": [],
+      "texture_nodes": [],
+      "pbr": [],
+      "alpha_blend_method": "HASHED"
+    },
+    {
+      "name": "DH_Pants",
+      "nodes": {
+        "BSDF_PRINCIPLED": [
+          "Principled BSDF"
+        ],
+        "OUTPUT_MATERIAL": [
+          "Material Output"
+        ]
+      },
+      "uv_nodes": [],
+      "texture_nodes": [],
+      "pbr": [],
+      "alpha_blend_method": "HASHED"
+    },
+    {
+      "name": "DH_Shirt",
+      "nodes": {
+        "BSDF_PRINCIPLED": [
+          "Principled BSDF"
+        ],
+        "OUTPUT_MATERIAL": [
+          "Material Output"
+        ]
+      },
+      "uv_nodes": [],
+      "texture_nodes": [],
+      "pbr": [],
+      "alpha_blend_method": "HASHED"
+    },
+    {
+      "name": "DH_Shoe",
+      "nodes": {
+        "BSDF_PRINCIPLED": [
+          "Principled BSDF"
+        ],
+        "OUTPUT_MATERIAL": [
+          "Material Output"
+        ]
+      },
+      "uv_nodes": [],
+      "texture_nodes": [],
+      "pbr": [],
+      "alpha_blend_method": "HASHED"
+    },
+    {
+      "name": "DH_Skin",
+      "nodes": {
+        "BSDF_PRINCIPLED": [
+          "Principled BSDF"
+        ],
+        "OUTPUT_MATERIAL": [
+          "Material Output"
+        ]
+      },
+      "uv_nodes": [],
+      "texture_nodes": [],
+      "pbr": [],
+      "alpha_blend_method": "HASHED"
+    }
+  ],
+  "actions": [
+    {
+      "name": "alert",
+      "frame_range": [
+        1.0,
+        20.0
+      ],
+      "fcurves": 3,
+      "slots": [
+        "KEKey"
+      ]
+    },
+    {
+      "name": "idle",
+      "frame_range": [
+        1.0,
+        48.0
+      ],
+      "fcurves": 2,
+      "slots": [
+        "KEKey"
+      ]
+    },
+    {
+      "name": "listening",
+      "frame_range": [
+        1.0,
+        60.0
+      ],
+      "fcurves": 1,
+      "slots": [
+        "KEKey"
+      ]
+    },
+    {
+      "name": "speaking",
+      "frame_range": [
+        1.0,
+        40.0
+      ],
+      "fcurves": 1,
+      "slots": [
+        "KEKey"
+      ]
+    },
+    {
+      "name": "thinking",
+      "frame_range": [
+        1.0,
+        60.0
+      ],
+      "fcurves": 1,
+      "slots": [
+        "KEKey"
+      ]
+    }
+  ],
+  "images": [],
+  "total_triangles": 16132
+}

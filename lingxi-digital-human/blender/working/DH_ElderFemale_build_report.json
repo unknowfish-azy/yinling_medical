@@ -1,0 +1,51 @@
+{
+  "materials": [
+    "MAT_DH_Skin",
+    "MAT_DH_EyeWhite",
+    "MAT_DH_Iris",
+    "MAT_DH_Cheek",
+    "MAT_DH_Hair",
+    "MAT_DH_Accessory",
+    "MAT_DH_Cloth_Teal",
+    "MAT_DH_Cloth",
+    "MAT_DH_Shoe"
+  ],
+  "shape_keys": [
+    "Basis",
+    "Mouth_Open",
+    "Smile",
+    "Blink_Both",
+    "Blink_L",
+    "Blink_R",
+    "Brow_Raise_L",
+    "Brow_Raise_R",
+    "Brow_Frown",
+    "Mouth_Wide",
+    "Mouth_O",
+    "Mouth_Close",
+    "Cheek_Raise",
+    "Jaw_Open"
+  ],
+  "actions": [
+    "Blink",
+    "Concerned",
+    "Gentle_Smile",
+    "Greet",
+    "Idle_Breathing",
+    "Listen",
+    "Nod",
+    "Speak",
+    "Think"
+  ],
+  "triangles": 16132,
+  "vertices": 8128,
+  "uv_layers": [
+    "UVMap"
+  ],
+  "dimensions": [
+    0.5659630298614502,
+    0.434775710105896,
+    1.649999976158142
+  ],
+  "glb": "e:\\ICT\\Medical\\lingxi-digital-human\\blender\\working\\export\\DH_ElderFemale.glb"
+}

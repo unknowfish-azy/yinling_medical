@@ -21,10 +21,15 @@ const STATES = [
 
 const state = ref('idle')
 const clips = ref([])
+const currentClip = ref('')
 const unsupported = ref('')
 
 function onReady(payload) {
   clips.value = payload.clips || []
+}
+
+function onClip(name) {
+  currentClip.value = name
 }
 
 function onUnsupported(message) {
@@ -45,6 +50,7 @@ function onUnsupported(message) {
         :src="MODEL"
         :state="state"
         @ready="onReady"
+        @clip="onClip"
         @unsupported="onUnsupported"
       />
       <p v-else class="warn">3D 形象打不开（{{ unsupported }}），请换设备或稍后再试。</p>
@@ -65,7 +71,8 @@ function onUnsupported(message) {
       </div>
       <p class="meta">
         当前：{{ STATES.find((s) => s.key === state)?.label }}
-        <template v-if="clips.length"> · 动作：{{ clips.join(' / ') }}</template>
+        <template v-if="currentClip"> · 动作：{{ currentClip }}</template>
+        <template v-else> · 动作：模型自带 {{ clips.length }} 段</template>
       </p>
     </section>
   </main>

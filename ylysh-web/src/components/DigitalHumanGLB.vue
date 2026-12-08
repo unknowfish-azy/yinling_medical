@@ -5,7 +5,8 @@
  * 与 Avatar3D 的关系：这个是「外部模型优先」，Avatar3D 是程序化兜底。
  * GLB 加载失败 → emit `unsupported`，父级可以退回 Avatar3D，不能留白板。
  *
- * 动画来源是模型自带的 5 个 clip（idle/listening/speaking/thinking/alert），
+ * 动画来源是模型自带的 9 个 clip（Idle_Breathing/Blink/Listen/Think/Speak/
+ * Greet/Gentle_Smile/Concerned/Nod），这里只把外部语义状态映射过去；
  * 口型不靠 clip，靠 `useLipSync` 的张嘴量直接驱动 Mouth_Open 形态键——
  * 和 2D 形象读同一份音量，避免「两套嘴」。
  *
@@ -38,16 +39,24 @@ const props = defineProps({
   state: { type: String, default: 'idle' }
 })
 
-const emit = defineEmits(['unsupported', 'ready'])
+const emit = defineEmits(['unsupported', 'ready', 'clip'])
+
+/** 语义状态 → 模型 clip 名（与 animationController.STATE_CLIP 保持一致） */
+const STATE_CLIP = {
+  idle: 'Idle_Breathing',
+  listening: 'Listen',
+  speaking: 'Speak',
+  thinking: 'Think',
+  alert: 'Concerned'
+}
 
 const host = ref(null)
 const failed = ref(false)
 
 const MORPH = {
   mouthOpen: 'Mouth_Open',
-  mouthSmile: 'Mouth_Smile',
-  blink: 'Blink',
-  brow: 'Brow_Raise'
+  mouthSmile: 'Smile',
+  blink: 'Blink_Both'
 }
 
 let renderer = null
@@ -99,13 +108,14 @@ function clearMorphs() {
 }
 
 function play(name) {
-  if (!mixer || !clips[name]) return
   const next = clips[name]
+  if (!mixer || !next) return
   if (current === next) return
   if (current) current.fadeOut(0.25).stop()
   next.reset().fadeIn(0.25).play()
   next.setLoop(LoopRepeat, Infinity)
   current = next
+  emit('clip', name)
 }
 
 /** reduced-motion 下不播 clip，只保留口型；其余状态交给模型自带 clip */
@@ -120,7 +130,7 @@ function applyState(state) {
     clearMorphs()
     return
   }
-  play(state)
+  play(STATE_CLIP[state] || STATE_CLIP.idle)
 }
 
 function tick(ts) {
