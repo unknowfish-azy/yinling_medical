@@ -77,12 +77,17 @@ public class GlobalExceptionHandler {
 
     /**
      * 缺少参数、参数类型错误、请求体无法解析等客户端错误。
+     * <p>
+     * 返回真实 400：这类错误是调用方造成的，若回 200 + {@code code:1}，
+     * 监控与部署校验（V09 非法 JSON 必须被拒绝）只能看到「成功」，
+     * 无法把参数错误与服务端故障区分开。
      */
     @ExceptionHandler({
             MissingServletRequestParameterException.class,
             MethodArgumentTypeMismatchException.class,
             HttpMessageNotReadableException.class
     })
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Result<Void> handleBadRequest(Exception exception) {
         log.warn("请求参数错误：{}", exception.getMessage());
         return Result.fail("请求参数格式不正确，请检查后重试");
