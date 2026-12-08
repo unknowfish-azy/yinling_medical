@@ -107,6 +107,10 @@ vi.mock('../src/components/GuardianAvatar.vue', () => ({
   }
 }))
 
+// 数字伙伴的 3D 形象是异步组件，冷启动首个用例会等 three.js 真正加载才降级到 2D；
+// 这里提前加载一次，让所有用例都在微任务内走完「3D 不可用 → 回退 2D」
+await import('../src/components/Avatar3D.vue')
+
 const GuardianSpace = (await import('../src/views/GuardianSpace.vue')).default
 const GuardianAvatar = (await import('../src/components/GuardianAvatar.vue')).default
 
@@ -263,7 +267,8 @@ describe('数字守护空间 · 用药确认', () => {
     await wrapper.find('.g-layer-primary').trigger('click')
     await flushPromises()
 
-    expect(api.confirmVoiceText).toHaveBeenCalledWith(101, '我吃药了')
+    // 第三参是 silent=false，第四参是本次确认的幂等键
+    expect(api.confirmVoiceText).toHaveBeenCalledWith(101, '我吃药了', false, expect.any(String))
     expect(wrapper.find('.g-layer').exists()).toBe(false)
     expect(wrapper.find('.g-bubble').text()).toContain('已经帮您记录了')
     expect(wrapper.find('.g-toast').text()).toContain('二甲双胍缓释片 已确认服用')
@@ -530,6 +535,94 @@ describe('数字守护空间 · 语音问答', () => {
     speechMock.speaking.value = true
     await nextTick()
     expect(wrapper.findComponent(GuardianAvatar).props('status')).toBe('speaking')
+    wrapper.unmount()
+  })
+})
+
+describe('数字守护空间 · 居民反馈链路', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    installGuardianApiDefaults(api, authMock, {
+      pending: createPendingRecord(),
+      todayPlans: createTodayPlans({ total: 3, taken: 1, remaining: 2 }),
+      nurseContext: createNurseContext({ greeting: '早上好' })
+    })
+    vi.spyOn(ElMessage, 'warning').mockImplementation(() => {})
+    vi.spyOn(ElMessage, 'success').mockImplementation(() => {})
+    vi.spyOn(ElMessage, 'info').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('居民说「我吃药了」走确认接口而非问答，并回显到三层视图', async () => {
+    const wrapper = await mountSpace()
+
+    speechMock.handlers.onResult('我吃药了', true)
+    await flushPromises()
+
+    expect(api.confirmVoiceText).toHaveBeenCalledTimes(1)
+    expect(api.confirmVoiceText.mock.calls[0][1]).toBe('我吃药了')
+    expect(api.nurseChat).not.toHaveBeenCalled()
+    const feedback = wrapper.find('.g-twin-feedback')
+    expect(feedback.text()).toContain('我吃药了')
+    expect(feedback.text()).toContain('用户报告已记录 · 待核实')
+    expect(feedback.text()).toContain('用药状态')
+  })
+
+  it('居民说「我没吃药」按未服药反馈走确认接口，不绕进问答', async () => {
+    const wrapper = await mountSpace()
+
+    speechMock.handlers.onResult('我没吃药', true)
+    await flushPromises()
+
+    expect(api.confirmVoiceText).toHaveBeenCalledTimes(1)
+    expect(api.confirmVoiceText.mock.calls[0][1]).toBe('我没吃药')
+    expect(api.nurseChat).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('确认在途时重复点击只提交一次', async () => {
+    let resolveConfirm
+    api.confirmVoiceText.mockReturnValue(new Promise((resolve) => {
+      resolveConfirm = resolve
+    }))
+    const wrapper = await mountSpace()
+
+    await wrapper.find('.g-key-med').trigger('click')
+    await wrapper.find('.g-layer-primary').trigger('click')
+    await nextTick()
+    await wrapper.find('.g-layer-primary').trigger('click')
+    await wrapper.find('.g-layer-med').trigger('click')
+
+    expect(api.confirmVoiceText).toHaveBeenCalledTimes(1)
+
+    resolveConfirm({ code: 0 })
+    await flushPromises()
+    wrapper.unmount()
+  })
+
+  it('网络异常后重试复用同一个幂等键，避免重复入账', async () => {
+    api.confirmVoiceText
+      .mockRejectedValueOnce(createNetworkError('网络不太顺，请再按一次。'))
+      .mockResolvedValue({ code: 0, data: { record: { id: 101 }, applied: true } })
+    const wrapper = await mountSpace()
+
+    await wrapper.find('.g-key-med').trigger('click')
+    await wrapper.find('.g-layer-primary').trigger('click')
+    await flushPromises()
+
+    // 失败要给明确提示，并保留确认层让老人重试
+    expect(wrapper.find('.confirm-error').text()).toContain('网络不太顺')
+    expect(wrapper.find('.g-layer').exists()).toBe(true)
+
+    await wrapper.find('.g-layer-primary').trigger('click')
+    await flushPromises()
+
+    expect(api.confirmVoiceText).toHaveBeenCalledTimes(2)
+    expect(api.confirmVoiceText.mock.calls[1][3]).toBe(api.confirmVoiceText.mock.calls[0][3])
+    expect(wrapper.find('.g-layer').exists()).toBe(false)
     wrapper.unmount()
   })
 })
@@ -950,7 +1043,7 @@ describe('数字守护空间 · 多人群守护模式', () => {
     expect(cards.map((card) => card.find('h2').text())).toEqual(['个体状态', '环境与设备', '照护关系'])
     expect(wrapper.find('.g-twin').text()).toContain('未接入设备 · 不推断未采集数据')
     expect(wrapper.find('.g-twin').text()).toContain('今日 3 次 · 已确认 1 次 · 剩余 2 次')
-    expect(wrapper.find('.g-twin').text()).toContain('家属已连接')
+    expect(wrapper.find('.g-twin').text()).toContain('守护服务已连接（服务可达）')
     wrapper.unmount()
   })
 
@@ -966,7 +1059,7 @@ describe('数字守护空间 · 多人群守护模式', () => {
     await wrapper.find('.g-layer-primary').trigger('click')
     await flushPromises()
 
-    expect(api.confirmVoiceText).toHaveBeenCalledWith(101, '我吃好了')
+    expect(api.confirmVoiceText).toHaveBeenCalledWith(101, '我吃好了', false, expect.any(String))
     wrapper.unmount()
   })
 

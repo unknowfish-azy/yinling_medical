@@ -29,7 +29,6 @@ import { getNurseContext, nurseChat } from '../api/elderNurse'
 import { triggerSos } from '../api/emergency'
 import { clearElderAuth } from '../utils/auth'
 import { useSpeech } from '../composables/useSpeech'
-import { newIdempotencyKey } from '../utils/idempotency'
 import { isMedicationNegation, isMedicationQuestion } from '../utils/nurseText'
 import { useCareSubject } from '../composables/useCareSubject'
 
@@ -164,30 +163,47 @@ function openConfirm() {
     bubbleText.value = '现在没有待确认的用药提醒，等下一顿到了我会提醒您。'
     return
   }
+  confirmError.value = ''
   confirmOpen.value = true
 }
 
-async function confirmMedicine() {
+async function confirmMedicine(text) {
   if (!pending.value || confirmBusy.value) return
+  const targetId = pending.value.id
+  const content = (text || mode.value.actions.confirm.command).trim()
   confirmBusy.value = true
+  confirmError.value = ''
   try {
-    const body = await confirmVoiceText(pending.value.id, mode.value.actions.confirm.command)
+    // 第三个参数是 silent（是否静默错误），幂等键必须放第四个，否则会被当成 silent
+    const body = await confirmVoiceText(targetId, content, false, ensureConfirmIdempotencyKey(targetId))
     if (body?.code === 0) {
       confirmedText.value = `${pending.value.medicineName} 已确认服用`
-      window.setTimeout(() => {
+      if (confirmedTextTimer) window.clearTimeout(confirmedTextTimer)
+      confirmedTextTimer = window.setTimeout(() => {
         confirmedText.value = ''
       }, 4000)
       bubbleText.value = '好的，已经帮您记录了。有不舒服随时叫我。'
       confirmOpen.value = false
+      markUpdated()
+      feedbackState.value = {
+        text: content,
+        statusText: '用户报告已记录 · 待核实',
+        source: '居民用户反馈',
+        time: updatedAt.value,
+        scene: '用药状态'
+      }
       if (voiceOn.value) speak(bubbleText.value)
       await Promise.all([loadPending(), loadToday()])
     } else {
-      bubbleText.value = body?.message || '这次没有确认成功，请再按一次。'
-      ElMessage.warning(bubbleText.value)
+      confirmError.value = body?.message || '这次没有确认成功，请再按一次。'
+      bubbleText.value = confirmError.value
+      ElMessage.warning(confirmError.value)
     }
   } catch (error) {
-    bubbleText.value = error?.friendlyMessage || '网络不太顺，请再按一次。'
-    ElMessage.warning(bubbleText.value)
+    confirmError.value = error?.friendlyMessage || '网络不太顺，请再按一次。'
+    if (!error?.response) online.value = false
+    bubbleText.value = confirmError.value
+    ElMessage.warning(confirmError.value)
   } finally {
     confirmBusy.value = false
   }
@@ -213,6 +229,7 @@ async function loadToday() {
 const sosArmed = ref(false)
 const sosBusy = ref(false)
 let sosTimer = null
+let confirmedTextTimer = null
 
 function requestSos() {
   if (sosBusy.value) return
@@ -255,7 +272,30 @@ async function sendSos() {
 
 /* ---------------- 语音问答 ---------------- */
 const chatBusy = ref(false)
-const sessionId = computed(() => `guardian-${elderId.value || 'unknown'}-${Date.now()}`)
+const sessionId = ref(`guardian-${elderId.value || 'unknown'}-${Date.now()}`)
+// 「我吃药了」优先按打卡处理，避免居民反馈被当成普通问答
+const SPEECH_CONFIRM_PATTERN = /(吃|服)(药|用)?(了|过|完|啦)/
+/** 居民反馈状态：前端展示层映射，不代表后端数字孪生状态 */
+const feedbackState = ref({ text: '', statusText: '', source: '', time: '', scene: '' })
+
+function newIdempotencyKey() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2, 10)}`
+}
+
+// 幂等键按「待确认记录」稳定：网络超时后重试复用同一个键，
+// 后端据此识别为同一次提交，避免重复入账；换到新的一条记录才换键。
+const confirmIdempotencyKey = ref('')
+let confirmIdempotencyRecordId = null
+function ensureConfirmIdempotencyKey(recordId) {
+  if (confirmIdempotencyRecordId !== recordId || !confirmIdempotencyKey.value) {
+    confirmIdempotencyRecordId = recordId
+    confirmIdempotencyKey.value = newIdempotencyKey()
+  }
+  return confirmIdempotencyKey.value
+}
 
 function toggleVoiceChat() {
   if (chatBusy.value) return
@@ -270,6 +310,19 @@ function toggleVoiceChat() {
 async function sendQuestion(text) {
   const content = (text || interimText.value || '').trim()
   if (!content || chatBusy.value) return
+  // 居民反馈路由：有待确认记录时，明确说「我吃药了」/否定句直接走确认接口，
+  // 避免居民反馈被当成普通问答，保证反馈内容与用药场景映射一致。
+  const negation = isMedicationNegation(content)
+  const isQuestion = isMedicationQuestion(content)
+  if (pending.value && (negation || (!isQuestion && SPEECH_CONFIRM_PATTERN.test(content)))) {
+    chatBusy.value = true
+    try {
+      await confirmMedicine(content)
+    } finally {
+      chatBusy.value = false
+    }
+    return
+  }
   chatBusy.value = true
   bubbleText.value = `您问的是：${content}`
   try {
@@ -303,7 +356,7 @@ onMounted(async () => {
   await refreshAll()
   // 老人端常开：待确认记录轮询更新，弱网下比长连接稳
   pollTimer = window.setInterval(async () => {
-    if (document.hidden || confirmOpen.value) return
+    if (document.hidden || confirmOpen.value || confirmBusy.value) return
     const reachable = await loadPending(true)
     online.value = reachable
     markUpdated()
@@ -313,6 +366,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   if (pollTimer) window.clearInterval(pollTimer)
   if (sosTimer) window.clearTimeout(sosTimer)
+  if (confirmedTextTimer) window.clearTimeout(confirmedTextTimer)
   stopVoiceInput()
   stopSpeak()
 })
@@ -420,6 +474,12 @@ function logout() {
         <article class="g-twin-card">
           <h2>个体状态</h2>
           <p>今日 {{ todaySummary.total }} 次 · 已确认 {{ todaySummary.taken }} 次 · 剩余 {{ todaySummary.remaining }} 次</p>
+          <p v-if="feedbackState.text" class="g-twin-feedback">
+            反馈：{{ feedbackState.text }} · {{ feedbackState.statusText }}
+            <span class="g-twin-meta">场景：{{ feedbackState.scene }} · 来源：{{ feedbackState.source }} · {{ feedbackState.time }}</span>
+          </p>
+          <p v-else class="g-twin-meta">暂无居民反馈</p>
+          <p class="g-twin-meta">数据来源：用药计划与确认记录 · 页面刷新 {{ updatedAt }}</p>
         </article>
         <article class="g-twin-card">
           <h2>环境与设备</h2>
@@ -431,9 +491,12 @@ function logout() {
         </article>
         <article class="g-twin-card">
           <h2>照护关系</h2>
-          <p>{{ online ? `${mode.careChannelLabel}已连接` : `${mode.careChannelLabel}离线 · 紧急情况请拨打 120` }}</p>
+          <p>{{ online ? '守护服务已连接（服务可达）' : '守护服务连接中断 · 紧急情况请拨打 120' }}</p>
+          <p class="g-twin-meta">状态来源：服务端连通性检测 · 页面刷新 {{ updatedAt }}</p>
         </article>
       </section>
+
+      <p class="g-twin-note">三层视图为前端展示层：环境与设备未接入采集，居民反馈为自述状态、待核实，均不推断未采集数据。</p>
 
       <p v-if="modeNote" class="g-mode-note">{{ modeNote }}</p>
 
@@ -453,8 +516,9 @@ function logout() {
         <h2 id="g-confirm-title">{{ mode.actions.confirm.title }}</h2>
         <p class="g-layer-med">{{ pending?.medicineName }}</p>
         <p class="g-layer-dose">{{ pending?.dosage }} · {{ pending?.remindTime }} 的提醒</p>
+        <p v-if="confirmError" class="confirm-error">{{ confirmError }}</p>
         <div class="g-layer-actions">
-          <button type="button" class="g-layer-primary" :disabled="confirmBusy" @click="confirmMedicine">
+          <button type="button" class="g-layer-primary" :disabled="confirmBusy" @click="confirmMedicine()">
             {{ confirmBusy ? '正在确认…' : mode.actions.confirm.primary }}
           </button>
           <button type="button" class="g-layer-ghost" :disabled="confirmBusy" @click="confirmOpen = false">
@@ -690,6 +754,41 @@ function logout() {
   font-size: 16px;
   line-height: 1.5;
   color: #e6fff8;
+}
+
+.g-twin-card p.g-twin-feedback {
+  font-size: 14px;
+}
+
+.g-twin-card p.g-twin-meta {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #9fc4bc;
+}
+
+.g-twin-meta {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #9fc4bc;
+}
+
+.g-twin-note {
+  width: 100%;
+  max-width: 860px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #9fc4bc;
+}
+
+.confirm-error {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ffb4a3;
 }
 
 .g-mode-note {
