@@ -9,11 +9,14 @@
  * 数据全部来自既有接口（待确认记录、今日计划、数字健康助手情境），不新增后端、不动数据库；
  * 没有待确认记录时不展示任何「已服药」结论，数据来源与更新时间常驻可见。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import GuardianAvatar from '../components/GuardianAvatar.vue'
 import StateBlock from '../components/StateBlock.vue'
+
+// 数字人：3D 优先，WebGL 不可用时整体回退到 2D 形象
+const Avatar3D = defineAsyncComponent(() => import('../components/Avatar3D.vue'))
 import {
   DEFAULT_CARE_MODE,
   getCareMode,
@@ -26,6 +29,8 @@ import { getNurseContext, nurseChat } from '../api/elderNurse'
 import { triggerSos } from '../api/emergency'
 import { clearElderAuth } from '../utils/auth'
 import { useSpeech } from '../composables/useSpeech'
+import { newIdempotencyKey } from '../utils/idempotency'
+import { isMedicationNegation, isMedicationQuestion } from '../utils/nurseText'
 import { useCareSubject } from '../composables/useCareSubject'
 
 const router = useRouter()
@@ -116,11 +121,23 @@ const effectiveAvatarState = computed(() => {
   return 'idle'
 })
 
+// 3D 不可用标记：Avatar3D 拿不到 WebGL 上下文时会 emit unsupported
+const avatar3dOk = ref(true)
+
+// L2 状态映射：把真实业务状态映射为数字人状态
+// 离线 → idle（不做主动动作）；呼救 → speaking + 红色告警环；其余沿用语音流程状态
+const avatarState = computed(() => {
+  if (!online.value) return 'idle'
+  if (sosArmed.value) return 'speaking'
+  return effectiveAvatarState.value
+})
+
 /* ---------------- 用药确认 ---------------- */
 const pending = ref(null)
 const confirmOpen = ref(false)
 const confirmBusy = ref(false)
 const confirmedText = ref('')
+const confirmError = ref('')
 
 async function loadPending(silent = true) {
   try {
@@ -343,9 +360,17 @@ function logout() {
     </header>
 
     <main class="g-main">
-      <section class="g-stage">
-        <!-- 数字伙伴：Gemini 生成的 3D 照护助手形象，状态随语音流程与呼救状态切换 -->
+      <section class="g-stage" :class="{ 'is-alert': sosArmed, 'is-offline': !online }">
+        <!-- 数字伙伴：3D 优先，WebGL 不可用时回退 2D；状态随语音流程、呼救与网络状态切换 -->
+        <Avatar3D
+          v-if="avatar3dOk"
+          :size="216"
+          :state="avatarState"
+          role="communicate"
+          @unsupported="avatar3dOk = false"
+        />
         <GuardianAvatar
+          v-else
           :size="216"
           :status="sosArmed ? 'alert' : effectiveAvatarState"
           label="灵犀守护照护助手"
@@ -592,6 +617,15 @@ function logout() {
   align-items: center;
   gap: 10px;
   margin-top: 8px;
+}
+
+/* 3D 数字人状态映射：呼救红色告警环、离线降饱和（不新增动画，遵守 prefers-reduced-motion） */
+.g-stage.is-alert :deep(canvas) {
+  filter: drop-shadow(0 0 16px rgba(207, 63, 82, 0.8));
+}
+
+.g-stage.is-offline :deep(canvas) {
+  filter: grayscale(0.7) opacity(0.7);
 }
 
 .g-state {
