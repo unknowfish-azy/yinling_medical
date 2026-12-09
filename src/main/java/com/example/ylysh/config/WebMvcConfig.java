@@ -34,7 +34,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
             "/api/auth/elder/login",
             "/api/community/auth/login",
             "/api/admin/auth/login",
-            // SSE 使用 EventSource，无法自定义请求头，改由接口内部手动校验 query 中的 token
+            // SSE 使用 EventSource，无法自定义请求头，改由接口内部校验一次性订阅票据
             "/api/events/**"
     };
 
@@ -43,7 +43,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(authInterceptor)
-                .addPathPatterns("/api/**")
+                .addPathPatterns("/api/**", "/acapi/**")
                 .excludePathPatterns(PUBLIC_API_PATHS);
     }
 

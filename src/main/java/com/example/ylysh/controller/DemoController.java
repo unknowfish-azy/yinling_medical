@@ -18,6 +18,7 @@ import com.example.ylysh.service.LocationService;
 import com.example.ylysh.service.MedicationPlanService;
 import com.example.ylysh.service.VoiceRecordService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -33,7 +34,10 @@ import java.util.Map;
 /**
  * 演示辅助接口：现场演示时可一键模拟呼救、重置今日打卡数据，
  * 避免手动改数据库，也方便反复演示老人端确认流程。
+ * <p>
+ * 仅在 dev/eval 环境注册，生产（prod）不加载该控制器，避免演示接口残留为破坏性入口。
  */
+@Profile({"dev", "eval"})
 @RestController
 @RequestMapping("/api/demo")
 @RequiredArgsConstructor

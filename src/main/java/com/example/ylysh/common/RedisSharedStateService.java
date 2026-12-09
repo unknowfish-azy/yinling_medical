@@ -43,4 +43,43 @@ public class RedisSharedStateService implements SharedStateService {
             return true;
         }
     }
+
+    @Override
+    public void put(String key, String value, long ttlMillis) {
+        if (key == null || key.isBlank() || value == null || ttlMillis <= 0) {
+            return;
+        }
+        try {
+            redisTemplate.opsForValue().set(key, value, Duration.ofMillis(ttlMillis));
+        } catch (Exception e) {
+            log.warn("Redis 写入短时效状态失败 key={}：{}", key, e.getMessage());
+        }
+    }
+
+    @Override
+    public String get(String key) {
+        if (key == null) {
+            return null;
+        }
+        try {
+            return redisTemplate.opsForValue().get(key);
+        } catch (Exception e) {
+            log.warn("Redis 读取短时效状态失败 key={}：{}", key, e.getMessage());
+            return null;
+        }
+    }
+
+    @Override
+    public boolean delete(String key) {
+        if (key == null) {
+            return false;
+        }
+        try {
+            Boolean deleted = redisTemplate.delete(key);
+            return Boolean.TRUE.equals(deleted);
+        } catch (Exception e) {
+            log.warn("Redis 删除短时效状态失败 key={}：{}", key, e.getMessage());
+            return false;
+        }
+    }
 }

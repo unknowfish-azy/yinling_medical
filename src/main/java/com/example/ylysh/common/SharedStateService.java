@@ -22,6 +22,23 @@ public interface SharedStateService {
     default void cleanup(long idleMillis) {
     }
 
+    /**
+     * 写入带过期时间的键值（用于一次性订阅票据等短时效状态）。
+     * 默认空实现：不支持该能力的共享状态后端直接忽略。
+     */
+    default void put(String key, String value, long ttlMillis) {
+    }
+
+    /** 读取键值；不存在或已过期返回 null */
+    default String get(String key) {
+        return null;
+    }
+
+    /** 删除键；返回是否删除成功 */
+    default boolean delete(String key) {
+        return false;
+    }
+
     /** 当前跟踪的 key 数量，用于运维观测 */
     default int size() {
         return 0;

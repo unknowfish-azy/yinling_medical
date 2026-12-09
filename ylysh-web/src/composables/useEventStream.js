@@ -59,7 +59,18 @@ function scheduleReconnect() {
   retryDelay = Math.min(retryDelay * 2, 30000)
 }
 
-function connect() {
+async function fetchTicket() {
+  const res = await fetch(`${API_BASE}/api/events/ticket`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  })
+  if (!res.ok) {
+    throw new Error(`获取订阅票据失败：${res.status}`)
+  }
+  const body = await res.json()
+  return body?.data?.ticket || body?.ticket || null
+}
+
+async function connect() {
   const token = getToken()
   if (!token || typeof EventSource === 'undefined') {
     connected.value = false
@@ -67,7 +78,20 @@ function connect() {
   }
   if (source) return
 
-  const url = `${API_BASE}/api/events/subscribe?token=${encodeURIComponent(token)}`
+  // 长时效 JWT 不再进入 URL：先用 Authorization 头换取 60 秒有效的一次性票据
+  let ticket = null
+  try {
+    ticket = await fetchTicket()
+  } catch (error) {
+    connected.value = false
+    return
+  }
+  if (!ticket) {
+    connected.value = false
+    return
+  }
+
+  const url = `${API_BASE}/api/events/subscribe?ticket=${encodeURIComponent(ticket)}`
   source = new EventSource(url)
   source.addEventListener('connected', () => {
     connected.value = true

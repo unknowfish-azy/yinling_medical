@@ -28,6 +28,9 @@ public class EventStreamService {
     /** 单条连接最长存活 30 分钟，前端断线后按指数退避自动重连 */
     private static final long TIMEOUT_MILLIS = 30 * 60 * 1000L;
 
+    /** 单个账号最大并发订阅数，超出时淘汰最早连接，防止连接泄漏与重连风暴 */
+    private static final int MAX_SUBSCRIPTIONS_PER_USER = 5;
+
     /** 家属账号连接：family_user.id → emitters */
     private final Map<Long, List<SseEmitter>> familyEmitters = new ConcurrentHashMap<>();
 
@@ -84,6 +87,7 @@ public class EventStreamService {
     private SseEmitter subscribe(Map<Long, List<SseEmitter>> registry, Long userId, String role) {
         SseEmitter emitter = new SseEmitter(TIMEOUT_MILLIS);
         registry.computeIfAbsent(userId, key -> new CopyOnWriteArrayList<>()).add(emitter);
+        evictIfFull(registry, userId);
 
         emitter.onCompletion(() -> remove(registry, userId, emitter));
         emitter.onTimeout(() -> {
@@ -95,6 +99,22 @@ public class EventStreamService {
         // 立即回一条 connected，让前端确认链路已建立
         send(registry, userId, emitter, "connected", Map.of("userId", userId, "role", role));
         return emitter;
+    }
+
+    /** 超出单账号并发上限时淘汰最早连接，避免重连风暴与连接泄漏 */
+    private void evictIfFull(Map<Long, List<SseEmitter>> registry, Long userId) {
+        List<SseEmitter> list = registry.get(userId);
+        if (list == null) {
+            return;
+        }
+        while (list.size() > MAX_SUBSCRIPTIONS_PER_USER) {
+            SseEmitter oldest = list.remove(0);
+            try {
+                oldest.complete();
+            } catch (Exception ignored) {
+                // 连接已关闭，无需处理
+            }
+        }
     }
 
     private void publish(Map<Long, List<SseEmitter>> registry, Long userId, String event, Object data) {

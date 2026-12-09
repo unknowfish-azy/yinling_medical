@@ -15,6 +15,8 @@ public final class UserContext {
     public static final String ROLE_COMMUNITY = "community";
     /** 管理员角色：仅可访问管理后台接口 */
     public static final String ROLE_ADMIN = "admin";
+    /** 服务间调用身份：由服务令牌识别，无用户 ID */
+    public static final String ROLE_SERVICE = "service";
 
     private static final ThreadLocal<Long> USER_ID = new ThreadLocal<>();
     private static final ThreadLocal<String> ROLE = new ThreadLocal<>();

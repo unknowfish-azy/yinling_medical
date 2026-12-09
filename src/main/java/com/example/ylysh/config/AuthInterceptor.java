@@ -9,10 +9,12 @@ import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 /**
  * 校验请求头 Authorization: Bearer &lt;token&gt;，并按角色隔离家属端与老人端接口。
@@ -27,16 +29,27 @@ public class AuthInterceptor implements HandlerInterceptor {
     private static final String SOS_API = "/api/emergency/sos";
     /** IoT 设备上报接口：真实设备无用户令牌，按设备序列号识别身份 */
     private static final String IOT_REPORT_API = "/api/iot/report";
+    /** 验收通知接口：服务间调用或社区/管理员登录态，禁止匿名访问 */
+    private static final String ACCEPTANCE_API_PREFIX = "/acapi/acceptance-notify";
 
     private final JwtUtil jwtUtil;
     private final CommunityUserService communityUserService;
     private final AdminUserService adminUserService;
+
+    /** 验收通知服务间调用令牌；留空表示只接受社区/管理员登录态 */
+    @Value("${app.acceptance.service-token:${ACCEPTANCE_SERVICE_TOKEN:}}")
+    private String acceptanceServiceToken;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
+        }
+
+        // 验收通知接口独立鉴权：服务间令牌或社区/管理员登录态，绝不匿名放行
+        if (request.getRequestURI().startsWith(ACCEPTANCE_API_PREFIX)) {
+            return handleAcceptance(request, response);
         }
 
         // SOS 触发接口：设备端/老人端可匿名呼救，也允许携带令牌以便按归属校验。
@@ -139,6 +152,50 @@ public class AuthInterceptor implements HandlerInterceptor {
         if (UserContext.ROLE_FAMILY.equals(role) && elderApi) {
             return reject(response, 403, "该接口仅老人端可访问，请登录老人端");
         }
+        return true;
+    }
+
+    /**
+     * 验收通知接口鉴权：优先校验服务间令牌 {@code X-Acceptance-Token}；
+     * 未携带时回退到社区/管理员 Bearer 令牌，其他角色与匿名请求一律拒绝。
+     */
+    private boolean handleAcceptance(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String serviceToken = request.getHeader("X-Acceptance-Token");
+        if (serviceToken != null && acceptanceServiceToken != null && !acceptanceServiceToken.isBlank()
+                && MessageDigest.isEqual(
+                        serviceToken.getBytes(StandardCharsets.UTF_8),
+                        acceptanceServiceToken.getBytes(StandardCharsets.UTF_8))) {
+            UserContext.setRole(UserContext.ROLE_SERVICE);
+            return true;
+        }
+
+        String header = request.getHeader("Authorization");
+        if (header == null || !header.startsWith(BEARER_PREFIX)) {
+            return reject(response, 401, "验收通知接口需要服务间令牌或登录态");
+        }
+        Claims claims;
+        try {
+            claims = jwtUtil.parse(header.substring(BEARER_PREFIX.length()).trim());
+        } catch (Exception e) {
+            return reject(response, 401, "登录状态已过期，请重新登录");
+        }
+        String role = claims.get("role", String.class);
+        Long userId = Long.valueOf(claims.getSubject());
+        if (UserContext.ROLE_COMMUNITY.equals(role)) {
+            CommunityUser staff = communityUserService.getById(userId);
+            if (staff == null || Integer.valueOf(0).equals(staff.getStatus())) {
+                return reject(response, 401, "该社区账号已停用，请联系管理员");
+            }
+        } else if (UserContext.ROLE_ADMIN.equals(role)) {
+            AdminUser admin = adminUserService.getById(userId);
+            if (admin == null || Integer.valueOf(0).equals(admin.getStatus())) {
+                return reject(response, 401, "该管理员账号已停用，请重新登录");
+            }
+        } else {
+            return reject(response, 403, "验收通知接口仅社区/管理员可访问");
+        }
+        UserContext.setUserId(userId);
+        UserContext.setRole(role);
         return true;
     }
 

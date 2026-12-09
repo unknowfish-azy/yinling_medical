@@ -15,6 +15,9 @@ public class MemorySharedStateService implements SharedStateService {
 
     private final Map<String, Window> windows = new ConcurrentHashMap<>();
 
+    /** 短时效键值（一次性订阅票据等），过期后视为不存在 */
+    private final Map<String, Entry> entries = new ConcurrentHashMap<>();
+
     @Override
     public boolean tryAcquire(String key, int limit, long windowMillis) {
         if (key == null || key.isBlank() || limit <= 0) {
@@ -46,12 +49,51 @@ public class MemorySharedStateService implements SharedStateService {
         return windows.size();
     }
 
+    @Override
+    public void put(String key, String value, long ttlMillis) {
+        if (key == null || key.isBlank() || value == null || ttlMillis <= 0) {
+            return;
+        }
+        entries.put(key, new Entry(value, System.currentTimeMillis() + ttlMillis));
+    }
+
+    @Override
+    public String get(String key) {
+        if (key == null) {
+            return null;
+        }
+        Entry entry = entries.get(key);
+        if (entry == null) {
+            return null;
+        }
+        if (entry.expireAt <= System.currentTimeMillis()) {
+            entries.remove(key);
+            return null;
+        }
+        return entry.value;
+    }
+
+    @Override
+    public boolean delete(String key) {
+        return key != null && entries.remove(key) != null;
+    }
+
     private static class Window {
         private long start;
         private int count;
 
         private Window(long start) {
             this.start = start;
+        }
+    }
+
+    private static class Entry {
+        private final String value;
+        private final long expireAt;
+
+        private Entry(String value, long expireAt) {
+            this.value = value;
+            this.expireAt = expireAt;
         }
     }
 }

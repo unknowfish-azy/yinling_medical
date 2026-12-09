@@ -1484,10 +1484,25 @@ function handleWorkOrderEvent(payload) {
   }
 }
 
-function connectEvents() {
+async function connectEvents() {
   const token = getCommunityToken()
   if (!token || typeof EventSource === 'undefined') return
-  const url = `${API_BASE}/api/events/community/subscribe?token=${encodeURIComponent(token)}`
+  // EventSource 无法携带 Authorization 头，先用社区登录态换取 60 秒有效的一次性票据
+  let ticket = null
+  try {
+    const res = await fetch(`${API_BASE}/api/community/events/ticket`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    const body = await res.json()
+    ticket = body?.data?.ticket || body?.ticket
+  } catch {
+    ticket = null
+  }
+  if (!ticket) {
+    sseConnected.value = false
+    return
+  }
+  const url = `${API_BASE}/api/events/community/subscribe?ticket=${encodeURIComponent(ticket)}`
   eventSource = new EventSource(url)
   eventSource.addEventListener('connected', () => {
     sseConnected.value = true

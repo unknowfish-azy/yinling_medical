@@ -92,16 +92,6 @@ huawei:
     app-secret: ${HUAWEI_SMS_APP_SECRET:}
     sign-name: ${HUAWEI_SMS_SIGN_NAME:}
     template-id: ${HUAWEI_SMS_TEMPLATE_ID:}
-  # 验收通知（飞书自定义机器人）：Webhook + 签名校验 + 失败重试（≤3 次）
-  acceptance:
-    feishu:
-      webhook: ${FEISHU_ACCEPTANCE_WEBHOOK:}
-      secret: ${FEISHU_ACCEPTANCE_SECRET:}
-      enabled: ${FEISHU_ACCEPTANCE_ENABLED:false}
-      entry-base-url: ${ACCEPTANCE_ENTRY_BASE_URL:http://localhost:8080/acceptance/}
-      max-attempts: 3
-    # 验收逾期自动扫描（每小时一次），按需开启
-    overdue-scan-enabled: ${ACCEPTANCE_OVERDUE_SCAN_ENABLED:false}
 
 # IoT 设备上报签名：HMAC-SHA256 + 时间窗 + nonce 去重，本地联调可临时关闭
 iot:
@@ -301,6 +291,27 @@ springdoc:
 app:
   # 跨实例共享状态：memory-进程内（默认），redis-多副本共享限流配额
   shared-state: ${APP_SHARED_STATE:memory}
+  # 验收通知服务间调用令牌；留空表示仅接受社区/管理员登录态
+  acceptance:
+    service-token: ${ACCEPTANCE_SERVICE_TOKEN:}
+  # 全局写接口默认限流：所有 POST/PUT/DELETE/PATCH 未单独配置限流时按来源 IP 计数
+  rate-limit:
+    enabled: ${APP_RATE_LIMIT_ENABLED:true}
+    limit: ${APP_RATE_LIMIT:120}
+    window-seconds: ${APP_RATE_LIMIT_WINDOW_SECONDS:60}
   cors:
     # 允许跨域的前端来源，多个用逗号分隔；部署时用 APP_CORS_ALLOWED_ORIGINS 覆盖
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+
+# 验收通知（飞书自定义机器人）：Webhook + 签名校验 + 失败重试（≤3 次）
+# 前缀必须为 ylysh.acceptance，与 FeishuAcceptanceProperties / AcceptanceOverdueTask 的 @ConfigurationProperties/@ConditionalOnProperty 一致
+ylysh:
+  acceptance:
+    feishu:
+      webhook: ${FEISHU_ACCEPTANCE_WEBHOOK:}
+      secret: ${FEISHU_ACCEPTANCE_SECRET:}
+      enabled: ${FEISHU_ACCEPTANCE_ENABLED:false}
+      entry-base-url: ${ACCEPTANCE_ENTRY_BASE_URL:http://localhost:8080/acceptance/}
+      max-attempts: 3
+    # 验收逾期自动扫描（每小时一次），按需开启
+    overdue-scan-enabled: ${ACCEPTANCE_OVERDUE_SCAN_ENABLED:false}
