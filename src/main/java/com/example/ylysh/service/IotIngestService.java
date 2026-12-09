@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -82,7 +83,8 @@ public class IotIngestService {
         }
         // 来源标记：demo/simulated 为演示数据，只落流水并打 [demo] 标记，不触发真实告警/工单/推送。
         // 未携带或非法的来源一律按 real 处理，避免把真实事件误标成演示而漏报。
-        boolean demo = IotEvent.isDemoSource(input.getSourceType());
+        // 兼容 V45 的持久化 source 列与既有 sourceType 入参别名。
+        boolean demo = IotEvent.isDemoSource(input.getSource()) || IotEvent.isDemoSource(input.getSourceType());
         IotDevice device = iotDeviceService.findBySn(input.getDeviceSn());
         if (device == null) {
             throw new IllegalArgumentException("设备未注册：" + input.getDeviceSn());
@@ -104,8 +106,13 @@ public class IotIngestService {
         event.setElderId(elderId);
         event.setEventType(type);
         event.setValueInt(input.getValueInt());
-        // 归一化来源标记（real/demo），随事件在服务层流转；落库以 dedupe_note=[demo] 前缀为准
+        // 归一化来源标记（real/demo），随事件在服务层流转；
+        // V45 起写入独立 source 列，并保留 dedupe_note=[demo] 前缀兼容旧统计口径
         event.setSourceType(demo ? IotEvent.SOURCE_DEMO : IotEvent.SOURCE_REAL);
+        event.setSource(demo ? IotEvent.SOURCE_DEMO : IotEvent.SOURCE_REAL);
+        // 数字孪生四字段：采集时间（缺省取上报时间）与来源可信度（真实设备 1.000，演示/模拟 0.500）
+        event.setCollectedAt(input.getCollectedAt() == null ? now : input.getCollectedAt());
+        event.setConfidence(BigDecimal.valueOf(demo ? 0.500 : 1.000));
         event.setCreateTime(now);
         event.setHandled(0);
         event.setLevel("normal");
@@ -306,7 +313,9 @@ public class IotIngestService {
         data.put("locationAlert", locationAlert);
         data.put("blocked", false);
         data.put("deviceTrust", dedupe.trust());
+        data.put("source", event.getSource());
         data.put("sourceType", demo ? IotEvent.SOURCE_DEMO : IotEvent.SOURCE_REAL);
+        data.put("collectedAt", event.getCollectedAt() == null ? null : event.getCollectedAt().toString());
         data.put("demo", demo);
         if (demo) {
             data.put("message", "演示数据：仅记录事件流水并打 [demo] 来源标记，未触发真实告警、工单与推送");
@@ -335,7 +344,8 @@ public class IotIngestService {
         data.put("emergencyId", null);
         data.put("workOrderId", null);
         data.put("locationAlert", false);
-        boolean eventDemo = IotEvent.isDemoSource(event.getSourceType());
+        boolean eventDemo = event.isDemoSource();
+        data.put("source", event.getSource());
         data.put("sourceType", eventDemo ? IotEvent.SOURCE_DEMO : IotEvent.SOURCE_REAL);
         data.put("demo", eventDemo);
         data.put("createTime", now.toString());

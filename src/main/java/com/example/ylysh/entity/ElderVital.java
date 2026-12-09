@@ -25,6 +25,15 @@ public class ElderVital {
     public static final String TYPE_WEIGHT = "weight";
     public static final String TYPE_SPO2 = "spo2";
 
+    /** 数据来源：设备采集 */
+    public static final String SOURCE_DEVICE = "device";
+    /** 数据来源：家属录入 */
+    public static final String SOURCE_FAMILY = "family";
+    /** 数据来源：本人录入 */
+    public static final String SOURCE_ELDER = "elder";
+    /** 数据来源：系统生成 */
+    public static final String SOURCE_SYSTEM = "system";
+
     @TableId(type = IdType.AUTO)
     private Long id;
 
@@ -50,6 +59,9 @@ public class ElderVital {
     private Long recorderUserId;
 
     private String note;
+
+    /** 数据来源（数字孪生四字段之一）：device / family / elder / system；measuredAt 已充当采集时间 */
+    private String source;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createdAt;

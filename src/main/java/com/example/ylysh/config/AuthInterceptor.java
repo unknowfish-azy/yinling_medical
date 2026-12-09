@@ -241,12 +241,13 @@ public class AuthInterceptor implements HandlerInterceptor {
         UserContext.clear();
     }
 
-    /** 老人端专属接口：待确认提醒查询、语音确认、照片核验、数字人播报。 */
+    /** 老人端专属接口：待确认提醒查询、语音确认、照片核验、数字人播报、数字孪生快照。 */
     private boolean isElderApi(String uri) {
         return uri.startsWith("/api/voice/")
                 || uri.startsWith("/api/elder/")
                 || uri.startsWith("/api/avatar/")
                 || uri.startsWith("/api/evidence/")
+                || uri.startsWith("/api/twin/")
                 || "/api/record/pending".equals(uri);
     }
 

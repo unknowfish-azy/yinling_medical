@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Locale;
 
@@ -60,8 +61,21 @@ public class IotEvent {
     private String dedupeNote;
 
     /**
+     * 数据来源（数字孪生四字段之一）：real / demo / simulated。
+     * V45 起独立成列，不再只依赖 dedupe_note 前缀；旧数据为 NULL 时回退看 dedupe_note。
+     */
+    private String source;
+
+    /** 数据实际采集时间（区别于上报时间 createTime），数字孪生四字段之一。 */
+    private LocalDateTime collectedAt;
+
+    /** 来源可信度 0.000-1.000，数字孪生四字段之一。 */
+    private BigDecimal confidence;
+
+    /**
      * 上报来源标记（real/demo/simulated），由设备/模拟器上报时携带。
-     * 非表字段：落库时按 {@link #DEMO_NOTE_PREFIX} 约定写入 dedupe_note，避免为演示隔离改表结构。
+     * 非表字段：作为 {@link #source} 的入参别名保留，避免破坏既有上报接口；
+     * 落库时同时按 {@link #DEMO_NOTE_PREFIX} 约定写入 dedupe_note，兼容旧统计口径。
      */
     @TableField(exist = false)
     private String sourceType;
@@ -71,7 +85,9 @@ public class IotEvent {
 
     /** 是否为演示/模拟来源（含 simulated 别名）。 */
     public boolean isDemoSource() {
-        return isDemoSource(this.sourceType);
+        return isDemoSource(this.source)
+                || isDemoSource(this.sourceType)
+                || (this.dedupeNote != null && this.dedupeNote.startsWith(DEMO_NOTE_PREFIX));
     }
 
     public static boolean isDemoSource(String sourceType) {
@@ -80,5 +96,19 @@ public class IotEvent {
         }
         String value = sourceType.trim().toLowerCase(Locale.ROOT);
         return SOURCE_DEMO.equals(value) || SOURCE_SIMULATED.equals(value);
+    }
+
+    /**
+     * 归一化来源列：优先取持久化 {@link #source}，其次入参别名 {@link #sourceType}，最后回退真实。
+     * 供聚合/前端读取，避免同一字段出现 null 与 demo 两种真相。
+     */
+    public String resolvedSource() {
+        if (this.source != null && !this.source.isBlank()) {
+            return this.source;
+        }
+        if (this.sourceType != null && !this.sourceType.isBlank()) {
+            return this.sourceType;
+        }
+        return SOURCE_REAL;
     }
 }
