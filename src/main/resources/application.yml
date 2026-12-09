@@ -141,6 +141,12 @@ agent:
         endpoint: ${AGENT_LLM_FALLBACK_ENDPOINT:}
         api-key: ${AGENT_LLM_FALLBACK_API_KEY:}
         model: ${AGENT_LLM_FALLBACK_MODEL:}
+    # 传输层瞬断重试（P0）：连接重置/超时/429/5xx 先在原端点按指数退避重试
+    # 401/403/404 等配置类错误不重试，避免放大错误与费用
+    retry:
+      max-attempts: ${AGENT_LLM_RETRY_MAX_ATTEMPTS:3}
+      base-delay-ms: ${AGENT_LLM_RETRY_BASE_DELAY_MS:300}
+      max-delay-ms: ${AGENT_LLM_RETRY_MAX_DELAY_MS:2000}
     # 熔断：连续失败 failure-threshold 次后，该端点冷却 cooldown-seconds 秒不再尝试
     circuit:
       failure-threshold: ${AGENT_LLM_FAILURE_THRESHOLD:2}

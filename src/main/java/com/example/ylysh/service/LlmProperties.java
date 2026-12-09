@@ -67,6 +67,8 @@ public class LlmProperties {
 
     private Circuit circuit = new Circuit();
 
+    private Retry retry = new Retry();
+
     /** 一个备用端点 */
     @Data
     public static class Fallback {
@@ -95,5 +97,24 @@ public class LlmProperties {
         private int failureThreshold = 2;
 
         private int cooldownSeconds = 60;
+    }
+
+    /**
+     * 传输层瞬断重试参数（P0）：连接被重置、连接/读取超时、429 与 5xx 时先在原端点重试。
+     * <p>
+     * 退避按指数增长：第 n 次重试等待 {@code baseDelayMs * 2^(n-1)}，并以 {@code maxDelayMs} 封顶。
+     * 401/403/404 这类配置或权限错误不重试，重试只会放大错误与费用。
+     */
+    @Data
+    public static class Retry {
+
+        /** 单端点最多尝试次数（含首次），小于 1 时按 1 处理 */
+        private int maxAttempts = 3;
+
+        /** 首次重试等待毫秒 */
+        private long baseDelayMs = 300;
+
+        /** 单次重试等待上限毫秒，避免退避过长拖垮会话 */
+        private long maxDelayMs = 2000;
     }
 }

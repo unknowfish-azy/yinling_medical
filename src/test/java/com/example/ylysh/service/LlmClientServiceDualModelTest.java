@@ -131,6 +131,9 @@ class LlmClientServiceDualModelTest {
         properties.setRouting("least-inflight");
         properties.setTimeoutSeconds(5);
         properties.setMaxTokens(64);
+        // 单测不需要真实退避等待：把重试间隔压到 1ms，验证逻辑而非耗时
+        properties.getRetry().setBaseDelayMs(1);
+        properties.getRetry().setMaxDelayMs(2);
         return properties;
     }
 

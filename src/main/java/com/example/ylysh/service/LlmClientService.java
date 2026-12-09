@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URI;
@@ -58,6 +59,8 @@ public class LlmClientService {
     private final boolean lightFallbackToPrimary;
     private final String reasoningEffort;
     private final LlmProviderChain chain;
+    /** 传输层瞬断重试参数（P0），见 {@link LlmProperties.Retry} */
+    private final LlmProperties.Retry retry;
 
     // 口径说明：calls 是一次业务调用，attempts 是实际发出的请求数（含换源重试）
     private final AtomicLong calls = new AtomicLong();
@@ -85,6 +88,7 @@ public class LlmClientService {
         this.chain = new LlmProviderChain(buildEndpoints(properties),
                 properties.getCircuit().getFailureThreshold(),
                 properties.getCircuit().getCooldownSeconds());
+        this.retry = properties.getRetry() == null ? new LlmProperties.Retry() : properties.getRetry();
     }
 
     private List<LlmProviderChain.Endpoint> buildEndpoints(LlmProperties properties) {
@@ -161,12 +165,16 @@ public class LlmClientService {
         if (!endpoint.apiKey().isBlank()) {
             builder.header("Authorization", "Bearer " + endpoint.apiKey());
         }
-        HttpResponse<String> response = httpClient.send(builder.build(),
-                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (response.statusCode() / 100 != 2) {
-            throw new LlmException("向量化接口返回 HTTP " + response.statusCode()
-                    + "：" + abbreviate(response.body(), 120));
-        }
+        // 向量化同样受外部网关抖动影响，先按重试策略兜一次再交给上层降级
+        HttpResponse<String> response = withRetry("向量化", () -> {
+            HttpResponse<String> resp = httpClient.send(builder.build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (resp.statusCode() / 100 != 2) {
+                throw new LlmException("向量化接口返回 HTTP " + resp.statusCode()
+                        + "：" + abbreviate(resp.body(), 120), null, isRetryableStatus(resp.statusCode()));
+            }
+            return resp;
+        });
         JsonNode data = objectMapper.readTree(response.body()).path("data");
         List<List<Double>> vectors = new ArrayList<>();
         for (JsonNode item : data) {
@@ -189,6 +197,16 @@ public class LlmClientService {
     }
 
     /** 轻量模型名：未配置时回退主模型，调用方不需要判断空值 */
+    /** 嵌入模型名：用于标记向量库里的向量是哪一个模型生成的，换模型后必须重建索引 */
+    public String embeddingModelName() {
+        LlmProviderChain.Endpoint primary = chain.primary();
+        if (primary == null) {
+            return "";
+        }
+        String embedding = primary.embeddingModel();
+        return embedding == null || embedding.isBlank() ? primary.model() : embedding;
+    }
+
     public String lightModelName() {
         return lightModel.isBlank() ? modelName() : lightModel;
     }
@@ -301,13 +319,14 @@ public class LlmClientService {
                 }
             }
         }
+        log.warn("全部大模型端点调用失败（每端点最多尝试 {} 次）：{}",
+                Math.max(1, retry.getMaxAttempts()), describe(lastFailure));
         throw lastFailure == null ? new LlmException("大模型调用失败：无可用端点") : lastFailure;
     }
 
     private ChatResult doChat(LlmProviderChain.Endpoint endpoint, List<Map<String, Object>> messages,
                               List<Map<String, Object>> tools, double temperature, boolean light) throws Exception {
         long start = System.currentTimeMillis();
-        attempts.incrementAndGet();
         try {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("model", modelOf(endpoint, light));
@@ -333,12 +352,17 @@ public class LlmClientService {
                 builder.header("Authorization", "Bearer " + endpoint.apiKey());
             }
 
-            HttpResponse<String> response = httpClient.send(builder.build(),
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            if (response.statusCode() / 100 != 2) {
-                throw new LlmException("大模型接口返回 HTTP " + response.statusCode()
-                        + "：" + abbreviate(response.body(), 160));
-            }
+            HttpResponse<String> response = withRetry("对话", () -> {
+                attempts.incrementAndGet();
+                HttpResponse<String> resp = httpClient.send(builder.build(),
+                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                if (resp.statusCode() / 100 != 2) {
+                    throw new LlmException("大模型接口返回 HTTP " + resp.statusCode()
+                            + "：" + abbreviate(resp.body(), 160), null,
+                            isRetryableStatus(resp.statusCode()));
+                }
+                return resp;
+            });
 
             JsonNode root = objectMapper.readTree(response.body());
             JsonNode message = root.path("choices").path(0).path("message");
@@ -435,13 +459,14 @@ public class LlmClientService {
                 }
             }
         }
+        log.warn("全部大模型流式端点调用失败（每端点最多尝试 {} 次）：{}",
+                Math.max(1, retry.getMaxAttempts()), describe(lastFailure));
         throw lastFailure == null ? new LlmException("大模型流式调用失败：无可用端点") : lastFailure;
     }
 
     private String doStreamChat(LlmProviderChain.Endpoint endpoint, List<Map<String, Object>> messages,
                                 double temperature, boolean light, Consumer<String> onDelta) throws Exception {
         long start = System.currentTimeMillis();
-        attempts.incrementAndGet();
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", modelOf(endpoint, light));
         body.put("messages", messages);
@@ -459,13 +484,18 @@ public class LlmClientService {
             builder.header("Authorization", "Bearer " + endpoint.apiKey());
         }
 
-        HttpResponse<InputStream> response = httpClient.send(builder.build(),
-                HttpResponse.BodyHandlers.ofInputStream());
-        if (response.statusCode() / 100 != 2) {
-            String error = new String(response.body().readAllBytes(), StandardCharsets.UTF_8);
-            throw new LlmException("大模型流式接口返回 HTTP " + response.statusCode()
-                    + "：" + abbreviate(error, 160));
-        }
+        // 只重试「尚未吐出任何片段」的连接与状态码失败；读取中途断开不能重来，否则前端会看到拼接回答
+        HttpResponse<InputStream> response = withRetry("流式对话", () -> {
+            attempts.incrementAndGet();
+            HttpResponse<InputStream> resp = httpClient.send(builder.build(),
+                    HttpResponse.BodyHandlers.ofInputStream());
+            if (resp.statusCode() / 100 != 2) {
+                String error = new String(resp.body().readAllBytes(), StandardCharsets.UTF_8);
+                throw new LlmException("大模型流式接口返回 HTTP " + resp.statusCode()
+                        + "：" + abbreviate(error, 160), null, isRetryableStatus(resp.statusCode()));
+            }
+            return resp;
+        });
 
         StringBuilder content = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(
@@ -573,6 +603,9 @@ public class LlmClientService {
         data.put("endpoint", chain.primary() == null ? "" : chain.primary().endpoint());
         data.put("timeoutSeconds", chain.primary() == null ? 0 : chain.primary().timeoutSeconds());
         data.put("maxTokens", chain.primary() == null ? 0 : chain.primary().maxTokens());
+        // 重试参数一并下发，便于前端与运维确认「瞬断重试」是否生效
+        data.put("retry", Map.of("maxAttempts", Math.max(1, retry.getMaxAttempts()),
+                "baseDelayMs", retry.getBaseDelayMs(), "maxDelayMs", retry.getMaxDelayMs()));
         data.put("missing", missingConfig());
         data.put("routing", routingInfo());
         data.put("models", modelSnapshots());
@@ -722,6 +755,68 @@ public class LlmClientService {
         return text.length() <= max ? text : text.substring(0, max) + "…";
     }
 
+    /**
+     * 传输层瞬断重试（P0）：按指数退避重试可恢复的失败。
+     * <p>
+     * 触发条件只有两类：连接被重置/超时等 {@link IOException}，以及 429、5xx 等临时状态码。
+     * 401/403/404 属于配置或权限问题，重试只会放大错误和费用，直接抛出交给上层降级或换源。
+     * 每次尝试都会新建请求，避免复用连接池里的死连接。
+     */
+    private <T> T withRetry(String scene, RetryCall<T> action) throws Exception {
+        int maxAttempts = Math.max(1, retry.getMaxAttempts());
+        long baseDelay = Math.max(0, retry.getBaseDelayMs());
+        long maxDelay = Math.max(baseDelay, retry.getMaxDelayMs());
+        long delay = baseDelay;
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return action.call();
+            } catch (Exception e) {
+                if (attempt >= maxAttempts || !isRetryable(e)) {
+                    throw e;
+                }
+                log.warn("大模型{}第 {}/{} 次尝试失败，{}ms 后重试：{}",
+                        scene, attempt, maxAttempts, delay, describe(e));
+                if (!sleep(delay)) {
+                    // 线程被中断（应用关闭等）时不再继续等，直接抛出当前错误
+                    throw e;
+                }
+                delay = Math.min(maxDelay, Math.max(delay, 1) * 2);
+            }
+        }
+    }
+
+    /** 是否属于可恢复失败：传输层异常或临时状态码 */
+    private static boolean isRetryable(Exception e) {
+        if (e instanceof LlmException llm) {
+            return llm.retryable();
+        }
+        return e instanceof IOException;
+    }
+
+    /** 429 限流、408 超时与 5xx 视为临时故障；其余 4xx 是请求本身的问题，不重试 */
+    private static boolean isRetryableStatus(int status) {
+        return status == 408 || status == 429 || status >= 500;
+    }
+
+    private static boolean sleep(long millis) {
+        if (millis <= 0) {
+            return true;
+        }
+        try {
+            Thread.sleep(millis);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** 可重试的动作，允许抛出受检异常（HttpClient.send 的 IOException 等） */
+    @FunctionalInterface
+    private interface RetryCall<T> {
+        T call() throws Exception;
+    }
+
     /** 连接被拒这类异常 getMessage() 为 null，退回异常类型名，别让日志出现「失败：null」 */
     private static String describe(Exception e) {
         if (e == null) {
@@ -751,12 +846,25 @@ public class LlmClientService {
 
     /** 大模型调用异常 */
     public static class LlmException extends RuntimeException {
+
+        /** 是否属于可重试的临时故障（429/5xx、传输层异常） */
+        private final boolean retryable;
+
         public LlmException(String message) {
-            super(message);
+            this(message, null, false);
         }
 
         public LlmException(String message, Throwable cause) {
+            this(message, cause, false);
+        }
+
+        public LlmException(String message, Throwable cause, boolean retryable) {
             super(message, cause);
+            this.retryable = retryable;
+        }
+
+        public boolean retryable() {
+            return retryable;
         }
     }
 }
