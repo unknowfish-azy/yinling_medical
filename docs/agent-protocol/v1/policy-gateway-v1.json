@@ -1,0 +1,76 @@
+{
+  "version": "1.0",
+  "$id": "https://ylysh.local/schemas/policy-gateway-v1.json",
+  "title": "灵犀守护工具执行 Policy Gateway 策略模型 v1.0",
+  "description": "对齐路线图 7.3 九步流程与 7.4 风险分级。所有写操作必须经由此网关，网关在 Spring Boot 业务层实现，与 LLM 推理进程隔离。工具风险登记以 AgentTool.MUTATING_TOOLS / AgentRiskPolicy 为准，本文件是快照而非唯一来源。",
+  "nine_steps": [
+    {"step": 1, "name": "verify_identity_role", "description": "验证用户身份与角色（AuthInterceptor + JwtUtil + UserContext）"},
+    {"step": 2, "name": "verify_resource_ownership", "description": "检查资源归属与租户边界（family elderIdsOf / community 同社区 / elder 本人 / admin 放行）"},
+    {"step": 3, "name": "validate_arguments_state", "description": "校验工具参数与业务状态（参数 schema + 业务前置状态）"},
+    {"step": 4, "name": "assess_risk_level", "description": "检查操作风险等级（LOW/MEDIUM/HIGH）"},
+    {"step": 5, "name": "verify_authorization_confirm", "description": "验证授权与必要确认（AuthorizationService + 写权限 + confirm）"},
+    {"step": 6, "name": "idempotency_key", "description": "生成/校验幂等键，避免重复执行"},
+    {"step": 7, "name": "execute_service", "description": "执行业务服务（写库）"},
+    {"step": 8, "name": "record_audit", "description": "记录执行结果与审计日志（audit_log）"},
+    {"step": 9, "name": "return_real_result", "description": "将真实结果返回 Agent（不返回预期结果）"}
+  ],
+  "risk_levels": {
+    "LOW": {"execution": "auto", "confirm": false, "examples": ["读取档案", "生成提醒文案草稿"]},
+    "MEDIUM": {"execution": "auto_with_revocable", "confirm": true, "examples": ["发送温和提醒", "创建家属待办"]},
+    "HIGH": {"execution": "human_review_required", "confirm": true, "humanReview": true, "twoPersonReviewOptional": true, "examples": ["修改用药计划", "联系紧急服务", "设备物理动作"]}
+  },
+  "authorization": {
+    "model": "显式授权优先，角色只决定默认能力",
+    "rules": [
+      "admin 放行（仍需审计）",
+      "elder 仅能操作本人",
+      "family 需绑定老人（family_elder.binding）",
+      "community 需与老人同社区",
+      "显式授权（caregiver_authorization）优先于默认能力，且校验 valid_from/valid_until 有效期",
+      "写操作额外要求 confirm=true"
+    ],
+    "data_domains": ["MEDICATION", "RECORD", "LOCATION", "PHOTO", "HEALTH", "RISK"],
+    "access_actions": ["READ", "WRITE"]
+  },
+  "idempotency": {
+    "required_for_mutating": true,
+    "key_format": "{actorType}:{actorId}:{tool}:{canonicalArguments}",
+    "storage": "Redis",
+    "ttl_seconds": 86400,
+    "on_duplicate": "返回首次执行结果，不重复写入"
+  },
+  "audit": {
+    "table": "audit_log",
+    "required_fields": ["action", "target_type", "target_id", "elder_id", "detail", "user_id", "role"],
+    "denied_action_prefix": "mcp.tools_call.denied"
+  },
+  "rejection_codes": [
+    "identity_invalid",
+    "resource_not_owned",
+    "arguments_invalid",
+    "business_state_invalid",
+    "write_permission_denied",
+    "confirm_required",
+    "idempotency_key_missing",
+    "human_review_required",
+    "tool_failed"
+  ],
+  "tool_policy": {
+    "plan.list": {"mutating": false, "riskLevel": "LOW", "dataDomain": "MEDICATION", "requiresConfirm": false},
+    "record.adherence": {"mutating": false, "riskLevel": "LOW", "dataDomain": "RECORD", "requiresConfirm": false},
+    "record.alerts": {"mutating": false, "riskLevel": "LOW", "dataDomain": "RISK", "requiresConfirm": false},
+    "knowledge.search": {"mutating": false, "riskLevel": "LOW", "dataDomain": "HEALTH", "requiresConfirm": false},
+    "plan.create": {"mutating": true, "riskLevel": "MEDIUM", "dataDomain": "MEDICATION", "requiresConfirm": true},
+    "plan.update": {"mutating": true, "riskLevel": "HIGH", "dataDomain": "MEDICATION", "requiresConfirm": true},
+    "plan.updateRemind": {"mutating": true, "riskLevel": "MEDIUM", "dataDomain": "MEDICATION", "requiresConfirm": true},
+    "dose.mark": {"mutating": true, "riskLevel": "MEDIUM", "dataDomain": "RECORD", "requiresConfirm": true},
+    "workorder.create": {"mutating": true, "riskLevel": "MEDIUM", "dataDomain": "RECORD", "requiresConfirm": true},
+    "family.bind": {"mutating": true, "riskLevel": "MEDIUM", "dataDomain": "PHOTO", "requiresConfirm": true},
+    "family.unbind.request": {"mutating": true, "riskLevel": "HIGH", "dataDomain": "PHOTO", "requiresConfirm": true},
+    "family.member.remove": {"mutating": true, "riskLevel": "HIGH", "dataDomain": "PHOTO", "requiresConfirm": true},
+    "family.transferPrimary": {"mutating": true, "riskLevel": "HIGH", "dataDomain": "PHOTO", "requiresConfirm": true},
+    "case.delete": {"mutating": true, "riskLevel": "HIGH", "dataDomain": "RECORD", "requiresConfirm": true},
+    "device.restart": {"mutating": true, "riskLevel": "MEDIUM", "dataDomain": "LOCATION", "requiresConfirm": true},
+    "workflow.medicationSetup": {"mutating": true, "riskLevel": "HIGH", "dataDomain": "MEDICATION", "requiresConfirm": true}
+  }
+}

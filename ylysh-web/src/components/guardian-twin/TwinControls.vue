@@ -112,17 +112,40 @@ const emit = defineEmits(['state', 'expression', 'scene', 'toggle-rotate', 'rese
 </template>
 
 <style scoped>
+/* 与全站「静谧医疗科技」设计系统对齐：暖纸面卡片 + 青绿主色 + 大圆角柔影 */
 .twin-controls {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px;
+  gap: 14px;
+}
+
+.group {
+  padding: 16px 18px 18px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-lg);
+  box-shadow: var(--app-shadow-sm);
 }
 
 .group h2 {
-  margin: 0 0 10px;
-  font-size: 16px;
-  color: #5b6b66;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--app-text-muted);
+}
+
+/* 分组标题左侧的细光柱，与页面标题同一套「模块起点」标记 */
+.group h2::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 14px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--page-accent-light), var(--page-accent));
 }
 
 .row {
@@ -133,25 +156,41 @@ const emit = defineEmits(['state', 'expression', 'scene', 'toggle-rotate', 'rese
 
 .btn {
   min-height: 52px;
-  min-width: 72px;
+  min-width: 76px;
   padding: 0 18px;
-  font-size: 18px;
-  color: #1f2d2b;
-  background: #fff;
-  border: 2px solid #c9d6d2;
-  border-radius: 12px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--app-text-sub);
+  background: var(--app-surface-2);
+  border: 1px solid var(--app-border-strong);
+  border-radius: var(--app-radius-md);
+  box-shadow: var(--app-shadow-sm);
+}
+
+.btn:hover:not(:disabled) {
+  color: var(--app-primary);
+  border-color: var(--page-accent-border);
+  transform: translateY(-1px);
+  box-shadow: var(--app-shadow-md);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--page-accent);
+  outline-offset: 2px;
 }
 
 .btn.on {
   color: #fff;
-  background: #0f766e;
-  border-color: #0f766e;
+  background: var(--app-primary);
+  border-color: var(--app-primary);
+  box-shadow: 0 8px 18px -10px var(--page-accent-border);
 }
 
 .hint {
-  margin: 10px 0 0;
-  font-size: 14px;
-  color: #6b7a76;
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--app-text-muted);
 }
 
 .twin-controls.disabled {
@@ -160,5 +199,15 @@ const emit = defineEmits(['state', 'expression', 'scene', 'toggle-rotate', 'rese
 
 .twin-controls.disabled .btn {
   cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+  .group {
+    padding: 14px 15px 16px;
+  }
+
+  .btn {
+    flex: 1 1 calc(50% - 10px);
+  }
 }
 </style>

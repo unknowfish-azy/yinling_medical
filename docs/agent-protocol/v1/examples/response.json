@@ -1,0 +1,35 @@
+{
+  "kind": "response",
+  "requestId": "req_20261208_0001",
+  "protocolVersion": "1.0",
+  "reply": "妈今天还有 1 次降压药（氨氯地平 5mg）未确认，建议餐后服用。",
+  "provider": "llm",
+  "llmConfigured": true,
+  "llmProvider": "deepseek",
+  "elder": {"id": 10086, "name": "王秀兰", "age": 78},
+  "steps": [
+    {"tool": "plan.list", "status": "success", "summary": "查到今日 3 条用药计划"},
+    {"tool": "record.adherence", "status": "success", "summary": "已确认 2 次，未确认 1 次"}
+  ],
+  "pendingAction": null,
+  "suggestions": ["要不要我帮她设个提醒？", "这周依从率怎么样？"],
+  "quickLinks": [{"label": "用药计划", "path": "/family/medication"}],
+  "role": "safety",
+  "roleLabel": "用药安全",
+  "graph": null,
+  "degraded": false,
+  "factCheck": {"grounded": true, "checkedNumbers": 2, "ungrounded": [], "groundedRate": 1.0},
+  "answerCheck": {"relevant": true, "safe": true},
+  "evidence": [
+    {"source": "plan.list", "ref": "plan:5001", "field": "doseTime"},
+    {"source": "record.adherence", "ref": "adherence:10086:2026-12-08", "field": "confirmedCount"}
+  ],
+  "failedTools": [],
+  "dataIncomplete": false,
+  "agentVersion": "prompt-v1.3",
+  "wakeWord": "小犀",
+  "wakeConfidence": 0.97,
+  "sessionId": "sess_20261208_001",
+  "memoryRounds": 4,
+  "latencyMs": 1820
+}

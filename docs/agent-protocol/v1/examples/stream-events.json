@@ -1,0 +1,8 @@
+[
+  {"kind": "stream_event", "event": "meta", "protocol": "v1", "sessionId": "sess_20261208_001", "resumed": false},
+  {"kind": "stream_event", "event": "delta", "text": "正在查询用药计划…"},
+  {"kind": "stream_event", "event": "step", "data": {"tool": "plan.list", "status": "success", "summary": "查到今日 3 条用药计划"}},
+  {"kind": "stream_event", "event": "step", "data": {"tool": "record.adherence", "status": "failed", "summary": "依从率服务超时"}},
+  {"kind": "stream_event", "event": "evidence", "data": {"refs": ["plan:5001"]}},
+  {"kind": "stream_event", "event": "done", "protocol": "v1", "finishReason": "completed", "data": {"reply": "查到今日 3 条用药计划；依从率暂未取到。"}}
+]

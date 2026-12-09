@@ -1,0 +1,9 @@
+{
+  "kind": "tool_call_request",
+  "tool": "dose.mark",
+  "arguments": {"elderId": 10086, "planId": 5001, "doseSeq": 2, "takenAt": "2026-12-08T12:05:00+08:00"},
+  "confirm": true,
+  "riskLevel": "MEDIUM",
+  "idempotencyKey": "idem_20261208_0001",
+  "executionId": "exec_20261208_0001"
+}

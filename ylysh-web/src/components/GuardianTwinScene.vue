@@ -80,6 +80,11 @@ defineExpose({
   setExpression: twin.setExpression,
   toggleRotate: twin.toggleRotate,
   resetView: twin.resetView,
+  // 无骨架形态键的手指 / 关节控制（供展示页与业务侧按需调用）
+  setFinger: twin.setFinger,
+  setJoint: twin.setJoint,
+  setHandPose: twin.setHandPose,
+  resetJoints: twin.resetJoints,
   retry
 })
 </script>

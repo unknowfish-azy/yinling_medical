@@ -71,17 +71,22 @@ function resetView() {
 <template>
   <main class="page">
     <header class="top">
-      <div>
+      <div class="head-main">
+        <p class="eyebrow">3D 数字伙伴 · 阶段二验收</p>
         <h1>数字伙伴展示</h1>
         <p class="sub">《数字人设计与实施 V1.0》阶段二：3D 场景与动作验收</p>
       </div>
       <TwinStatusBadge :online="ready && !unsupported && !loading" :scene="env" />
     </header>
 
-    <p v-if="loading" class="loading">
+    <p v-if="loading" class="loading" role="status">
+      <span class="dot" aria-hidden="true" />
       正在加载 3D 模型… {{ progress }}%<template v-if="attempt > 1">（第 {{ attempt }} 次重试）</template>
     </p>
-    <p v-else-if="unsupported" class="warn">3D 场景不可用：{{ unsupported }}（已降级为 2D 形象）</p>
+    <p v-else-if="unsupported" class="warn" role="alert">
+      <span class="dot" aria-hidden="true" />
+      3D 场景不可用：{{ unsupported }}（已降级为 2D 形象）
+    </p>
 
     <div class="layout">
       <GuardianTwinScene
@@ -111,61 +116,114 @@ function resetView() {
 </template>
 
 <style scoped>
+/* 与全站设计系统统一：暖纸面 + 青绿主色 + 大圆角柔影 */
 .page {
-  max-width: 1200px;
+  max-width: 1240px;
   margin: 0 auto;
-  padding: 20px 18px 40px;
+  padding: 24px 26px 44px;
 }
 
 .top {
   display: flex;
   align-items: flex-start;
-
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--app-primary);
 }
 
 .top h1 {
   margin: 0;
-  font-size: 26px;
+  font-size: clamp(24px, 2.3vw, 30px);
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  color: var(--app-text);
 }
 
 .sub {
-  margin: 6px 0 0;
-  color: #5b6b66;
+  margin: 7px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--app-text-muted);
 }
 
+/* 状态条：左侧一点主色，加载/降级一眼可辨 */
+.loading,
 .warn {
-  margin: 14px 0 0;
-  padding: 10px 14px;
-  color: #8a3b12;
-  background: #fdf1e7;
-  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  border-radius: var(--app-radius-md);
+  border: 1px solid transparent;
 }
 
 .loading {
-  margin: 14px 0 0;
-  padding: 10px 14px;
-  color: #0f5c55;
-  background: #e8f4f1;
-  border-radius: 12px;
+  color: var(--app-primary-dark);
+  background: var(--app-primary-soft);
+  border-color: rgba(15, 118, 110, 0.18);
   font-variant-numeric: tabular-nums;
+}
+
+.warn {
+  color: #8a4b12;
+  background: var(--app-accent-soft);
+  border-color: rgba(217, 154, 78, 0.3);
+}
+
+.loading .dot,
+.warn .dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.loading .dot {
+  background: var(--app-primary);
+  box-shadow: 0 0 0 4px var(--app-primary-soft);
+}
+
+.warn .dot {
+  background: var(--app-accent);
+  box-shadow: 0 0 0 4px rgba(217, 154, 78, 0.18);
 }
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 16px;
-  margin-top: 16px;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 18px;
+  margin-top: 18px;
   align-items: start;
 }
 
+/* 3D 舞台作为一张浮在纸面上的卡片，与右侧控制卡组对齐 */
 .stage {
   min-height: 560px;
+  overflow: hidden;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-lg);
+  box-shadow: var(--app-shadow-md);
 }
 
 @media (max-width: 900px) {
+  .page {
+    padding: 20px 16px 36px;
+  }
+
   .layout {
     grid-template-columns: 1fr;
   }

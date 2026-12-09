@@ -1,0 +1,14 @@
+{
+  "kind": "inter_agent_message",
+  "traceId": "trace_20261208_001",
+  "taskId": "task_20261208_001",
+  "agentName": "risk",
+  "inputRefs": ["evt_medication_0001", "evt_device_0002"],
+  "outputType": "risk_candidate",
+  "output": {"riskLevel": "high", "score": 82},
+  "evidenceRefs": ["evt_medication_0001", "evt_device_0002"],
+  "confidence": 0.71,
+  "uncertainties": ["device_reported_not_verified", "single_abnormal_reading"],
+  "requiresHumanReview": true,
+  "policyDecision": "review_required"
+}

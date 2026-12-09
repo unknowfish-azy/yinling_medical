@@ -31,6 +31,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { lipLevel } from '../composables/useLipSync'
+import { MorphController } from '../three/guardianTwin/morphController.js'
 
 const props = defineProps({
   /** GLB 地址（本地 public 下的模型，不引外部模型服务） */
@@ -72,6 +73,10 @@ let resizeObserver = null
 let lastTs = 0
 let pending = null
 let reduced = false
+/** 关节 / 手指形态键控制器（无骨架方案） */
+let morphCtl = null
+/** 上一帧实际写入的张嘴量，避免无变化时重复写权重 */
+let mouthApplied = -1
 
 try {
   const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)')
@@ -93,14 +98,26 @@ function resize() {
   camera.updateProjectionMatrix()
 }
 
-function setMorph(name, value) {
+/**
+ * 形态键写入：字典只构建一次，避免每帧遍历场景。
+ * 兼容多 primitive（同一形态键会写到每条网格）。
+ */
+let morphDict = []
+function buildMorphDict() {
+  morphDict = []
   if (!model) return
   model.traverse((item) => {
-    const dict = item.morphTargetDictionary
-    if (!dict || !item.morphTargetInfluences) return
-    const index = dict[name]
-    if (index !== undefined) item.morphTargetInfluences[index] = value
+    if (item.morphTargetDictionary && item.morphTargetInfluences) {
+      morphDict.push({ influences: item.morphTargetInfluences, dict: item.morphTargetDictionary })
+    }
   })
+}
+
+function setMorph(name, value) {
+  for (const slot of morphDict) {
+    const index = slot.dict[name]
+    if (index !== undefined) slot.influences[index] = value
+  }
 }
 
 function clearMorphs() {
@@ -128,6 +145,7 @@ function applyState(state) {
     if (current) current.stop()
     current = null
     clearMorphs()
+    morphCtl?.reset()
     return
   }
   play(STATE_CLIP[state] || STATE_CLIP.idle)
@@ -140,8 +158,15 @@ function tick(ts) {
 
   if (mixer) mixer.update(dt)
 
-  const speaking = props.state === 'speaking'
-  setMorph(MORPH.mouthOpen, speaking ? lipLevel.value : 0)
+  // 口型只由 lip sync 驱动：无变化时不重复写权重，避免覆盖模型自带 clip 的嘴部动画
+  const mouthTarget = props.state === 'speaking' ? lipLevel.value : 0
+  if (Math.abs(mouthTarget - mouthApplied) > 1e-3) {
+    setMorph(MORPH.mouthOpen, mouthTarget)
+    mouthApplied = mouthTarget
+  }
+
+  // 关节 / 手指形态键平滑逼近目标值
+  morphCtl?.update(dt)
 
   renderer?.render(scene, camera)
 }
@@ -201,9 +226,11 @@ onMounted(() => {
         gltf.animations.forEach((clip) => {
           clips[clip.name] = mixer.clipAction(clip)
         })
+        buildMorphDict()
+        morphCtl = new MorphController(model)
 
         resize()
-        emit('ready', { clips: Object.keys(clips) })
+        emit('ready', { clips: Object.keys(clips), morphs: morphCtl.available })
         applyState(props.state)
         start()
       },
@@ -268,6 +295,22 @@ onBeforeUnmount(() => {
   clips = {}
   current = null
   pending = null
+  morphCtl?.snapToZero()
+  morphCtl = null
+  morphDict = []
+  mouthApplied = -1
+})
+
+/**
+ * 对外暴露关节 / 手指形态键控制（无骨架方案）：
+ * 父组件可通过 ref 调用，参数与 AnimationController 保持一致。
+ */
+defineExpose({
+  setFinger: (side, finger, curl = 0, extend = 0) => morphCtl?.setFinger(side, finger, curl, extend),
+  setJoint: (side, joint, value) => morphCtl?.setJoint(side, joint, value),
+  setHandPose: (pose) => morphCtl?.setPose(pose),
+  resetJoints: () => morphCtl?.reset(),
+  morphNames: () => morphCtl?.available || []
 })
 </script>
 
@@ -282,6 +325,8 @@ onBeforeUnmount(() => {
   position: relative;
   display: block;
   width: 100%;
+  /* 填满父容器（预览页舞台固定高度），避免画布只占一块、下方留白 */
+  height: 100%;
   line-height: 0;
 }
 

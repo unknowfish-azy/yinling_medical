@@ -1,0 +1,12 @@
+{
+  "kind": "request",
+  "requestId": "req_20261208_0001",
+  "sessionId": "sess_20261208_001",
+  "message": "小犀，她今天还有哪些药没吃？",
+  "elderId": 10086,
+  "confirmAction": false,
+  "page": "/family/dashboard",
+  "pageTitle": "家属看板",
+  "roleKey": "safety",
+  "pageContext": {"planId": 5001}
+}

@@ -9,6 +9,8 @@ import { AnimationMixer, LoopRepeat } from 'three'
  * 3. 模型自带 9 段 clip（Idle_Breathing/Blink/Listen/Think/Speak/Greet/
  *    Gentle_Smile/Concerned/Nod），语义状态回落到最接近的一段，不额外造空动作。
  */
+import { MorphController } from './morphController.js'
+
 const STATE_CLIP = {
   idle: 'Idle_Breathing',
   listening: 'Listen',
@@ -54,6 +56,8 @@ export class AnimationController {
         this.morphTargets[name] = { item, index }
       })
     })
+    /** 关节 / 手指形态键控制器（无骨架方案，与 clip 权重互不覆盖） */
+    this.morph = new MorphController(model)
 
     this.setState('idle')
   }
@@ -108,6 +112,30 @@ export class AnimationController {
     target.item.morphTargetInfluences[target.index] = value
   }
 
+  /**
+   * 单指独立控制：弯曲 curl / 伸展 extend（0~1），平滑过渡。
+   * @param {'left'|'right'} side
+   * @param {'Thumb'|'Index'|'Middle'|'Ring'|'Pinky'} finger
+   */
+  setFinger(side, finger, curl = 0, extend = 0) {
+    this.morph.setFinger(side, finger, curl, extend)
+  }
+
+  /** 关节控制：wrist / elbow / shoulder（0~1）。 */
+  setJoint(side, joint, value) {
+    this.morph.setJoint(side, joint, value)
+  }
+
+  /** 双手整体姿态（结构与 `createHandPose()` 一致）。 */
+  setHandPose(pose) {
+    this.morph.setPose(pose)
+  }
+
+  /** 清空全部关节 / 手指目标值，平滑回到中立位。 */
+  resetJoints() {
+    this.morph.reset()
+  }
+
   applyExpression() {
     Object.keys(EXPRESSION_MORPH).forEach((name) => {
       Object.entries(EXPRESSION_MORPH[name]).forEach(([morph, weight]) => {
@@ -121,11 +149,14 @@ export class AnimationController {
 
   update(dt) {
     this.mixer.update(dt)
+    // 关节 / 手指形态键平滑逼近目标值（放在 clip 之后，避免与口型/表情权重互相覆盖）
+    this.morph.update(dt)
   }
 
   dispose() {
     this.mixer?.stopAllAction()
     this.mixer?.uncacheRoot?.(this.model)
+    this.morph?.snapToZero()
     this.actions = {}
     this.current = null
     this.morphTargets = {}

@@ -9,6 +9,8 @@ export class ResourceManager {
   constructor() {
     this.tracked = []
     this.disposed = false
+    /** 已释放对象集合：防止与调用方的 disposeObject 重复释放同一资源 */
+    this.released = new Set()
   }
 
   /** 登记任意带 dispose 的对象（几何体、材质、贴图、渲染目标…） */
@@ -45,6 +47,8 @@ export class ResourceManager {
     if (this.disposed) return
     this.disposed = true
     this.tracked.forEach((item) => {
+      if (this.released.has(item)) return
+      this.released.add(item)
       try {
         item.dispose()
       } catch {
@@ -56,17 +60,27 @@ export class ResourceManager {
 }
 
 /** 释放一个 three 对象树（含材质数组与贴图） */
-export function disposeObject(root) {
+export function disposeObject(root, released = new Set()) {
   if (!root) return
   root.traverse?.((item) => {
-    item.geometry?.dispose?.()
+    if (item.geometry && !released.has(item.geometry)) {
+      released.add(item.geometry)
+      item.geometry.dispose?.()
+    }
     const material = item.material
     const list = Array.isArray(material) ? material : material ? [material] : []
     list.forEach((m) => {
       Object.values(m || {}).forEach((value) => {
-        if (value && value.isTexture) value.dispose?.()
+        if (value && value.isTexture && !released.has(value)) {
+          released.add(value)
+          value.dispose?.()
+        }
       })
-      m.dispose?.()
+      if (!released.has(m)) {
+        released.add(m)
+        m.dispose?.()
+      }
     })
   })
+  return released
 }

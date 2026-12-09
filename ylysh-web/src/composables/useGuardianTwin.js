@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, reactive, ref } from 'vue'
+import { computed, markRaw, onBeforeUnmount, reactive, ref } from 'vue'
 import {
   ACESFilmicToneMapping,
   Clock,
@@ -134,8 +134,12 @@ export function useGuardianTwin() {
   /** 单次启动：渲染上下文 + 模型 + 动画 + 环境 + 观察器 */
   async function boot(options = {}) {
     const scene = new Scene()
-    sceneRef.value = scene
+    // three 对象必须绕开 Vue 响应式：被 Proxy 包过后渲染会读写到只读属性而报错
+    sceneRef.value = markRaw(scene)
     env = new EnvironmentController()
+    // 环境控制器自带独立 Scene（灯光 / 地面 / 背景都在里面），
+    // 必须挂到渲染场景下，否则模型与灯光只进了 env.scene，画布只剩一片背景色
+    scene.add(env.scene)
     env.setMode(state.scene)
     scene.background = env.scene.background
 
@@ -189,22 +193,25 @@ export function useGuardianTwin() {
     state.progress = 84
 
     if (options.signal?.aborted) {
-      disposeObject(loaded.model)
+      // 复用 mgr.released，避免与 mgr.dispose() 重复释放同一批资源
+      disposeObject(loaded.model, mgr.released)
       mgr.dispose()
       throw Object.assign(new Error('已取消'), { code: 'TWIN_ABORTED' })
     }
 
-    asset.value = loaded
+    asset.value = markRaw(loaded)
     env.scene.add(loaded.model)
     anim = new AnimationController(loaded.model, loaded.clips)
     anim.setReduced(reducedMotion.value)
 
     const frame = loaded.frame
     const camera = new PerspectiveCamera(42, host.value.clientWidth / host.value.clientHeight, 0.1, 50)
-    const distance = Math.max(frame.height * 1.9, frame.radius * 4)
-    camera.position.set(frame.center.x + distance * 0.62, frame.center.y + frame.height * 0.22, frame.center.z + distance)
+    // 取景以「全身入画」为准：脚底在 y=0，目标放在躯干中段，距离按身高推算，
+    // 否则 3/4 侧机位会把脚裁掉（验收页需要看清完整比例）
+    const distance = Math.max(frame.height * 2.1, frame.radius * 4.2)
+    camera.position.set(frame.center.x + distance * 0.58, frame.center.y + frame.height * 0.3, frame.center.z + distance)
     orbit = new OrbitCamera(camera, renderer.domElement, {
-      target: new Vector3(frame.center.x, frame.center.y + frame.height * 0.48, frame.center.z),
+      target: new Vector3(frame.center.x, frame.center.y + frame.height * 0.06, frame.center.z),
       minDistance: Math.max(frame.height * 0.7, 0.8),
       maxDistance: Math.max(frame.height * 3.6, 4.5),
       minPolar: 0.28,
@@ -300,8 +307,9 @@ export function useGuardianTwin() {
     }
     if (asset.value) {
       env?.scene.remove(asset.value.model)
-      // 模型资源整树释放，保证重试后显存/内存回落
-      disposeObject(asset.value.model)
+      // 模型资源整树释放，保证重试后显存/内存回落；
+      // 复用 mgr.released，避免与后续 mgr.dispose() 重复释放
+      disposeObject(asset.value.model, mgr.released)
       asset.value = null
     }
     if (env) {
@@ -360,6 +368,26 @@ export function useGuardianTwin() {
     orbit?.reset()
   }
 
+  /**
+   * 以下四个为无骨架形态键的手指 / 关节控制入口，直接委托给 AnimationController，
+   * 供展示页或业务侧按需调用；未加载完成时静默跳过，不抛错。
+   */
+  function setFinger(side, finger, curl = 0, extend = 0) {
+    anim?.setFinger(side, finger, curl, extend)
+  }
+
+  function setJoint(side, joint, value) {
+    anim?.setJoint(side, joint, value)
+  }
+
+  function setHandPose(pose) {
+    anim?.setHandPose(pose)
+  }
+
+  function resetJoints() {
+    anim?.resetJoints()
+  }
+
   onBeforeUnmount(destroy)
 
   twinLog('runtime', '组合式函数已创建', { model: DEFAULT_MODEL })
@@ -374,6 +402,10 @@ export function useGuardianTwin() {
     setExpression,
     toggleRotate,
     resetView,
+    setFinger,
+    setJoint,
+    setHandPose,
+    resetJoints,
     destroy
   }
 }

@@ -1,0 +1,153 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://ylysh.local/schemas/agent-protocol-v1.json",
+  "title": "灵犀守护 Agent 结构化输入输出协议 v1.0",
+  "description": "约束 Agent 的请求、响应、流式事件、Agent 间消息与工具调用请求。字段对齐现有 CareAgentService.responseBody / AgentStreamProtocol / McpServerService，不重建业务表。示例用 kind 字段区分类型，校验脚本按 kind 选择对应 definition。",
+  "type": "object",
+  "required": ["kind"],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": ["request", "response", "stream_event", "inter_agent_message", "tool_call_request"],
+      "description": "报文类型，决定使用哪个 definition 校验"
+    }
+  },
+  "definitions": {
+    "request": {
+      "type": "object",
+      "required": ["kind", "requestId", "sessionId", "message", "roleKey"],
+      "additionalProperties": true,
+      "properties": {
+        "kind": {"type": "string", "const": "request"},
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "单次请求唯一 ID（新增字段，用于全链路追踪；现状仅 sessionId 贯穿，需补齐 message 级标识）"
+        },
+        "sessionId": {"type": "string", "minLength": 1, "description": "会话 ID，用于多轮记忆"},
+        "message": {"type": "string", "minLength": 1, "description": "用户原始输入；唤醒词由服务端剥离，不进意图识别"},
+        "elderId": {"type": ["integer", "null"], "description": "目标老人 ID；为空时单老人家庭自动推断，多老人必须显式指定"},
+        "confirmAction": {"type": "boolean", "description": "本轮是否为对 pendingAction 的确认"},
+        "page": {"type": ["string", "null"], "description": "前端页面路径"},
+        "pageTitle": {"type": ["string", "null"], "description": "前端页面标题"},
+        "roleKey": {"type": "string", "enum": ["safety", "adherence", "communicate", "brief"]},
+        "pageContext": {"type": "object", "description": "对象级上下文（planId/caseId/taskId），由控制器白名单清洗"}
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": [
+        "kind", "requestId", "reply", "provider", "llmConfigured", "llmProvider",
+        "elder", "steps", "pendingAction", "suggestions", "quickLinks", "role",
+        "roleLabel", "degraded", "factCheck", "answerCheck", "evidence",
+        "failedTools", "dataIncomplete", "agentVersion", "sessionId", "memoryRounds",
+        "latencyMs", "protocolVersion"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "kind": {"type": "string", "const": "response"},
+        "requestId": {"type": "string", "minLength": 1},
+        "protocolVersion": {"type": "string", "const": "1.0"},
+        "reply": {"type": "string", "minLength": 1, "description": "给最终用户看的自然语言答复"},
+        "provider": {"type": "string", "description": "实际生成答复的提供者标识（llm / local_rule）"},
+        "llmConfigured": {"type": "boolean"},
+        "llmProvider": {"type": ["string", "null"]},
+        "elder": {"type": ["object", "null"], "description": "老人档案视图对象"},
+        "steps": {"type": "array", "items": {"type": "object"}, "description": "工具调用轨迹"},
+        "pendingAction": {
+          "type": ["object", "null"],
+          "description": "待确认动作；非空表示本轮未执行写操作，需用户确认后带 confirmAction=true 重发"
+        },
+        "suggestions": {"type": "array", "items": {"type": "string"}},
+        "quickLinks": {"type": "array", "items": {"type": "object"}},
+        "role": {"type": "string", "enum": ["safety", "adherence", "communicate", "brief"]},
+        "roleLabel": {"type": "string"},
+        "graph": {"type": ["object", "null"], "description": "用药关系图，可选"},
+        "degraded": {"type": "boolean", "description": "大模型不可用降级为本地规则时为 true，此时必须携带 notice"},
+        "notice": {"type": ["string", "null"]},
+        "factCheck": {"type": "object", "description": "事实校验结论"},
+        "answerCheck": {"type": ["object", "null"], "description": "相关性与安全校验结论"},
+        "evidence": {"type": "array", "items": {"type": "object"}, "description": "证据链摘要，只含可核验依据"},
+        "failedTools": {"type": "array", "items": {"type": "string"}, "description": "失败工具名，去重"},
+        "dataIncomplete": {"type": "boolean", "description": "存在失败工具时必须为 true"},
+        "agentVersion": {"type": "string"},
+        "wakeWord": {"type": ["string", "null"]},
+        "wakeConfidence": {"type": ["number", "null"], "minimum": 0.0, "maximum": 1.0},
+        "sessionId": {"type": "string"},
+        "memoryRounds": {"type": "integer", "minimum": 0},
+        "latencyMs": {"type": "integer", "minimum": 0}
+      }
+    },
+    "stream_event": {
+      "type": "object",
+      "required": ["kind", "event"],
+      "additionalProperties": true,
+      "properties": {
+        "kind": {"type": "string", "const": "stream_event"},
+        "event": {
+          "type": "string",
+          "enum": ["meta", "delta", "reset", "step", "evidence", "done", "error"],
+          "description": "事件名，只允许 AgentStreamProtocol.EVENTS 登记值"
+        },
+        "protocol": {"type": "string", "const": "v1", "description": "仅 meta/done/error 携带"},
+        "finishReason": {"type": "string", "enum": ["completed", "failed", "cancelled"]},
+        "text": {"type": "string", "description": "delta 事件的增量文本"},
+        "message": {"type": ["string", "null"], "description": "error 事件提示"},
+        "data": {"type": "object", "description": "事件专有负载（step/evidence/done）"}
+      }
+    },
+    "inter_agent_message": {
+      "type": "object",
+      "required": [
+        "kind", "traceId", "taskId", "agentName", "inputRefs", "outputType",
+        "output", "evidenceRefs", "confidence", "uncertainties",
+        "requiresHumanReview", "policyDecision"
+      ],
+      "additionalProperties": true,
+      "properties": {
+        "kind": {"type": "string", "const": "inter_agent_message"},
+        "traceId": {"type": "string", "minLength": 1},
+        "taskId": {"type": "string", "minLength": 1},
+        "agentName": {
+          "type": "string",
+          "enum": ["orchestrator", "perception", "health_fact", "medication", "risk", "care", "evaluation"]
+        },
+        "inputRefs": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "outputType": {"type": "string", "minLength": 1},
+        "output": {"type": "object"},
+        "evidenceRefs": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "confidence": {"type": ["number", "null"], "minimum": 0.0, "maximum": 1.0},
+        "uncertainties": {
+          "type": "array",
+          "items": {"type": "string", "minLength": 1},
+          "description": "必填；高风险结论不得为空不确定性（路线图 7.2）"
+        },
+        "requiresHumanReview": {"type": "boolean"},
+        "policyDecision": {
+          "type": "string",
+          "enum": ["auto_execute", "review_required", "denied"]
+        }
+      }
+    },
+    "tool_call_request": {
+      "type": "object",
+      "required": ["kind", "tool", "arguments", "riskLevel"],
+      "additionalProperties": true,
+      "properties": {
+        "kind": {"type": "string", "const": "tool_call_request"},
+        "tool": {"type": "string", "minLength": 1},
+        "arguments": {"type": "object"},
+        "confirm": {"type": "boolean", "description": "写操作必须为 true，否则只返回待确认"},
+        "riskLevel": {"type": "string", "enum": ["LOW", "MEDIUM", "HIGH"]},
+        "idempotencyKey": {
+          "type": ["string", "null"],
+          "description": "幂等键，写操作必填（任务 9 Policy Gateway 第 6 步）"
+        },
+        "executionId": {
+          "type": ["string", "null"],
+          "description": "执行 ID，贯穿网关九步与审计；现状仅 sessionId，需补齐"
+        }
+      }
+    }
+  }
+}

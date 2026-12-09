@@ -25,31 +25,36 @@ defineProps({
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
-  font-size: 15px;
-  color: #1f2d2b;
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid #c9d6d2;
+  padding: 8px 15px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--app-text-sub);
+  background: rgba(255, 253, 248, 0.86);
+  border: 1px solid var(--app-border);
   border-radius: 999px;
+  box-shadow: var(--app-shadow-sm);
+  backdrop-filter: blur(8px);
 }
 
 .twin-badge .dot {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #0f766e;
+  background: var(--app-primary);
+  box-shadow: 0 0 0 4px var(--app-primary-soft);
 }
 
 .twin-badge.is-off .dot {
   background: #b45309;
+  box-shadow: 0 0 0 4px var(--app-accent-soft);
 }
 
 .twin-badge .sep {
-  color: #9aa9a5;
+  color: var(--app-text-muted);
 }
 
 .twin-badge .scene {
-  color: #0f766e;
-  font-weight: 600;
+  color: var(--app-primary);
+  font-weight: 700;
 }
 </style>
