@@ -7,6 +7,7 @@ import com.example.ylysh.config.JwtUtil;
 import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.FamilyUserService;
+import com.example.ylysh.service.TokenBlacklistService;
 import com.example.ylysh.common.RateLimitService;
 import com.example.ylysh.dto.request.AuthConsentPrivacyRequest;
 import com.example.ylysh.dto.request.AuthLoginRequest;
@@ -41,9 +42,11 @@ class AuthControllerPrivacyTest {
     private final ElderService elderService = mock(ElderService.class);
     private final JwtUtil jwtUtil = mock(JwtUtil.class);
     private final RateLimitService rateLimitService = mock(RateLimitService.class);
+    private final TokenBlacklistService tokenBlacklistService = mock(TokenBlacklistService.class);
 
     private final AuthController controller = new AuthController(
-            familyUserService, familyElderService, elderService, jwtUtil, rateLimitService);
+            familyUserService, familyElderService, elderService, jwtUtil, rateLimitService,
+            tokenBlacklistService);
 
     @AfterEach
     void tearDown() {
@@ -114,7 +117,8 @@ class AuthControllerPrivacyTest {
         when(jwtUtil.generateFamily(9L, "family")).thenReturn("token");
         when(familyElderService.eldersOf(9L)).thenReturn(List.of());
 
-        Result<Map<String, Object>> result = controller.login(new AuthLoginRequest("family", "123456"));
+        Result<Map<String, Object>> result = controller.login(
+                new AuthLoginRequest("family", "123456"), new org.springframework.mock.web.MockHttpServletRequest());
 
         assertEquals(0, result.getCode());
         @SuppressWarnings("unchecked")

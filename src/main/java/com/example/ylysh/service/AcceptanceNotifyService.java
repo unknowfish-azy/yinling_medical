@@ -1,6 +1,7 @@
 package com.example.ylysh.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.example.ylysh.common.UserContext;
 import com.example.ylysh.config.FeishuAcceptanceProperties;
 import com.example.ylysh.entity.AcceptanceNotify;
 import com.example.ylysh.mapper.AcceptanceNotifyMapper;
@@ -31,6 +32,7 @@ public class AcceptanceNotifyService {
     private final AcceptanceNotifyMapper mapper;
     private final FeishuAcceptanceSender sender;
     private final FeishuAcceptanceProperties properties;
+    private final AuditLogService auditLogService;
 
     /**
      * 新建待验收任务并触发创建通知。
@@ -55,6 +57,8 @@ public class AcceptanceNotifyService {
         entity.setEntryUrl(buildEntryUrl(entity.getId()));
         mapper.updateById(entity);
 
+        audit("acceptance.notify.create", entity.getId(),
+                "新建待验收任务：" + itemName + "，提交人：" + submitter);
         deliver(entity, null);
         return entity;
     }
@@ -73,6 +77,8 @@ public class AcceptanceNotifyService {
         entity.setUpdatedAt(LocalDateTime.now());
         mapper.updateById(entity);
         log.info("验收状态变更：id={} status={} operator={}", id, newStatus, operator);
+        audit("acceptance.notify.status", id,
+                "验收状态变更：" + newStatus + "，操作人：" + operator);
         deliver(entity, null);
         return entity;
     }
@@ -98,6 +104,8 @@ public class AcceptanceNotifyService {
             entity.setEventType(AcceptanceNotify.EVENT_OVERDUE);
             entity.setLastOverdueNotifyAt(now);
             entity.setUpdatedAt(now);
+            audit("acceptance.notify.overdue", entity.getId(),
+                    "验收逾期提醒：" + entity.getItemName());
             deliver(entity, null);
             triggered++;
         }
@@ -105,6 +113,18 @@ public class AcceptanceNotifyService {
             log.info("验收逾期扫描完成，触发 {} 条提醒", triggered);
         }
         return triggered;
+    }
+
+    /**
+     * 验收通道审计：服务间令牌/登录态调用按当前身份留痕；定时扫描无会话，记为 system。
+     */
+    private void audit(String action, Long targetId, String detail) {
+        if (UserContext.getUserId() != null) {
+            auditLogService.record(action, "acceptance_notify", targetId, detail);
+            return;
+        }
+        auditLogService.recordAs(UserContext.ROLE_SERVICE, null, "system",
+                action, "acceptance_notify", targetId, detail);
     }
 
     private void deliver(AcceptanceNotify entity, FeishuAcceptanceSender.SendResult createResult) {

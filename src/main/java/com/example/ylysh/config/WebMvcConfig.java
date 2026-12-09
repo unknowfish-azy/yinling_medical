@@ -1,5 +1,6 @@
 package com.example.ylysh.config;
 
+import com.example.ylysh.common.UploadSecurityInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
@@ -39,12 +40,16 @@ public class WebMvcConfig implements WebMvcConfigurer {
     };
 
     private final AuthInterceptor authInterceptor;
+    private final UploadSecurityInterceptor uploadSecurityInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/api/**", "/acapi/**")
                 .excludePathPatterns(PUBLIC_API_PATHS);
+        // 上传安全校验必须先于控制器执行，所有 multipart 请求统一收口
+        registry.addInterceptor(uploadSecurityInterceptor)
+                .addPathPatterns("/api/**");
     }
 
     @Override

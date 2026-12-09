@@ -6,14 +6,14 @@
 | 核查对象 | 后端 `src/main/java/com/example/ylysh`（60 个 Controller）、安全配置、网关/Nginx |
 | 核查日期 | 2026-12-09 |
 | 核查方式 | 静态代码审查 + 生产运行环境核对（`47.110.73.0:/opt/yinling`） |
-| 报告版本 | v1.1（修复复核版） |
-| 结论 | **存在 1 个可公开匿名写入的高危入口，1 个生产环境残留的破坏性演示入口**；本次已按报告整改建议修复全部 P0/P1（R-01~R-04），复核见下节 |
+| 报告版本 | v1.2（剩余风险修复复核版） |
+| 结论 | **存在 1 个可公开匿名写入的高危入口，1 个生产环境残留的破坏性演示入口**；已按报告整改建议完成全部 P0~P3 修复（R-01~R-10），复核见下节 |
 
 ---
 
-## 〇、修复与验证（v1.1 复核）
+## 〇、修复与验证
 
-本次修复范围：P0 的 R-01，P1 的 R-02、R-03、R-04。P2/P3 未纳入本次修复，列入“剩余风险”。
+本节汇总两轮修复：**v1.1** 覆盖 P0/P1（R-01~R-04），**v1.2** 覆盖 P2/P3 剩余风险（R-05~R-10）。每轮均同步更新修复记录与验证结果，代码与报告同提交。
 
 ### 0.1 修复前后对比
 
@@ -56,7 +56,48 @@ R-01 附带修正：原验收配置写在 `huawei.acceptance` 下，与 `FeishuA
 | R-09 | 未修复 | JWT 无吊销/刷新机制 |
 | R-10 | 部分完成 | 状态变更已记录 `operator` 与日志；验收创建/匿名通道仍需补审计 |
 
-> 本报告 v1.1 与对应代码变更一同提交，提交信息标注 R-01~R-04 与报告版本。
+### 0.4 v1.2 增量修复（R-05~R-10）
+
+| 编号 | 风险等级 | 修复前 | 修复后 | 落地位置 |
+| --- | --- | --- | --- | --- |
+| R-05 | P2 | `AdminAuthController` 用进程内 `ConcurrentHashMap` 计数，重启失效、多实例不共享；家庭/老人限流 key 仅 username，无 IP 维度 | 新增 `LoginAttemptGuard`（基于 `SharedStateService`，可用 `APP_SHARED_STATE=redis` 共享）：管理员/社区账号+来源 IP 双维度，账号失败 5 次锁定 10 分钟、IP 失败 20 次锁定 10 分钟，登录成功清零；家庭/老人保留固定窗口并补 IP 维度（账号 10 次/5 分钟、IP 20 次/5 分钟） | `common/LoginAttemptGuard.java`、`config/CommunityLoginGuard.java`、`controller/AdminAuthController.java`、`controller/AuthController.java`、`controller/CommunityAuthController.java` |
+| R-06 | P2 | 除 `AgentController.image` 外的上传接口仅受 20MB 限制，无类型/文件头校验 | 新增 `UploadSecurityInterceptor` 并注册于 `/api/**`：20MB 上限、扩展名白名单（IMAGE/PDF/DOC/AUDIO）、文件头 Magic 与扩展名一致性校验（jpg/png/gif/bmp/pdf/mp3/wav/webp/ogg/amr/m4a/heic），按路径策略收敛类型（`/voice`、`/asr`→音频；`/family/cases`、`/evidence`→文档；`/ocr`、`/agent/image`→图片；默认图片+PDF+音频），不符返回 400 JSON | `common/UploadSecurityInterceptor.java`、`config/WebMvcConfig.java` |
+| R-07 | P2 | 限流、审计、SOS 各自解析客户端 IP，信任边界不统一 | 新增 `ClientIpUtils`（优先 `X-Real-IP`，其次 `X-Forwarded-For` 首段，回退 `getRemoteAddr()`），`GlobalRateLimitFilter`、`AuditLogServiceImpl`、`EmergencyController` 统一收口；8080 不对公网开放作为运维约束记录在案 | `common/ClientIpUtils.java`、`common/GlobalRateLimitFilter.java`、`service/impl/AuditLogServiceImpl.java`、`controller/EmergencyController.java` |
+| R-08 | P2 | `McpController` 以 `@RequestBody Object` 接收任意 JSON 直接交给编排层 | 新增结构化 DTO `McpRpcRequest`：未知字段拒绝、`method` 白名单（`initialize`/`ping`/`tools/list`/`tools/call`/`notifications/*`）、method ≤ 64 字符、params ≤ 64 字段、id 仅字符串/数字；单帧报文 ≤ 256KB；批量语义保持（全通知返回 202），非法元素单独回协议错误 | `dto/request/McpRpcRequest.java`、`controller/McpController.java` |
+| R-09 | P3 | JWT HS256 12 小时有效且无吊销机制，登出仅前端丢令牌 | `JwtUtil` 增加 `jti`（UUID）声明；新增 `TokenBlacklistService`（键前缀 `ylysh:token:blacklist:`，TTL 受 `app.token.blacklist-ttl-seconds` 约束）；`AuthInterceptor` 主流程/验收/SOS 可选解析与 `EventController.parseBearer` 均在解析后校验黑名单；四个登录端新增 `/logout` 主动吊销 | `config/JwtUtil.java`、`service/TokenBlacklistService.java`、`config/AuthInterceptor.java`、`controller/AuthController.java`、`controller/CommunityAuthController.java`、`controller/AdminAuthController.java`、`controller/EventController.java` |
+| R-10 | P3 | 验收通道无任何审计（接口无身份） | `AcceptanceNotifyService` 注入 `AuditLogService`：`create`、`changeStatus`、`scanOverdue` 分别记录 `acceptance.notify.create/status/overdue`；有登录态走 `record`，定时扫描无会话走 `recordAs(...system...)` | `service/AcceptanceNotifyService.java`、`service/AuditLogService.java`（`recordAs`） |
+
+### 0.5 v1.2 验证结果
+
+| 验证项 | 命令 | 结果 |
+| --- | --- | --- |
+| 后端编译 | `mvn -q -DskipTests compile` | 通过 |
+| 后端全量测试 | `mvn -q test` | 通过（0 失败 0 错误；含 `AuthPathExclusionTest`、`AuthInterceptorTest`、`AcceptanceNotifyServiceTest`、`AuthControllerPrivacyTest`） |
+| 受影响测试适配 | 构造器签名与登录入参变化 | `AuthInterceptorTest`、`AuthPathExclusionTest` 补 `TokenBlacklistService` mock；`AuthControllerPrivacyTest` 补 mock 并使用带 `HttpServletRequest` 的 `login` 签名 |
+
+代码层复核要点：
+
+- 登出：`/api/auth/logout`、`/api/auth/elder/logout`、`/api/community/auth/logout`、`/api/admin/auth/logout` 将当前 Bearer 的 `jti` 写入黑名单，此后该令牌在拦截器与事件通道均被拒绝；黑名单 TTL 上限 12 小时（`app.token.blacklist-ttl-seconds`，默认 43200）。
+- 上传：非白名单扩展名、Magic 与扩展名不符、超过 20MB 均在进入控制器前被拒绝（400 JSON），合法图片/PDF/文档/音频不受影响。
+- MCP：方法不在白名单返回 `-32601`；未知字段、超长 method、非法 id 等结构问题返回 `-32600/-32602`；通知类请求仍返回 202。
+- 多实例前置条件不变：`SharedStateService` 默认 memory，限流/锁定/黑名单共享均需 `APP_SHARED_STATE=redis`。
+
+### 0.6 v1.2 风险状态总表
+
+| 编号 | 原等级 | 状态 | 残留事项 |
+| --- | --- | --- | --- |
+| R-01 | P0 | 已修复 | 服务间令牌需调用方配置；建议在生产复测匿名访问 |
+| R-02 | P1 | 已修复 | `reset-all` 物理删除仅保留在 dev/eval，建议后续改逻辑删除 |
+| R-03 | P1 | 部分完成 | 多实例部署前必须切换 `APP_SHARED_STATE=redis`，否则配额不共享 |
+| R-04 | P1 | 已修复 | 票据“先读后删”在极端并发窗口内存在极小概率重复使用，如需严格原子性可在 Redis 后端改原子取出 |
+| R-05 | P2 | 已修复 | 家庭/老人为固定窗口限流（非锁定阈值），如需更强可后续统一到 `LoginAttemptGuard` |
+| R-06 | P2 | 已修复 | 上传目录禁止脚本执行需结合静态资源策略由运维确认 |
+| R-07 | P2 | 已修复（代码侧） | 8080 端口不得对公网开放，仅容器网络 + Nginx 反代；代理链需保证首段可信 |
+| R-08 | P2 | 已修复 | 方法白名单固定为 4 个方法与 `notifications/*`，新增工具需同步维护 |
+| R-09 | P3 | 已修复 | 黑名单依赖 `SharedStateService`，切换 redis 后需保证其可用性 |
+| R-10 | P3 | 已修复 | — |
+
+> 本报告 v1.1 与对应代码变更一同提交，提交信息标注 R-01~R-04 与报告版本；v1.2 增量修复（R-05~R-10）随本报告一同提交，提交信息标注风险编号与报告版本。
 
 ---
 

@@ -5,6 +5,7 @@ import com.example.ylysh.entity.AdminUser;
 import com.example.ylysh.entity.CommunityUser;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.CommunityUserService;
+import com.example.ylysh.service.TokenBlacklistService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -35,6 +36,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     private final JwtUtil jwtUtil;
     private final CommunityUserService communityUserService;
     private final AdminUserService adminUserService;
+    private final TokenBlacklistService tokenBlacklistService;
 
     /** 验收通知服务间调用令牌；留空表示只接受社区/管理员登录态 */
     @Value("${app.acceptance.service-token:${ACCEPTANCE_SERVICE_TOKEN:}}")
@@ -74,6 +76,9 @@ public class AuthInterceptor implements HandlerInterceptor {
             claims = jwtUtil.parse(token);
         } catch (Exception e) {
             return reject(response, 401, "登录状态已过期，请重新登录");
+        }
+        if (tokenBlacklistService.isRevoked(claims.getId())) {
+            return reject(response, 401, "登录状态已失效，请重新登录");
         }
 
         String role = claims.get("role", String.class);
@@ -179,6 +184,9 @@ public class AuthInterceptor implements HandlerInterceptor {
         } catch (Exception e) {
             return reject(response, 401, "登录状态已过期，请重新登录");
         }
+        if (tokenBlacklistService.isRevoked(claims.getId())) {
+            return reject(response, 401, "登录状态已失效，请重新登录");
+        }
         String role = claims.get("role", String.class);
         Long userId = Long.valueOf(claims.getSubject());
         if (UserContext.ROLE_COMMUNITY.equals(role)) {
@@ -210,6 +218,9 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
         try {
             Claims claims = jwtUtil.parse(header.substring(BEARER_PREFIX.length()).trim());
+            if (tokenBlacklistService.isRevoked(claims.getId())) {
+                return;
+            }
             String role = claims.get("role", String.class);
             if (role == null) {
                 role = UserContext.ROLE_FAMILY;

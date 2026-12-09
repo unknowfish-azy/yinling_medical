@@ -31,6 +31,8 @@ class AcceptanceNotifyServiceTest {
     private AcceptanceNotifyMapper mapper;
     @Mock
     private FeishuAcceptanceSender sender;
+    @Mock
+    private AuditLogService auditLogService;
     @Spy
     private FeishuAcceptanceProperties properties = new FeishuAcceptanceProperties();
     @InjectMocks

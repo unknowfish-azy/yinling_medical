@@ -1,6 +1,7 @@
 package com.example.ylysh.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.example.ylysh.common.ClientIpUtils;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.AuditLog;
 import com.example.ylysh.entity.CommunityUser;
@@ -119,10 +120,8 @@ public class AuditLogServiceImpl extends ServiceImpl<AuditLogMapper, AuditLog>
             return null;
         }
         HttpServletRequest request = attributes.getRequest();
-        String forwarded = request.getHeader("X-Forwarded-For");
-        String ip = forwarded != null && !forwarded.isBlank()
-                ? forwarded.split(",")[0].trim()
-                : request.getRemoteAddr();
+        // 统一走 ClientIpUtils：优先 X-Real-IP / X-Forwarded-For 首段，回退容器地址
+        String ip = ClientIpUtils.resolve(request);
         if ("0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip)) {
             return "127.0.0.1";
         }

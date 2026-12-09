@@ -5,6 +5,7 @@ import com.example.ylysh.common.UserContext;
 import com.example.ylysh.config.JwtUtil;
 import com.example.ylysh.service.EventStreamService;
 import com.example.ylysh.service.SubscriptionTicketService;
+import com.example.ylysh.service.TokenBlacklistService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class EventController {
     private final JwtUtil jwtUtil;
     private final EventStreamService eventStreamService;
     private final SubscriptionTicketService ticketService;
+    private final TokenBlacklistService tokenBlacklistService;
 
     /** 用登录态换取一次性订阅票据（家庭端） */
     @GetMapping("/ticket")
@@ -81,7 +83,13 @@ public class EventController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "未登录，请先登录");
         }
         try {
-            return jwtUtil.parse(header.substring("Bearer ".length()).trim());
+            Claims claims = jwtUtil.parse(header.substring("Bearer ".length()).trim());
+            if (tokenBlacklistService.isRevoked(claims.getId())) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "登录状态已失效，请重新登录");
+            }
+            return claims;
+        } catch (ResponseStatusException e) {
+            throw e;
         } catch (Exception e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "登录状态已过期，请重新登录");
         }

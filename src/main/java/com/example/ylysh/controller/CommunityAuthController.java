@@ -1,5 +1,6 @@
 package com.example.ylysh.controller;
 
+import com.example.ylysh.common.ClientIpUtils;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.config.CommunityLoginGuard;
@@ -9,6 +10,8 @@ import com.example.ylysh.dto.request.CommunityAuthLoginRequest;
 import com.example.ylysh.entity.CommunityUser;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.CommunityUserService;
+import com.example.ylysh.service.TokenBlacklistService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -16,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -35,6 +39,7 @@ public class CommunityAuthController {
     private final JwtUtil jwtUtil;
     private final CommunityLoginGuard loginGuard;
     private final AuditLogService auditLogService;
+    private final TokenBlacklistService tokenBlacklistService;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -42,11 +47,16 @@ public class CommunityAuthController {
      * 社区账号登录：连续失败 5 次锁定 10 分钟，避免弱口令被暴力尝试。
      */
     @PostMapping("/login")
-    public Result<Map<String, Object>> login(@Valid @RequestBody CommunityAuthLoginRequest body) {
+    public Result<Map<String, Object>> login(@Valid @RequestBody CommunityAuthLoginRequest body,
+                                             HttpServletRequest request) {
         String username = body.username() == null ? "" : body.username().trim();
         String password = body.password() == null ? "" : body.password();
         if (username.isEmpty() || password.isEmpty()) {
             return Result.fail("请输入账号和密码");
+        }
+        String ip = ClientIpUtils.resolve(request);
+        if (loginGuard.isIpBlocked(ip)) {
+            return Result.fail("当前网络失败次数过多，请稍后再试");
         }
         if (loginGuard.isLocked(username)) {
             long minutes = Math.max(loginGuard.remainingSeconds(username) / 60 + 1, 1);
@@ -55,6 +65,7 @@ public class CommunityAuthController {
         CommunityUser user = communityUserService.findByUsername(username);
         if (user == null || !passwordEncoder.matches(password, user.getPassword())) {
             loginGuard.recordFailure(username);
+            loginGuard.recordIpFailure(ip);
             int left = loginGuard.remainingAttempts(username);
             return Result.fail(left > 0
                     ? "账号或密码错误，还可尝试 " + left + " 次"
@@ -69,6 +80,22 @@ public class CommunityAuthController {
         update.setLastLoginAt(LocalDateTime.now());
         communityUserService.updateById(update);
         return Result.ok(buildLoginResult(user));
+    }
+
+    /**
+     * 社区端退出登录：将当前令牌加入黑名单，令牌立即失效。
+     */
+    @PostMapping("/logout")
+    public Result<Void> logout(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        if (authorization != null && authorization.startsWith("Bearer ")) {
+            try {
+                tokenBlacklistService.revoke(
+                        jwtUtil.parse(authorization.substring("Bearer ".length()).trim()));
+            } catch (Exception ignored) {
+                // 已过期/非法令牌无需吊销
+            }
+        }
+        return Result.ok();
     }
 
     /**

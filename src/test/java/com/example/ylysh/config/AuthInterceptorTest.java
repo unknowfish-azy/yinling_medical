@@ -4,6 +4,7 @@ import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.CommunityUser;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.CommunityUserService;
+import com.example.ylysh.service.TokenBlacklistService;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -23,8 +24,9 @@ class AuthInterceptorTest {
     private final JwtUtil jwtUtil = mock(JwtUtil.class);
     private final CommunityUserService communityUserService = mock(CommunityUserService.class);
     private final AdminUserService adminUserService = mock(AdminUserService.class);
+    private final TokenBlacklistService tokenBlacklistService = mock(TokenBlacklistService.class);
     private final AuthInterceptor interceptor =
-            new AuthInterceptor(jwtUtil, communityUserService, adminUserService);
+            new AuthInterceptor(jwtUtil, communityUserService, adminUserService, tokenBlacklistService);
 
     {
         CommunityUser active = new CommunityUser();

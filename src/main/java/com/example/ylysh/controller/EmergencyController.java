@@ -2,6 +2,7 @@ package com.example.ylysh.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.example.ylysh.common.ClientIpUtils;
 import com.example.ylysh.common.RateLimitService;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
@@ -500,11 +501,7 @@ public class EmergencyController {
     private String currentClientIp() {
         RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
         if (attrs instanceof ServletRequestAttributes servlet) {
-            String forwarded = servlet.getRequest().getHeader("X-Forwarded-For");
-            if (forwarded != null && !forwarded.isBlank()) {
-                return forwarded.split(",")[0].trim();
-            }
-            return servlet.getRequest().getRemoteAddr();
+            return ClientIpUtils.resolve(servlet.getRequest());
         }
         return "unknown";
     }

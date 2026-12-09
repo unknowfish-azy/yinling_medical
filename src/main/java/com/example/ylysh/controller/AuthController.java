@@ -1,5 +1,6 @@
 package com.example.ylysh.controller;
 
+import com.example.ylysh.common.ClientIpUtils;
 import com.example.ylysh.common.RateLimitService;
 import com.example.ylysh.common.Result;
 import com.example.ylysh.common.UserContext;
@@ -13,6 +14,8 @@ import com.example.ylysh.entity.FamilyUser;
 import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.FamilyUserService;
+import com.example.ylysh.service.TokenBlacklistService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -20,6 +23,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -45,6 +49,7 @@ public class AuthController {
     private final ElderService elderService;
     private final JwtUtil jwtUtil;
     private final RateLimitService rateLimitService;
+    private final TokenBlacklistService tokenBlacklistService;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -52,7 +57,8 @@ public class AuthController {
      * 登录：账号 + 密码，成功返回 token 与绑定的老人列表。
      */
     @PostMapping("/login")
-    public Result<Map<String, Object>> login(@Valid @RequestBody AuthLoginRequest body) {
+    public Result<Map<String, Object>> login(@Valid @RequestBody AuthLoginRequest body,
+                                             HttpServletRequest request) {
         String username = body.username() == null ? "" : body.username().trim();
         String password = body.password() == null ? "" : body.password();
         if (username.isEmpty() || password.isEmpty()) {
@@ -62,12 +68,26 @@ public class AuthController {
         if (!rateLimitService.tryAcquire("login:" + username.toLowerCase(), 10, 5 * 60 * 1000L)) {
             return Result.fail("登录尝试过于频繁，请 5 分钟后再试");
         }
+        // 同一来源 IP 5 分钟内最多尝试 20 次，防分布式撞库
+        String ip = ClientIpUtils.resolve(request);
+        if (!rateLimitService.tryAcquire("login:ip:" + ip, 20, 5 * 60 * 1000L)) {
+            return Result.fail("当前网络登录尝试过于频繁，请稍后再试");
+        }
 
         FamilyUser user = familyUserService.findByUsername(username);
         if (user == null || !passwordEncoder.matches(password, user.getPassword())) {
             return Result.fail("账号或密码错误");
         }
         return Result.ok(buildLoginResult(user));
+    }
+
+    /**
+     * 家属端退出登录：将当前令牌加入黑名单，令牌立即失效。
+     */
+    @PostMapping("/logout")
+    public Result<Void> logout(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        revokeToken(authorization);
+        return Result.ok();
     }
 
     /**
@@ -136,11 +156,19 @@ public class AuthController {
      * 老人端登录：账号 + 密码，成功返回老人端 token 与老人信息。
      */
     @PostMapping("/elder/login")
-    public Result<Map<String, Object>> elderLogin(@Valid @RequestBody AuthElderLoginRequest body) {
+    public Result<Map<String, Object>> elderLogin(@Valid @RequestBody AuthElderLoginRequest body,
+                                                  HttpServletRequest request) {
         String username = body.username() == null ? "" : body.username().trim();
         String password = body.password() == null ? "" : body.password();
         if (username.isEmpty() || password.isEmpty()) {
             return Result.fail("请输入账号和密码");
+        }
+        String ip = ClientIpUtils.resolve(request);
+        if (!rateLimitService.tryAcquire("elder:login:" + username.toLowerCase(), 10, 5 * 60 * 1000L)) {
+            return Result.fail("登录尝试过于频繁，请 5 分钟后再试");
+        }
+        if (!rateLimitService.tryAcquire("elder:login:ip:" + ip, 20, 5 * 60 * 1000L)) {
+            return Result.fail("当前网络登录尝试过于频繁，请稍后再试");
         }
 
         Elder elder = elderService.findByUsername(username);
@@ -160,6 +188,27 @@ public class AuthController {
         data.put("token", jwtUtil.generateElder(elder.getId(), elder.getUsername()));
         data.put("user", profile);
         return Result.ok(data);
+    }
+
+    /**
+     * 老人端退出登录：将当前令牌加入黑名单，令牌立即失效。
+     */
+    @PostMapping("/elder/logout")
+    public Result<Void> elderLogout(@RequestHeader(value = "Authorization", required = false) String authorization) {
+        revokeToken(authorization);
+        return Result.ok();
+    }
+
+    /** 吊销 Bearer 令牌；令牌已失效时忽略 */
+    private void revokeToken(String authorization) {
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            return;
+        }
+        try {
+            tokenBlacklistService.revoke(jwtUtil.parse(authorization.substring("Bearer ".length()).trim()));
+        } catch (Exception ignored) {
+            // 已过期/非法令牌无需吊销
+        }
     }
 
     private Map<String, Object> buildLoginResult(FamilyUser user) {

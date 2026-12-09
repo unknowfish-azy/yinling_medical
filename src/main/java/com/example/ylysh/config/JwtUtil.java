@@ -14,6 +14,7 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 登录令牌（JWT，HS256 签名）。家属端与老人端使用同一套签名，通过 role 声明区分身份。
@@ -102,6 +103,7 @@ public class JwtUtil {
     private String build(Long subjectId, String username, String role) {
         Date now = new Date();
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(String.valueOf(subjectId))
                 .claim("username", username)
                 .claim("role", role)

@@ -53,7 +53,7 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        String key = KEY_PREFIX + clientIp(request);
+        String key = KEY_PREFIX + ClientIpUtils.resolve(request);
         if (!rateLimitService.tryAcquire(key, limit, windowSeconds * 1000)) {
             response.setStatus(429);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -64,13 +64,4 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    /** 反向代理场景下取 X-Forwarded-For 首段，否则用容器解析后的远端地址 */
-    private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
-        }
-        return request.getRemoteAddr();
-    }
 }

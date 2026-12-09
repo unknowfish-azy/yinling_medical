@@ -2,6 +2,10 @@ package com.example.ylysh.controller;
 
 import com.example.ylysh.agent.McpProtocol;
 import com.example.ylysh.agent.McpServerService;
+import com.example.ylysh.dto.request.McpRpcRequest;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -16,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,34 +43,108 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class McpController {
 
+    /** 单帧报文长度上限：防止超长 JSON 占用内存与日志 */
+    private static final int MAX_FRAME_LENGTH = 256 * 1024;
+
     private final McpServerService mcpServerService;
+    private final ObjectMapper objectMapper;
 
     /**
      * 单个请求与批量请求共用一个端点，按请求体是对象还是数组区分。
      * JSON-RPC 通知（无 id）返回 202 空体，符合「不响应通知」的约定。
+     * <p>
+     * 入口统一走结构化 {@link McpRpcRequest}：未知字段拒绝、method 白名单、
+     * 长度与 params 规模受限，不再把任意 {@code Object} 直接交给业务层。
      */
     @PostMapping(value = "/mcp", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<Object> rpc(@RequestBody(required = false) Object body) {
-        if (body == null) {
+    public ResponseEntity<Object> rpc(@RequestBody(required = false) JsonNode body) {
+        if (body == null || body.isNull()) {
             return json(McpProtocol.error(null, McpProtocol.INVALID_REQUEST, "请求体不能为空"));
         }
-        if (body instanceof List<?> requests) {
-            List<Map<String, Object>> responses = mcpServerService.handleBatch(requests);
-            // 批量请求全是通知：没有可返回的内容
-            return responses.isEmpty() ? ResponseEntity.accepted().build() : json(responses);
+        if (body.toString().length() > MAX_FRAME_LENGTH) {
+            return json(McpProtocol.error(null, McpProtocol.INVALID_REQUEST, "请求体超过长度上限"));
         }
-        if (!(body instanceof Map<?, ?> map)) {
+        if (body.isArray()) {
+            return batch(body);
+        }
+        if (!body.isObject()) {
             return json(McpProtocol.error(null, McpProtocol.INVALID_REQUEST,
                     "请求体必须是 JSON 对象或对象数组"));
         }
-        Map<String, Object> request = new LinkedHashMap<>();
-        map.forEach((key, value) -> request.put(String.valueOf(key), value));
+        McpRpcRequest request = convert(body, McpRpcRequest.class);
+        if (request == null) {
+            return json(McpProtocol.error(null, McpProtocol.INVALID_REQUEST, "请求体字段类型不合法"));
+        }
+        String error = request.validate();
+        if (error != null) {
+            return json(McpProtocol.error(request.id(),
+                    request.protocolError() ? McpProtocol.METHOD_NOT_FOUND : McpProtocol.INVALID_REQUEST,
+                    error));
+        }
 
-        Map<String, Object> response = mcpServerService.handle(request);
+        Map<String, Object> response = mcpServerService.handle(toMap(request));
         if (response == null) {
             return ResponseEntity.accepted().build();
         }
         return json(response);
+    }
+
+    /** 批量请求：逐条结构校验后处理；非法元素单独回一条协议错误 */
+    private ResponseEntity<Object> batch(JsonNode array) {
+        List<McpRpcRequest> requests = convert(array, new TypeReference<List<McpRpcRequest>>() {
+        });
+        if (requests == null) {
+            return json(McpProtocol.error(null, McpProtocol.INVALID_REQUEST, "批量请求格式不合法"));
+        }
+        List<Map<String, Object>> responses = new ArrayList<>();
+        for (McpRpcRequest request : requests) {
+            if (request == null) {
+                responses.add(McpProtocol.error(null, McpProtocol.INVALID_REQUEST,
+                        "批量请求的元素必须是对象"));
+                continue;
+            }
+            String error = request.validate();
+            if (error != null) {
+                responses.add(McpProtocol.error(request.id(),
+                        request.protocolError() ? McpProtocol.METHOD_NOT_FOUND : McpProtocol.INVALID_REQUEST,
+                        error));
+                continue;
+            }
+            Map<String, Object> response = mcpServerService.handle(toMap(request));
+            if (response != null) {
+                responses.add(response);
+            }
+        }
+        // 批量请求全是通知：没有可返回的内容
+        return responses.isEmpty() ? ResponseEntity.accepted().build() : json(responses);
+    }
+
+    private <T> T convert(JsonNode node, Class<T> type) {
+        try {
+            return objectMapper.convertValue(node, type);
+        } catch (IllegalArgumentException e) {
+            log.warn("MCP 请求体反序列化失败：{}", e.getMessage());
+            return null;
+        }
+    }
+
+    private <T> T convert(JsonNode node, TypeReference<T> type) {
+        try {
+            return objectMapper.convertValue(node, type);
+        } catch (IllegalArgumentException e) {
+            log.warn("MCP 批量请求体反序列化失败：{}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** DTO 转回 Map，保持 JSON-RPC 字段语义交给编排层 */
+    private Map<String, Object> toMap(McpRpcRequest request) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("jsonrpc", request.jsonrpc());
+        map.put("id", request.id());
+        map.put("method", request.method());
+        map.put("params", request.params() == null ? Map.of() : request.params());
+        return map;
     }
 
     private ResponseEntity<Object> json(Object payload) {
