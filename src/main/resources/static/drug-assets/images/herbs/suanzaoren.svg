@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="酸枣仁 药材知识示意图">
+  <rect width="640" height="360" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="640" height="72" fill="#795548"/>
+  <text x="40" y="46" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="26" font-weight="bold" fill="#ffffff">酸枣仁</text>
+  <text x="600" y="44" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#ffffff">药材知识示意图 · 非实物图</text>
+  <rect x="24" y="92" width="592" height="244" rx="12" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="126" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#666">分类</text>
+  <text x="110" y="126" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="bold" fill="#795548">安神药</text>
+  <line x1="40" y1="142" x2="600" y2="142" stroke="#eef0f3"/>
+  <text x="40" y="174" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#666">性味归经</text>
+  <text x="130" y="174" font-family="Microsoft YaHei, sans-serif" font-size="16" fill="#222">平，甘、酸；归心、肝、胆经</text>
+  <line x1="40" y1="194" x2="600" y2="194" stroke="#eef0f3"/>
+  <text x="40" y="226" font-family="Microsoft YaHei, sans-serif" font-size="15" fill="#666">主要功效</text>
+  <text x="130" y="226" font-family="Microsoft YaHei, sans-serif" font-size="16" fill="#222">养心补肝、宁心安神、敛汗生津</text>
+  <text x="40" y="300" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#999">仅供科普展示；具体用法用量须由医师 / 药师指导</text>
+</svg>

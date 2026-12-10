@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 440" width="680" height="440" role="img" aria-label="慢阻肺与哮喘 慢病管理科普示意图">
+  <rect width="680" height="440" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="64" fill="#2e6e8e"/>
+  <text x="32" y="42" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="23" font-weight="bold" fill="#ffffff">慢阻肺与哮喘 · 用药管理</text>
+  <text x="648" y="40" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">呼吸 · 科普示意图</text>
+  <rect x="20" y="80" width="640" height="340" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">疾病简介</text>
+  <text x="150" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">慢性气道疾病，表现为反复咳嗽、咳痰、气促，吸入治疗是核心。</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">治疗目标</text>
+  <text x="150" y="168" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">控制症状、减少急性发作、保护肺功能。</text>
+  <text x="40" y="224" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">用药原则</text>
+  <text x="150" y="224" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">吸入装置要正确使用，吸完含激素的药必须漱口；急救药与维持治疗药区分，不可互相</text>
+  <text x="150" y="244" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">替代。</text>
+  <text x="40" y="292" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">居家监测</text>
+  <text x="150" y="292" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">记录气促程度与发作频率；可家用指夹血氧仪监测；学会识别急性加重信号。</text>
+  <text x="40" y="348" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b23a48">危险信号</text>
+  <text x="150" y="348" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#b23a48">静息时也明显气促、嘴唇发紫、血氧明显下降或意识改变，立即就医。</text>
+  <text x="40" y="404" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#999">仅供科普展示，非诊疗建议；具体用药请遵医嘱</text>
+</svg>

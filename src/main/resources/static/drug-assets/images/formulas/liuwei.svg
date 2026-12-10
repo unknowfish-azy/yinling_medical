@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 360" width="680" height="360" role="img" aria-label="六味地黄丸 方剂组成与用量示意图">
+  <rect width="680" height="360" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="68" fill="#6a5acd"/>
+  <text x="32" y="44" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="24" font-weight="bold" fill="#ffffff">六味地黄丸</text>
+  <text x="648" y="42" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">《小儿药证直诀》 · 补益剂-补阴</text>
+  <rect x="20" y="84" width="640" height="260" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="112" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="bold" fill="#6a5acd">药物组成与参考用量（成人汤剂常用量）</text>
+  <text x="380" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#888">药名 ｜ 参考用量</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">熟地黄</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">24 g</text>
+  <text x="40" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">山茱萸</text><text x="250" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">12 g</text>
+  <text x="40" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">山药</text><text x="250" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">12 g</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">泽泻</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">牡丹皮</text><text x="250" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">茯苓</text><text x="250" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="258" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#444">功效：滋补肾阴 ｜ 主治：肾阴亏损、头晕耳鸣、腰膝酸软、骨蒸潮热、盗汗遗精</text>
+  <text x="40" y="282" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#b23a48">注意：感冒发热者慎用；脾虚泄泻、消化不良者慎用；与西药同服建议间隔并咨询医师</text>
+  <text x="40" y="306" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#999">用法：蜜丸：口服一次8丸，一日3次；汤剂按上量煎服，均遵医嘱 ｜ 示意图非实物图，剂量须医师辨证调整</text>
+</svg>

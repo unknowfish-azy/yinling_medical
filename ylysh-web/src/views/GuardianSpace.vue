@@ -9,14 +9,14 @@
  * 数据全部来自既有接口（待确认记录、今日计划、数字健康助手情境），不新增后端、不动数据库；
  * 没有待确认记录时不展示任何「已服药」结论，数据来源与更新时间常驻可见。
  */
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import GuardianAvatar from '../components/GuardianAvatar.vue'
 import StateBlock from '../components/StateBlock.vue'
 
-// 数字人：3D 优先，WebGL 不可用时整体回退到 2D 形象
-const Avatar3D = defineAsyncComponent(() => import('../components/Avatar3D.vue'))
+// 数字人：3D 优先（GLB 数字人），WebGL / 模型不可用时整体回退到 2D 形象
+import GuardianTwinScene from '../components/GuardianTwinScene.vue'
 import {
   DEFAULT_CARE_MODE,
   getCareMode,
@@ -120,8 +120,14 @@ const effectiveAvatarState = computed(() => {
   return 'idle'
 })
 
-// 3D 不可用标记：Avatar3D 拿不到 WebGL 上下文时会 emit unsupported
+// 3D 不可用标记：GuardianTwinScene 在 WebGL / 模型不可用时 emit unsupported
 const avatar3dOk = ref(true)
+const twinRef = ref(null)
+function onTwinUnsupported(reason) {
+  // 记录降级原因，便于验收与诊断（不阻塞业务）
+  if (reason) console.warn('[guardian] 3D 不可用，回退 2D 形象：', reason)
+  avatar3dOk.value = false
+}
 
 // L2 状态映射：把真实业务状态映射为数字人状态
 // 离线 → idle（不做主动动作）；呼救 → speaking + 红色告警环；其余沿用语音流程状态
@@ -130,6 +136,11 @@ const avatarState = computed(() => {
   if (sosArmed.value) return 'speaking'
   return effectiveAvatarState.value
 })
+
+// 状态联动：就绪后首帧即对齐，后续变化持续注入（watch 在 sosArmed 之后创建，见下）
+function onTwinReady() {
+  twinRef.value?.setState({ character: { state: avatarState.value } })
+}
 
 /* ---------------- 用药确认 ---------------- */
 const pending = ref(null)
@@ -227,6 +238,11 @@ async function loadToday() {
 
 /* ---------------- 紧急呼救：二次确认防误触 ---------------- */
 const sosArmed = ref(false)
+
+// 状态联动：把真实业务状态同步给 3D 数字人（依赖 sosArmed，故在其后创建）
+watch(avatarState, (state) => {
+  twinRef.value?.setState({ character: { state } })
+})
 const sosBusy = ref(false)
 let sosTimer = null
 let confirmedTextTimer = null
@@ -415,14 +431,16 @@ function logout() {
 
     <main class="g-main">
       <section class="g-stage" :class="{ 'is-alert': sosArmed, 'is-offline': !online }">
-        <!-- 数字伙伴：3D 优先，WebGL 不可用时回退 2D；状态随语音流程、呼救与网络状态切换 -->
-        <Avatar3D
-          v-if="avatar3dOk"
-          :size="216"
-          :state="avatarState"
-          role="communicate"
-          @unsupported="avatar3dOk = false"
-        />
+        <!-- 数字伙伴：3D 优先（GLB 数字人），WebGL / 模型不可用时回退 2D；状态随语音流程、呼救与网络状态切换 -->
+        <div v-if="avatar3dOk" class="g-stage-3d">
+          <GuardianTwinScene
+            ref="twinRef"
+            :subject-id="elderId"
+            scene="home"
+            @ready="onTwinReady"
+            @unsupported="onTwinUnsupported"
+          />
+        </div>
         <GuardianAvatar
           v-else
           :size="216"
@@ -536,11 +554,21 @@ function logout() {
 .guardian-page {
   --g-accent: #0f766e;
   --g-danger: #cf3f52;
+  /* 间距令牌：4px 基准，与全局圆角令牌（--app-radius-*）同一套设计系统 */
+  --g-space-2xs: 4px;
+  --g-space-xs: 8px;
+  --g-space-sm: 12px;
+  --g-space-md: 16px;
+  --g-space-lg: 20px;
+  --g-space-xl: 24px;
+  --g-space-2xl: 32px;
+  /* 内容列宽：气泡 / 三键 / 三层视图共用，保证纵向对齐 */
+  --g-content-max: 860px;
   min-height: 100vh;
-  padding: 20px clamp(14px, 4vw, 40px) 32px;
+  padding: var(--g-space-lg) clamp(var(--g-space-sm), 4vw, 40px) var(--g-space-2xl);
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--g-space-lg);
   background:
     radial-gradient(90% 46% at 50% -12%, rgba(13, 148, 136, 0.28), transparent 62%),
     linear-gradient(172deg, #062a25 0%, #041b17 62%, #031512 100%);
@@ -592,20 +620,20 @@ function logout() {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px 22px;
+  gap: var(--g-space-sm) var(--g-space-xl);
 }
 
 .g-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--g-space-sm);
   margin-right: auto;
 }
 
 .g-logo {
   width: 48px;
   height: 48px;
-  border-radius: 15px;
+  border-radius: var(--app-radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -624,7 +652,7 @@ function logout() {
 }
 
 .g-brand p {
-  margin: 4px 0 0;
+  margin: var(--g-space-2xs) 0 0;
   font-size: 14px;
   color: #9fc4bc;
 }
@@ -633,7 +661,7 @@ function logout() {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: var(--g-space-2xs) var(--g-space-sm);
   font-size: 15px;
   color: #c8efe7;
 }
@@ -671,7 +699,7 @@ function logout() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: var(--g-space-md);
   flex: 1;
 }
 
@@ -679,8 +707,15 @@ function logout() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  margin-top: 8px;
+  gap: var(--g-space-xs);
+  margin-top: var(--g-space-xs);
+}
+
+/* 3D 舞台：只占舞台区域，不挤压气泡与三键；1:1 视口保证任何断点下比例一致、不拉伸 */
+.g-stage-3d {
+  width: min(340px, 82vw);
+  aspect-ratio: 1 / 1;
+  min-height: 240px;
 }
 
 /* 3D 数字人状态映射：呼救红色告警环、离线降饱和（不新增动画，遵守 prefers-reduced-motion） */
@@ -700,10 +735,10 @@ function logout() {
 
 .g-bubble {
   margin: 0;
-  max-width: 860px;
+  max-width: var(--g-content-max);
   min-height: 3.2em;
-  padding: 18px 22px;
-  border-radius: 20px;
+  padding: var(--g-space-lg) var(--g-space-xl);
+  border-radius: var(--app-radius-lg);
   background: rgba(255, 253, 248, 0.96);
   color: #122b26;
   font-size: 26px;
@@ -718,31 +753,28 @@ function logout() {
   outline: 3px solid #ffd54a;
 }
 
-.g-actions {
+.g-actions,
+.g-twin {
   width: 100%;
-  max-width: 860px;
+  max-width: var(--g-content-max);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--g-space-md);
 }
 
 .g-twin {
-  width: 100%;
-  max-width: 860px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  grid-auto-rows: auto;
 }
 
 .g-twin-card {
-  padding: 16px 18px;
-  border-radius: 18px;
+  padding: var(--g-space-md) var(--g-space-lg);
+  border-radius: var(--app-radius-lg);
   border: 1px solid rgba(233, 255, 249, 0.18);
   background: rgba(255, 255, 255, 0.06);
 }
 
 .g-twin-card h2 {
-  margin: 0 0 8px;
+  margin: 0 0 var(--g-space-xs);
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -754,6 +786,15 @@ function logout() {
   font-size: 16px;
   line-height: 1.5;
   color: #e6fff8;
+  /* 与 .g-key-sub 一致：折行均衡，避免尾字独占一行 */
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+/* StateBlock 是子组件，其内部标题需 :deep 才能命中（如「环境与设备」空态文案） */
+.g-twin-card :deep(.state-title) {
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
 
 .g-twin-card p.g-twin-feedback {
@@ -761,7 +802,7 @@ function logout() {
 }
 
 .g-twin-card p.g-twin-meta {
-  margin-top: 6px;
+  margin-top: var(--g-space-2xs);
   font-size: 12px;
   line-height: 1.5;
   color: #9fc4bc;
@@ -769,7 +810,7 @@ function logout() {
 
 .g-twin-meta {
   display: block;
-  margin-top: 6px;
+  margin-top: var(--g-space-2xs);
   font-size: 12px;
   line-height: 1.5;
   color: #9fc4bc;
@@ -777,15 +818,15 @@ function logout() {
 
 .g-twin-note {
   width: 100%;
-  max-width: 860px;
-  margin: 10px 0 0;
+  max-width: var(--g-content-max);
+  margin: var(--g-space-sm) 0 0;
   font-size: 12px;
   line-height: 1.5;
   color: #9fc4bc;
 }
 
 .confirm-error {
-  margin: 0 0 12px;
+  margin: 0 0 var(--g-space-sm);
   font-size: 13px;
   line-height: 1.5;
   color: #ffb4a3;
@@ -793,10 +834,10 @@ function logout() {
 
 .g-mode-note {
   width: 100%;
-  max-width: 860px;
+  max-width: var(--g-content-max);
   margin: 0;
-  padding: 12px 16px;
-  border-radius: 14px;
+  padding: var(--g-space-sm) var(--g-space-md);
+  border-radius: var(--app-radius-md);
   border: 1px solid rgba(255, 211, 133, 0.4);
   background: rgba(255, 211, 133, 0.14);
   color: #ffe6b8;
@@ -808,10 +849,11 @@ function logout() {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
+  gap: var(--g-space-xs);
   min-height: 148px;
-  padding: 20px 18px;
-  border-radius: 22px;
+  min-width: 44px;
+  padding: var(--g-space-lg);
+  border-radius: var(--app-radius-lg);
   border: 1px solid rgba(233, 255, 249, 0.24);
   background: rgba(255, 255, 255, 0.08);
   color: #f2fffb;
@@ -825,6 +867,15 @@ function logout() {
   transform: scale(0.985);
 }
 
+/* 键盘 / 读屏可达性：明显的焦点环，且热区不小于 44×44 */
+.g-key:focus-visible,
+.g-tools button:focus-visible,
+.g-tools-link:focus-visible,
+.g-layer-actions button:focus-visible {
+  outline: 3px solid #ffd54a;
+  outline-offset: 2px;
+}
+
 .g-key-title {
   font-size: 30px;
   font-weight: 700;
@@ -834,6 +885,9 @@ function logout() {
   font-size: 17px;
   line-height: 1.5;
   color: #bfe3da;
+  /* 折行时均衡分配，避免尾字（如「属」）独占一行的孤字 */
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
 
 .g-key-med {
@@ -883,13 +937,19 @@ function logout() {
 .g-tools {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 6px;
+  gap: var(--g-space-sm);
+  margin-top: var(--g-space-xs);
 }
 
+/* 交互热区：可点击元素统一 ≥ 44×44（WCAG 2.5.8 AA / 2.5.5 AAA 参考值） */
 .g-tools button {
-  padding: 12px 18px;
-  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: var(--g-space-sm) var(--g-space-lg);
+  border-radius: var(--app-radius-md);
   border: 1px solid rgba(233, 255, 249, 0.24);
   background: rgba(255, 255, 255, 0.06);
   color: #e6fff8;
@@ -905,8 +965,11 @@ function logout() {
 .g-tools-link {
   display: inline-flex;
   align-items: center;
-  padding: 12px 18px;
-  border-radius: 14px;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: var(--g-space-sm) var(--g-space-lg);
+  border-radius: var(--app-radius-md);
   border: 1px solid rgba(233, 255, 249, 0.24);
   background: rgba(255, 255, 255, 0.06);
   color: #e6fff8;
@@ -959,8 +1022,8 @@ function logout() {
 .g-layer-card {
   width: 100%;
   max-width: 620px;
-  padding: 30px 26px;
-  border-radius: 26px;
+  padding: var(--g-space-2xl) var(--g-space-xl);
+  border-radius: var(--app-radius-xl);
   background: #fffdf8;
   color: #122b26;
   text-align: center;
@@ -968,7 +1031,7 @@ function logout() {
 }
 
 .g-layer-card h2 {
-  margin: 0 0 14px;
+  margin: 0 0 var(--g-space-md);
   font-size: 32px;
   font-weight: 750;
 }
@@ -981,7 +1044,7 @@ function logout() {
 }
 
 .g-layer-dose {
-  margin: 8px 0 22px;
+  margin: var(--g-space-xs) 0 var(--g-space-xl);
   font-size: 20px;
   color: #4c625c;
 }
@@ -989,12 +1052,13 @@ function logout() {
 .g-layer-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  gap: var(--g-space-md);
 }
 
 .g-layer-actions button {
   min-height: 84px;
-  border-radius: 18px;
+  min-width: 44px;
+  border-radius: var(--app-radius-lg);
   font-family: inherit;
   font-size: 26px;
   font-weight: 700;
@@ -1021,14 +1085,45 @@ function logout() {
 .g-toast {
   position: fixed;
   left: 50%;
-  bottom: 28px;
+  bottom: var(--g-space-xl);
   transform: translateX(-50%);
   margin: 0;
-  padding: 14px 22px;
+  padding: var(--g-space-md) var(--g-space-xl);
   border-radius: 999px;
   background: rgba(15, 138, 124, 0.94);
   color: #ffffff;
   font-size: 19px;
+}
+
+/* 响应式断点：桌面（>1024）→ 平板横（≤1024）→ 平板竖（≤900）→ 手机（≤720）→ 小屏（≤480） */
+@media (max-width: 1024px) {
+  .guardian-page {
+    gap: var(--g-space-md);
+  }
+
+  .g-stage-3d {
+    width: min(320px, 52vw);
+  }
+
+  .g-actions,
+  .g-twin {
+    gap: var(--g-space-sm);
+  }
+}
+
+@media (max-width: 900px) {
+  /* 三层视图卡片较高，平板竖屏降为单列避免横向挤压 */
+  .g-twin {
+    grid-template-columns: 1fr;
+  }
+
+  .g-bubble {
+    font-size: 24px;
+  }
+
+  .g-stage-3d {
+    width: min(320px, 62vw);
+  }
 }
 
 @media (max-width: 720px) {
@@ -1042,10 +1137,70 @@ function logout() {
 
   .g-bubble {
     font-size: 22px;
+    padding: var(--g-space-md) var(--g-space-lg);
   }
 
   .g-layer-actions {
     grid-template-columns: 1fr;
+  }
+
+  .g-layer-card {
+    padding: var(--g-space-xl) var(--g-space-lg);
+  }
+}
+
+@media (max-width: 480px) {
+  .guardian-page {
+    padding: var(--g-space-md) var(--g-space-sm) var(--g-space-xl);
+    gap: var(--g-space-md);
+  }
+
+  .g-top {
+    gap: var(--g-space-xs) var(--g-space-md);
+  }
+
+  .g-logo {
+    width: 42px;
+    height: 42px;
+    font-size: 21px;
+  }
+
+  .g-brand h1 {
+    font-size: 21px;
+  }
+
+  .g-stage-3d {
+    width: min(320px, 88vw);
+    min-height: 220px;
+  }
+
+  .g-bubble {
+    font-size: 20px;
+    padding: var(--g-space-md) var(--g-space-md);
+  }
+
+  .g-key {
+    min-height: 132px;
+    padding: var(--g-space-md) var(--g-space-sm);
+  }
+
+  .g-key-title {
+    font-size: 26px;
+  }
+
+  .g-tools {
+    justify-content: center;
+  }
+}
+
+/* 大屏：内容列与舞台同步放大，保持视觉比例 */
+@media (min-width: 1600px) {
+  .guardian-page {
+    --g-content-max: 920px;
+  }
+
+  .g-stage-3d {
+    width: min(380px, 82vw);
   }
 }
 </style>

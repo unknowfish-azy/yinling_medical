@@ -12,6 +12,106 @@
 
 ---
 
+## 交接速览（给接手的 AI / 工程伙伴）
+
+> 本节面向「读取本仓库继续推进项目」的 AI 或工程人员，集中说明项目是什么、怎么跑、3D 数字人做到哪一步、下一步做什么。
+
+![老人端 `/guardian` 3D 数字人形象（家庭陪伴场景）](docs/digital-human/assets/guardian-3d-elder-female.png)
+
+*图为 `/guardian` 实际渲染：浅色舞台上的老年女性 3D 数字伙伴（`elder-female.glb`）。WebGL / 模型不可用时无感回退 2D 形象 `GuardianAvatar`。*
+
+### 1. 项目是什么
+
+- **业务定位**：面向全人群、全场景的多模态 AI 健康照护与用药安全平台；首个落地场景为**居家用药安全**（漏服、错服、重复服药、异常未响应）。
+- **三端**：老人端 H5（大字 + 语音，`/elder-login`、`/elderly`、`/guardian`）、家属 Web、社区工作台，另有管理后台。
+- **后端**：`src/main/java/com/example/ylysh/`；**前端**：`ylysh-web/`（Vue 3 + Vite 6）；**数据库**：MySQL 8 + Flyway 迁移（`src/main/resources/db/migration/`）。
+
+### 2. 怎么跑起来
+
+```bash
+# 后端（JDK 17 + Maven 3.9 + MySQL 8）
+cp scripts/env.example scripts/env    # Windows: Copy-Item scripts\env.example scripts\env
+mvn -DskipTests package
+$env:APP_PROFILE='dev'; .\scripts\start-app.ps1   # 健康检查 :8080/actuator/health
+
+# 前端
+cd ylysh-web && npm install && npm run dev       # http://localhost:5173，/backend 代理到 :8080
+```
+
+- **演示账号**：`sql/demo_data.sql`（老人端 elder4/5/6，密码 123456）；详见 [`docs/competition.md`](docs/competition.md)。
+- **构建同步**：`npm run build` 后由 `ylysh-web/scripts/sync-dist.mjs` 把 `dist/` 同步到后端 `src/main/resources/static` 与 `target/classes/static`。
+- **Docker**：`docker compose up -d --build`。完整说明见 §五。
+
+### 3. 测试
+
+```bash
+mvn test                     # 后端单元测试
+cd ylysh-web && npm test     # 前端 Vitest（含 guardian 3D 接入与集成用例）
+```
+
+### 4. 3D 数字人（当前交接重点）
+
+**资产与管线**
+
+| 项 | 位置 |
+| --- | --- |
+| 模型 | `ylysh-web/public/digital-human/elder-female.glb`（5,599,656 B，36 形态键 / 9 段动画 / 0 骨架） |
+| 场景配置 | `ylysh-web/public/digital-human/scene-config.json`（`home` 家庭陪伴 / `showcase` 独立展示） |
+| Blender 生产管线 | `lingxi-digital-human/blender/`（`scripts/` 脚本、`source/` 参数、`working/` 中间产物、`renders/` 验收渲染） |
+| 2D 兜底形象 | `ylysh-web/src/assets/digital-human/elder-female-3d.png`（由 Blender 中性姿态导出） |
+
+**前端封装**
+
+| 项 | 位置 |
+| --- | --- |
+| 场景组件 | `ylysh-web/src/components/GuardianTwinScene.vue`（进度 / 降级 / 重试 / 状态注入） |
+| 组合式函数 | `ylysh-web/src/composables/useGuardianTwin.js`（模型加载、口型、动画、降级） |
+| 动画映射 | `ylysh-web/src/three/guardianTwin/animationController.js`（`STATE_CLIP`） |
+| 场景配置加载 | `ylysh-web/src/three/guardianTwin/sceneConfig.js`（异常回落内置默认） |
+| 环境控制 | `ylysh-web/src/three/guardianTwin/environmentController.js` |
+| 老人端入口 | `ylysh-web/src/views/GuardianSpace.vue`（`/guardian`） |
+| 展示页 | `ylysh-web/src/views/GuardianTwinShowcase.vue`（`/guardian-twin-showcase`） |
+
+**状态机**：`GuardianSpace.vue` 的 `avatarState`（离线→`idle`；`sosArmed`→`speaking`；否则 speaking > listening > thinking > idle）经 `watch` 注入 `twinRef.setState({ character: { state } })`；口型由 `useLipSync` 的 `lipLevel` 驱动。
+
+**降级链**：WebGL 初始化失败 / 模型下载失败（含 3 次重试）/ 上下文丢失 → `GuardianTwinScene` `emit('unsupported')` → `avatar3dOk=false` → 渲染 2D `GuardianAvatar`。
+
+### 5. 当前进度（截至 2026-12-10）
+
+- 数字人二部曲 W4 已闭环（评审 PASS）：体型比例 6.13（口径 5.5–6.5）、待机动画循环连续、四视图验收通过。
+- **第三阶段 `/guardian` 接入 3D**：
+  - **S1 接入 + S2 状态联动：已完成**（`GuardianSpace.vue` 用 `GuardianTwinScene` 替换原程序化 3D，状态链接入）。
+  - **S3 布局精细化微调：已完成**（4px 间距令牌、圆角对齐设计系统、断点 1024/900/720/480/1600、热区 ≥44px、孤字折行修复）。
+  - **S4 降级链验证 / S5 构建产物同步 / S6 浏览器实测**：方案已定，部分已随 S1–S3 验证（构建通过、四引擎 × 三视口 PASS），**尚未按方案 §5 验收标准 A1–A8 逐项出正式验收结论**。
+- 质量证据：前端 528 用例通过；`npm run build` 通过并同步两处 static；Chrome / Edge / Firefox / WebKit(Safari 同源) × 1440×900、820×1180、390×844 全部 PASS（无溢出 / 无重叠 / 无孤字）。
+
+### 6. 下一步建议
+
+1. 按方案 §5 A1–A8 补做 S4/S6 正式实测（断网、屏蔽 WebGL、非法 `scene-config.json`、`prefers-reduced-motion`）并出具验收结论。
+2. 生产环境验证（本机无 macOS Safari，S3 用 Playwright WebKit 代理验证，需真机复核）。
+3. 遗留：弱口令改密方案、预发布门禁验收报告、W4 计划变更干系人确认单待发、周度任务 `4ee52d9b` 继续/关闭待确认。
+
+### 7. 关键约束（改动前必读）
+
+- 第三阶段**不新增后端、不动数据库、不重写渲染器**（JS-only，复用 `guardianTwin/*`）。
+- 适老化优先：字号 / 对比度 / 文字优先 / 颜色非唯一风险区分 / `prefers-reduced-motion`；3D 仅占 `.g-stage`，不得遮挡 `.g-bubble` 与 `.g-actions`。
+- 仓库不含真实密钥；`.env`、`scripts/env`、`config/application-dev.yml` 已忽略。
+- 改动数字人模型或场景配置需重跑字节一致性核对（四处 `elder-female.glb` 应一致）。
+
+### 8. 相关文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [`docs/digital-human/DESIGN-SPEC-V2.md`](docs/digital-human/DESIGN-SPEC-V2.md) | 数字人设计总规范（分层、口径、落地修正） |
+| [`docs/digital-human/场景环境适配说明_V1.0.md`](docs/digital-human/场景环境适配说明_V1.0.md) | 场景环境适配（模型、配置、验收） |
+| [`docs/digital-human/第三阶段_guardian接入3D实施方案.md`](docs/digital-human/第三阶段_guardian接入3D实施方案.md) | 第三阶段方案（S1–S6、验收 A1–A8、风险） |
+| [`docs/digital-human/第三阶段_S1改造进度报告与联调测试结果.md`](docs/digital-human/第三阶段_S1改造进度报告与联调测试结果.md) | S1+S2 进度与联调 |
+| [`docs/digital-human/第三阶段_S3布局微调报告.md`](docs/digital-human/第三阶段_S3布局微调报告.md) | S3 布局微调与四引擎验证证据 |
+| [`docs/digital-human/W4执行日志.md`](docs/digital-human/W4执行日志.md) | 二部曲 W4 执行与评审闭环 |
+| [`docs/digital-human/W4验收归档执行计划.md`](docs/digital-human/W4验收归档执行计划.md) | W4 验收归档计划 |
+
+---
+
 ## 一、核心能力
 
 | 能力 | 说明 |
@@ -427,6 +527,7 @@ Nginx 将 `/backend/**` 反向代理到后端（`nginx.conf`），并关闭 SSE 
 | [`docs/api/ocr-structured-api-2026-12-05.md`](docs/api/ocr-structured-api-2026-12-05.md) | OCR 结构化接口说明 |
 | [`docs/optimization/full-optimization-implementation-plan-2026-12-05.md`](docs/optimization/full-optimization-implementation-plan-2026-12-05.md) | 全量优化实施方案 |
 | [`docs/db/rollback/U32__medication_plan_versioning_rollback.sql`](docs/db/rollback/U32__medication_plan_versioning_rollback.sql) | V32 迁移回滚脚本 |
+| [`docs/digital-human/`](docs/digital-human/) | 3D 数字人总规范、场景环境适配、第三阶段 `/guardian` 接入方案与验收报告 |
 
 更多文档见 `docs/` 目录。
 

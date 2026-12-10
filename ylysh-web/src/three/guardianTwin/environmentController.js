@@ -3,6 +3,9 @@ import {
   CircleGeometry,
   Color,
   DirectionalLight,
+  DoubleSide,
+  FrontSide,
+  Fog,
   Group,
   HemisphereLight,
   Mesh,
@@ -10,9 +13,8 @@ import {
   PointLight,
   Scene
 } from 'three'
-
-const HOME_BG = new Color(0xf3ece2)
-const SHOWCASE_BG = new Color(0x1d232a)
+import { DEFAULT_SCENE_CONFIG, SCENE_MODES, normalizeSceneConfig } from './sceneConfig'
+import { twinError, twinLog } from './twinLogger'
 
 /**
  * 场景环境：home（家庭陪伴）/ showcase（独立展示）。
@@ -20,6 +22,10 @@ const SHOWCASE_BG = new Color(0x1d232a)
  * 两者是不同的 Scene 配置（灯光、地面、背景、轮廓光），不是换背景色。
  * 家庭场景走暖光低饱和，避免老年用户视觉疲劳；展示场景走暗底 + 轮廓光，
  * 方便验收时看模型边缘与比例。
+ *
+ * 参数来源（覆盖顺序：内置默认 < 文件配置 < 显式注入）：
+ * - 内置默认见 sceneConfig.js 的 DEFAULT_SCENE_CONFIG，与原硬编码值逐项一致；
+ * - 运行时可传 setMode(mode, scene) 注入，缺省即等价于改造前的行为。
  */
 export class EnvironmentController {
   constructor() {
@@ -27,15 +33,29 @@ export class EnvironmentController {
     this.group = new Group()
     this.scene.add(this.group)
     this.mode = null
+    /** 已生效配置签名，用于判断是否需要重建，避免重复切换时叠加对象 */
+    this.signature = null
     this.t = 0
   }
 
-  setMode(mode) {
-    if (this.mode === mode) return
-    this.mode = mode
+  /**
+   * 切换场景模式。
+   * @param {'home'|'showcase'|string} mode
+   * @param {object} [scene] 单个场景配置，或含 scenes 字段的完整配置；缺省用内置默认
+   */
+  setMode(mode, scene) {
+    const resolved = resolveScene(mode, scene)
+    const signature = stringifyScene(resolved.name, resolved.scene)
+    // 模式与配置都未变化时不重建，保证切换幂等
+    if (this.mode === resolved.name && this.signature === signature) return
+    const previous = this.mode
+    this.mode = resolved.name
+    this.signature = signature
     this.clear()
-    if (mode === 'home') this.buildHome()
-    else this.buildShowcase()
+    if (previous !== null) {
+      twinLog('scene', `场景切换 ${previous} → ${resolved.name}`, { source: resolved.source })
+    }
+    this.buildScene(resolved.scene)
   }
 
   clear() {
@@ -47,96 +67,44 @@ export class EnvironmentController {
     this.scene.fog = null
   }
 
-  buildHome() {
-    // 家庭场景：暖色底 + 暖光，避免老年用户视觉疲劳
-    this.scene.background = HOME_BG
-    this.scene.add(new HemisphereLight(0xfff4e6, 0x9fb3a8, 0.75))
-    this.scene.add(new AmbientLight(0xffffff, 0.18))
+  /** 按配置构建：背景 → 雾 → 灯光 → 舞台道具 */
+  buildScene(scene) {
+    this.scene.background = new Color(scene.background)
+    const fog = scene.fog
+    this.scene.fog = fog ? new Fog(new Color(fog.color), num(fog.near), num(fog.far)) : null
 
-    const key = new DirectionalLight(0xffe8c8, 2.2)
-    key.position.set(2.4, 3.2, 2.6)
-    this.scene.add(key)
+    ;(scene.lights || []).forEach((item) => {
+      const light = createLight(item)
+      if (!light) return
+      light.name = item.name || ''
+      if (Array.isArray(item.position)) light.position.set(item.position[0], item.position[1], item.position[2])
+      this.scene.add(light)
+    })
 
-    const window = new PointLight(0xfff0d8, 12, 6)
-    window.position.set(-1.8, 1.6, -0.6)
-    this.scene.add(window)
-
-    this.addFloor(0xe8ddd0)
-    this.addBackdrop(0xf6efe6)
-    this.addPlant()
-    this.addStool()
+    ;(scene.stage || []).forEach((item) => this.buildStageItem(item))
   }
 
-  buildShowcase() {
-    // 展示场景：暗底 + 轮廓光，验收时能看清角色边缘与比例
-    this.scene.background = SHOWCASE_BG
-    this.scene.add(new HemisphereLight(0xdfe9ff, 0x2a2f36, 0.45))
-    this.scene.add(new AmbientLight(0xffffff, 0.1))
-
-    const key = new DirectionalLight(0xffffff, 2.6)
-    key.position.set(1.8, 3.0, 2.4)
-    this.scene.add(key)
-
-    // 轮廓光：从后上方打，验收时能看清肩膀与头部边缘
-    const rim = new DirectionalLight(0x9fd8ff, 1.6)
-    rim.position.set(-1.6, 2.6, -2.2)
-    this.scene.add(rim)
-
-    this.addFloor(0x2b3138)
-    this.addPedestal()
-  }
-
-  addFloor(color) {
-    const floor = new Mesh(
-      new CircleGeometry(3.2, 48),
-      new MeshStandardMaterial({ color, roughness: 0.95, metalness: 0 })
-    )
-    floor.rotation.x = -Math.PI / 2
-    floor.position.y = 0
-    this.group.add(floor)
-  }
-
-  /** 家庭场景的沙发背墙：一块大面积柔色板，给角色一个「家」的参照 */
-  addBackdrop(color) {
-    const wall = new Mesh(
-      new CircleGeometry(2.6, 40),
-      new MeshStandardMaterial({ color, roughness: 1, metalness: 0, side: 2 })
-    )
-    wall.position.set(0, 1.1, -1.9)
-    this.group.add(wall)
-  }
-
-  addPedestal() {
-    const base = new Mesh(
-      new CircleGeometry(0.62, 40),
-      new MeshStandardMaterial({ color: 0x3a424b, roughness: 0.6, metalness: 0.2 })
-    )
-    base.rotation.x = -Math.PI / 2
-    base.position.y = 0.005
-    this.group.add(base)
-  }
-
-  addPlant() {
-    const pot = new Mesh(
-      new CircleGeometry(0.12, 20),
-      new MeshStandardMaterial({ color: 0xb07a52, roughness: 0.9 })
-    )
-    pot.position.set(-1.15, 0.001, -0.9)
-    const crown = new Mesh(
-      new CircleGeometry(0.22, 20),
-      new MeshStandardMaterial({ color: 0x5f8f6a, roughness: 0.95 })
-    )
-    crown.position.set(-1.15, 0.42, -0.9)
-    this.group.add(pot, crown)
-  }
-
-  addStool() {
-    const seat = new Mesh(
-      new CircleGeometry(0.2, 24),
-      new MeshStandardMaterial({ color: 0xc8a074, roughness: 0.85 })
-    )
-    seat.position.set(1.0, 0.34, -0.7)
-    this.group.add(seat)
+  /** 舞台道具：disc（圆板）/ plant（绿植：盆 + 冠）/ stool（圆凳） */
+  buildStageItem(item) {
+    const pos = Array.isArray(item.position) ? item.position : [0, 0, 0]
+    if (item.kind === 'plant') {
+      this.group.add(
+        makeDisc(item.pot, { position: [pos[0], pos[1] + (item.pot?.y ?? 0), pos[2]] })
+      )
+      this.group.add(
+        makeDisc(item.crown, { position: [pos[0], pos[1] + (item.crown?.y ?? 0), pos[2]] })
+      )
+      return
+    }
+    if (item.kind === 'stool') {
+      this.group.add(makeDisc(item, { position: pos }))
+      return
+    }
+    if (item.kind === 'disc') {
+      this.group.add(makeDisc(item, { position: item.position, flat: item.flat !== false }))
+      return
+    }
+    twinError('scene', `未知舞台道具类型：${JSON.stringify(item.kind)}`, { item })
   }
 
   update(dt) {
@@ -151,5 +119,68 @@ export class EnvironmentController {
       list.forEach((m) => m?.dispose?.())
     })
     this.group.clear()
+    this.scene.children
+      .filter((child) => child.isLight)
+      .forEach((light) => this.scene.remove(light))
+    this.signature = null
   }
+}
+
+/** 解析出某个模式的最终场景配置（已合并内置默认） */
+function resolveScene(mode, input) {
+  const fallback = SCENE_MODES.includes(mode) ? mode : 'showcase'
+  const base = DEFAULT_SCENE_CONFIG.scenes[fallback]
+  const given = input && typeof input === 'object'
+    ? (input.scenes && typeof input.scenes === 'object' ? input.scenes[mode] : input)
+    : null
+  if (!given || typeof given !== 'object') {
+    return { name: mode, scene: base, source: 'default' }
+  }
+  const normalized = normalizeSceneConfig({ version: 1, scenes: { [fallback]: given } })
+  return { name: mode, scene: normalized.scenes[fallback], source: 'config' }
+}
+
+function createLight(item) {
+  const intensity = num(item.intensity, 1)
+  switch (item.type) {
+    case 'hemisphere':
+      return new HemisphereLight(color(item.skyColor), color(item.groundColor), intensity)
+    case 'ambient':
+      return new AmbientLight(color(item.color), intensity)
+    case 'directional':
+      return new DirectionalLight(color(item.color), intensity)
+    case 'point':
+      return new PointLight(color(item.color), intensity, num(item.distance, 0))
+    default:
+      twinError('scene', `未知灯光类型：${JSON.stringify(item.type)}`, { item })
+      return null
+  }
+}
+
+/** 圆形板件；flat=true 平铺在地面，false 直立当作背墙/道具片 */
+function makeDisc(item, options) {
+  const geometry = new CircleGeometry(num(item.radius, 0.2), Math.round(num(item.segments, 48)))
+  const material = new MeshStandardMaterial({
+    color: color(item.color),
+    roughness: num(item.roughness, 0.95),
+    metalness: num(item.metalness, 0),
+    side: item.side === 2 ? DoubleSide : FrontSide
+  })
+  const mesh = new Mesh(geometry, material)
+  if (options.flat) mesh.rotation.x = -Math.PI / 2
+  if (Array.isArray(options.position)) mesh.position.set(options.position[0], options.position[1], options.position[2])
+  return mesh
+}
+
+function color(value) {
+  return value == null ? 0xffffff : value
+}
+
+function num(value, fallback = 0) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+function stringifyScene(name, scene) {
+  // 只对影响构建的字段做稳定序列化，避免对象引用变化导致误判为「配置变了」
+  return `${name}:${JSON.stringify(scene)}`
 }

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 420" width="680" height="420" role="img" aria-label="胸痛 / 胸闷 科普示意图">
+  <rect width="680" height="420" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="64" fill="#b23a48"/>
+  <text x="32" y="42" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="bold" fill="#ffffff">胸痛 / 胸闷</text>
+  <text x="648" y="40" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">心血管 · 科普示意图</text>
+  <rect x="20" y="80" width="640" height="324" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="116" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b23a48">居家观察</text>
+  
+  <text x="150" y="116" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">记录开始时间、部位、性质、持续多久、是否与活动相关、含服硝酸甘油后是否缓解</text>
+  <text x="40" y="160" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b23a48">可能原因</text>
+  
+  <text x="150" y="160" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">心绞痛、心肌梗死、肺栓塞、胃食管反流、肌肉骨骼痛</text>
+  <text x="40" y="204" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b23a48">立即就医信号</text>
+  
+  <text x="150" y="204" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">持续超过 15 分钟不缓解、伴大汗濒死感、呼吸困难、晕厥</text>
+  <text x="40" y="402" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#999">参考范围个体化，非诊疗建议；异常请咨询医生</text>
+</svg>

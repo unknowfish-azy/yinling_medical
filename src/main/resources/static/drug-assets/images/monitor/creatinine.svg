@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 420" width="680" height="420" role="img" aria-label="肌酐 / eGFR（肾功能） 科普示意图">
+  <rect width="680" height="420" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="64" fill="#b45309"/>
+  <text x="32" y="42" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="bold" fill="#ffffff">肌酐 / eGFR（肾功能）</text>
+  <text x="648" y="40" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">泌尿 · 科普示意图</text>
+  <rect x="20" y="80" width="640" height="324" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="116" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b45309">参考范围</text>
+  
+  <text x="150" y="116" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">按年龄性别与实验室参考区间；eGFR 由医生解读</text>
+  <text x="40" y="160" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b45309">危险阈值</text>
+  
+  <text x="150" y="160" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">短期内明显恶化或尿量减少需就医；影响二甲双胍等用药</text>
+  <text x="40" y="204" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b45309">测量要点</text>
+  
+  <text x="150" y="204" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">静脉血检测；就诊时带上既往结果做对比</text>
+  <text x="40" y="248" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b45309">异常处置</text>
+  
+  <text x="150" y="248" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">按结果由医生调整药物剂量；不要自行停用必要药物</text>
+  <text x="40" y="402" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#999">参考范围个体化，非诊疗建议；异常请咨询医生</text>
+</svg>

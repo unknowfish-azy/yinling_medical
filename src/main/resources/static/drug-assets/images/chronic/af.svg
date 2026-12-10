@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 440" width="680" height="440" role="img" aria-label="心房颤动 慢病管理科普示意图">
+  <rect width="680" height="440" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="64" fill="#2e6e8e"/>
+  <text x="32" y="42" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="23" font-weight="bold" fill="#ffffff">心房颤动 · 用药管理</text>
+  <text x="648" y="40" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">心血管 · 科普示意图</text>
+  <rect x="20" y="80" width="640" height="340" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">疾病简介</text>
+  <text x="150" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">常见的心律失常，心房不规则颤动，主要危害是形成血栓导致脑卒中。</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">治疗目标</text>
+  <text x="150" y="168" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">控制心室率、评估卒中风险并规范抗凝，预防血栓栓塞。</text>
+  <text x="40" y="224" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">用药原则</text>
+  <text x="150" y="224" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">抗凝药按时按量，不可自行停药或减量；用华法林者定期查INR并保持饮食中维生素</text>
+  <text x="150" y="244" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">K摄入稳定。</text>
+  <text x="40" y="292" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">居家监测</text>
+  <text x="150" y="292" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">学会自测脉搏（节律是否整齐）；观察出血迹象（牙龈出血、瘀斑、黑便）；定期复查</text>
+  <text x="150" y="312" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">凝血/肾功能。</text>
+  <text x="40" y="348" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b23a48">危险信号</text>
+  <text x="150" y="348" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#b23a48">出现肢体无力、口角歪斜、言语不清等卒中征象，立即拨打急救电话；严重出血不止立</text>
+  <text x="150" y="368" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#b23a48">即就医。</text>
+  <text x="40" y="404" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#999">仅供科普展示，非诊疗建议；具体用药请遵医嘱</text>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 360" width="680" height="360" role="img" aria-label="四物汤 方剂组成与用量示意图">
+  <rect width="680" height="360" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="68" fill="#a05a7c"/>
+  <text x="32" y="44" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="24" font-weight="bold" fill="#ffffff">四物汤</text>
+  <text x="648" y="42" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">《仙授理伤续断秘方》 · 补益剂-补血</text>
+  <rect x="20" y="84" width="640" height="260" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="112" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="bold" fill="#a05a7c">药物组成与参考用量（成人汤剂常用量）</text>
+  <text x="380" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#888">药名 ｜ 参考用量</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">熟地黄</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">12 g</text>
+  <text x="40" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">当归</text><text x="250" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">白芍</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">川芎</text><text x="250" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">6 g</text>
+  <text x="40" y="232" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#444">功效：补血调血 ｜ 主治：营血虚滞、惊悸失眠、眩晕耳聋、月经不调、脐腹作痛</text>
+  <text x="40" y="256" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#b23a48">注意：孕妇慎用；阴虚火旺、血热者慎用；脾虚便溏者需配伍健脾药</text>
+  <text x="40" y="280" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#999">用法：汤剂按上量水煎服，一日1剂分2次，遵医嘱 ｜ 示意图非实物图，剂量须医师辨证调整</text>
+</svg>

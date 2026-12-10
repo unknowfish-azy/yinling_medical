@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 420" width="680" height="420" role="img" aria-label="发现可疑不良反应怎么沟通 科普示意图">
+  <rect width="680" height="420" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="64" fill="#2e6e8e"/>
+  <text x="32" y="42" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="bold" fill="#ffffff">发现可疑不良反应怎么沟通</text>
+  <text x="648" y="40" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">操作指南 · 科普示意图</text>
+  <rect x="20" y="80" width="640" height="324" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="116" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">适用场景</text>
+  
+  <text x="150" y="116" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">居家观察后就医</text>
+  <text x="40" y="162" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">操作步骤</text>
+  
+  <text x="150" y="162" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">记录：吃了什么、什么时候开始吃、出现什么症状、什么时候出现、是否停药后缓解</text>
+  
+  <text x="150" y="182" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">就医时带药盒与说明书</text>
+  
+  <text x="150" y="202" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">不要自行判断“是过敏”就永久停药，由医生评估。</text>
+  <text x="40" y="248" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">常见错误</text>
+  
+  <text x="150" y="248" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">只说“吃药不舒服”说不清是哪种药；自行停药且不告知医生。</text>
+  <text x="40" y="402" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#999">仅供科普展示，非诊疗建议；具体请遵医嘱</text>
+</svg>

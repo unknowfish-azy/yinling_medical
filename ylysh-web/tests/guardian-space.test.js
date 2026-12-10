@@ -107,9 +107,43 @@ vi.mock('../src/components/GuardianAvatar.vue', () => ({
   }
 }))
 
-// 数字伙伴的 3D 形象是异步组件，冷启动首个用例会等 three.js 真正加载才降级到 2D；
-// 这里提前加载一次，让所有用例都在微任务内走完「3D 不可用 → 回退 2D」
-await import('../src/components/Avatar3D.vue')
+// 数字伙伴的 3D 形象（GLB 数字人）用替身：默认「不支持」走 2D 回退；
+// 需要验证状态注入的用例把 twinMock.supported 置 true。
+const twinMock = vi.hoisted(() => ({
+  supported: false,
+  state: 'idle',
+  scene: '',
+  setStateCalls: []
+}))
+vi.mock('../src/components/GuardianTwinScene.vue', async () => {
+  const { h, onMounted } = await import('vue')
+  return {
+    default: {
+      name: 'GuardianTwinScene',
+      props: ['subjectId', 'scene', 'modelUrl'],
+      emits: ['ready', 'unsupported', 'loading', 'progress', 'attempt'],
+      setup(props, { emit, expose }) {
+        const setState = (patch) => {
+          twinMock.setStateCalls.push(patch)
+          const s = patch && patch.character && patch.character.state
+          if (s) twinMock.state = s
+        }
+        expose({ setState, state: twinMock })
+        twinMock.scene = props.scene
+        onMounted(() => {
+          if (twinMock.supported) emit('ready', { degraded: false })
+          else emit('unsupported', '测试环境无 WebGL / 模型')
+        })
+        return () =>
+          h('div', {
+            class: 'twin-scene-stub',
+            'data-state': twinMock.state,
+            'data-scene': props.scene
+          })
+      }
+    }
+  }
+})
 
 const GuardianSpace = (await import('../src/views/GuardianSpace.vue')).default
 const GuardianAvatar = (await import('../src/components/GuardianAvatar.vue')).default
@@ -117,6 +151,14 @@ const GuardianAvatar = (await import('../src/components/GuardianAvatar.vue')).de
 beforeEach(() => {
   elderStoreMock.activeElderId.value = 1
   elderStoreMock.activeElderName.value = '王秀兰'
+  twinMock.supported = false
+  twinMock.state = 'idle'
+  twinMock.scene = ''
+  twinMock.setStateCalls = []
+  // 语音替身是跨用例共享的响应式引用，必须复位，否则上一例的 speaking 会漏进下一例
+  speechMock.listening.value = false
+  speechMock.interimText.value = ''
+  speechMock.speaking.value = false
 })
 
 const router = createRouter({
@@ -1094,6 +1136,90 @@ describe('数字守护空间 · 多人群守护模式', () => {
 
     expect(api.getNurseContext).toHaveBeenCalled()
     expect(wrapper.find('.g-bubble').text()).toBe('小朋友你好，我是你的数字伙伴。有事就叫我。')
+    wrapper.unmount()
+  })
+})
+
+describe('数字守护空间 · 3D 数字人接入', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    twinMock.supported = true
+    installGuardianApiDefaults(api, authMock, {
+      todayPlans: createTodayPlans({ total: 2, taken: 0, remaining: 2 }),
+      nurseContext: createNurseContext({ greeting: '早上好' }),
+      nurseChat: createNurseChatResult()
+    })
+    vi.spyOn(ElMessage, 'warning').mockImplementation(() => {})
+    vi.spyOn(ElMessage, 'success').mockImplementation(() => {})
+    vi.spyOn(ElMessage, 'info').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  it('3D 可用时渲染数字人舞台（home 场景），不回落 2D', async () => {
+    const wrapper = await mountSpace()
+
+    expect(wrapper.find('.twin-scene-stub').exists()).toBe(true)
+    expect(wrapper.find('.twin-scene-stub').attributes('data-scene')).toBe('home')
+    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('就绪后注入待机状态，并随聆听 / 播报切换', async () => {
+    const wrapper = await mountSpace()
+    await nextTick()
+    expect(twinMock.state).toBe('idle')
+
+    speechMock.listening.value = true
+    await nextTick()
+    expect(twinMock.state).toBe('listening')
+
+    speechMock.listening.value = false
+    speechMock.speaking.value = true
+    await nextTick()
+    expect(twinMock.state).toBe('speaking')
+    wrapper.unmount()
+  })
+
+  it('确认在途时注入 thinking 状态', async () => {
+    let resolveConfirm
+    api.getPendingRecord.mockResolvedValue(createPendingRecord())
+    api.confirmVoiceText.mockReturnValue(
+      new Promise((resolve) => {
+        resolveConfirm = resolve
+      })
+    )
+    const wrapper = await mountSpace()
+
+    await wrapper.find('.g-key-med').trigger('click')
+    await flushPromises()
+    await wrapper.find('.g-layer-primary').trigger('click')
+    await nextTick()
+    expect(twinMock.state).toBe('thinking')
+
+    resolveConfirm({ code: 0, data: { record: { id: 101 }, applied: true } })
+    await flushPromises()
+    wrapper.unmount()
+  })
+
+  it('呼救待确认时注入 speaking（告警态）', async () => {
+    const wrapper = await mountSpace()
+
+    await wrapper.find('.g-key-sos').trigger('click')
+    await nextTick()
+    expect(twinMock.state).toBe('speaking')
+    wrapper.unmount()
+  })
+
+  it('3D 不可用时整体回落 2D 形象，不留白板', async () => {
+    twinMock.supported = false
+    const wrapper = await mountSpace()
+
+    expect(wrapper.find('.twin-scene-stub').exists()).toBe(false)
+    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(true)
     wrapper.unmount()
   })
 })

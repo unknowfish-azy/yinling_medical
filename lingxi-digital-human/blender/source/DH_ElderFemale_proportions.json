@@ -1,0 +1,64 @@
+{
+  "name": "DH_ElderFemale 体型比例配置",
+  "version": "3.1",
+  "asset": "digital-human/elder-female.glb",
+  "coordinate": "Blender 局部坐标（Z 向上，脚底 z=0，正面朝 -Y）；导出 glTF 后自动转 Y-up",
+  "targetHeight": 1.65,
+  "headBodyRatio": {
+    "before": 4.1,
+    "target": 6.0,
+    "measured": 6.13,
+    "targetRange": [5.5, 6.5],
+    "method": "身高 / 头高（下巴底到头顶）；口径来源 DESIGN-SPEC-V2.md §2.1「5.5～6.5 头身」，目标取区间中段 6.0"
+  },
+  "heightStrategy": "头部缩小会降低总高，故同步把下肢绕脚底拉长（legLength.scale），并把耻骨以上整体上移（位移量=(scale-1)*crotch），使身高稳定在 1.65m 附近",
+  "head": {
+    "scale": 0.68,
+    "pivot": [0.0, 0.0, 1.245],
+    "band": [1.24, 1.30],
+    "fade": 0.06,
+    "note": "头部整体缩放（含头发/五官/眼镜），枢轴在颈根，避免下巴与颈部分离；权重为上升沿，颈部以下不受影响。band/pivot 均为变换前坐标；缩放先于 z 重映射执行，避免脖子被拉长"
+  },
+  "shoulder": {
+    "widthScale": 0.90,
+    "band": [1.00, 1.26],
+    "fade": 0.07,
+    "note": "收窄肩线，同时把外扩的上臂带回来。band 为变换前坐标"
+  },
+  "torso": {
+    "widthScale": 0.95,
+    "band": [0.62, 1.00],
+    "fade": 0.08,
+    "note": "躯干（毛衣/衬衫）略微收腰，削弱蛋形躯干。band 为变换前坐标"
+  },
+  "leg": {
+    "thicknessScale": 1.18,
+    "band": [0.02, 0.60],
+    "fade": 0.08,
+    "materials": ["MAT_DH_Cloth_Teal", "MAT_DH_Shoe"],
+    "note": "腿部增粗，绕腿管自身轴线缩放，不改变两腿间距。band 为变换前坐标"
+  },
+  "legLength": {
+    "scale": 1.26,
+    "crotch": 0.60,
+    "fade": 0.05,
+    "note": "下肢绕脚底 z=0 纵向拉长；耻骨以上部分整体上移 (scale-1)*crotch，过渡带 smoothstep，避免胯部折痕"
+  },
+  "arm": {
+    "thicknessScale": 1.15,
+    "band": [0.78, 1.20],
+    "fade": 0.08,
+    "minAbsX": 0.10,
+    "materials": ["MAT_DH_Skin"],
+    "note": "手臂（前臂/上臂）增粗，绕手臂轴线缩放。band 为变换前坐标"
+  },
+  "hand": {
+    "scale": 0.90,
+    "band": [0.56, 0.80],
+    "fade": 0.06,
+    "minAbsX": 0.18,
+    "materials": ["MAT_DH_Skin"],
+    "note": "手掌过大，略微收小，避免「细棍手臂 + 圆球手」。band 为变换前坐标"
+  },
+  "transformOrder": ["head(原坐标缩放)", "legLength(z 重映射)", "shoulder", "torso", "leg", "arm", "hand"]
+}

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 360" width="680" height="360" role="img" aria-label="四君子汤 方剂组成与用量示意图">
+  <rect width="680" height="360" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="68" fill="#3f7d58"/>
+  <text x="32" y="44" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="24" font-weight="bold" fill="#ffffff">四君子汤</text>
+  <text x="648" y="42" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">《太平惠民和剂局方》 · 补益剂-补气</text>
+  <rect x="20" y="84" width="640" height="260" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="112" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="bold" fill="#3f7d58">药物组成与参考用量（成人汤剂常用量）</text>
+  <text x="380" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#888">药名 ｜ 参考用量</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">人参</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">白术</text><text x="250" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">茯苓</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">炙甘草</text><text x="250" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">6 g</text>
+  <text x="40" y="232" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#444">功效：益气健脾 ｜ 主治：脾胃气虚、面色萎白、语声低微、气短乏力、食少便溏</text>
+  <text x="40" y="256" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#b23a48">注意：阴虚火旺、实热证者慎用</text>
+  <text x="40" y="280" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#999">用法：汤剂按上量水煎服，一日1剂分2次，遵医嘱 ｜ 示意图非实物图，剂量须医师辨证调整</text>
+</svg>

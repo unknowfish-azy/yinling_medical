@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 368" width="680" height="368" role="img" aria-label="补中益气汤 方剂组成与用量示意图">
+  <rect width="680" height="368" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="68" fill="#c0713a"/>
+  <text x="32" y="44" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="24" font-weight="bold" fill="#ffffff">补中益气汤</text>
+  <text x="648" y="42" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">《脾胃论》 · 补益剂-补气升阳</text>
+  <rect x="20" y="84" width="640" height="268" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="112" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="bold" fill="#c0713a">药物组成与参考用量（成人汤剂常用量）</text>
+  <text x="380" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#888">药名 ｜ 参考用量</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">黄芪</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">18 g</text>
+  <text x="40" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">人参</text><text x="250" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">白术</text><text x="250" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="246" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">炙甘草</text><text x="250" y="246" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">当归</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">6 g</text>
+  <text x="40" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">陈皮</text><text x="250" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">6 g</text>
+  <text x="40" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">升麻</text><text x="250" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">6 g</text>
+  <text x="40" y="246" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">柴胡</text><text x="250" y="246" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">6 g</text>
+  <text x="40" y="284" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#444">功效：补中益气、升阳举陷 ｜ 主治：脾胃虚弱、中气下陷、体倦乏力、食少腹胀、久泻脱肛</text>
+  <text x="40" y="308" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#b23a48">注意：阴虚发热、内热炽盛者慎用；不可替代降压降糖等常规治疗</text>
+  <text x="40" y="332" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#999">用法：汤剂按上量水煎服，一日1剂分2次；有对应中成药按说明书，均遵医嘱 ｜ 示意图非实物图，剂量须医师辨证调整</text>
+</svg>

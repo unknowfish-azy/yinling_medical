@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 420" width="680" height="420" role="img" aria-label="出院带药与居家衔接 科普示意图">
+  <rect width="680" height="420" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="64" fill="#b45309"/>
+  <text x="32" y="42" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="bold" fill="#ffffff">出院带药与居家衔接</text>
+  <text x="648" y="40" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">医疗场景 · 科普示意图</text>
+  <rect x="20" y="80" width="640" height="324" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="116" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b45309">风险点</text>
+  
+  <text x="150" y="116" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">出院医嘱与住院期间用药可能不同，老人容易继续按旧方案服药。</text>
+  <text x="40" y="162" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b45309">事前准备</text>
+  
+  <text x="150" y="162" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">出院时索取书面用药清单，逐项确认“继续吃/停掉/新增/改剂量”。</text>
+  <text x="40" y="208" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b45309">现场注意</text>
+  
+  <text x="150" y="208" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">把出院清单与家中旧药盒核对，旧药单独存放并标注“已停用”。</text>
+  <text x="40" y="254" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b45309">事后跟进</text>
+  
+  <text x="150" y="254" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">按医嘱时间复诊；把居家测得的血压、血糖记录带去复诊。</text>
+  <text x="40" y="300" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b45309">危险信号</text>
+  
+  <text x="150" y="300" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">出院后出现与住院前相同的症状加重，或新出现皮疹、乏力、出血，及时联系医生。</text>
+  <text x="40" y="402" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#999">仅供科普展示，非诊疗建议；具体请遵医嘱</text>
+</svg>

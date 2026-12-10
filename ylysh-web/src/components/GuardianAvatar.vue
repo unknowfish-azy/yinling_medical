@@ -2,8 +2,8 @@
 /**
  * 老人端数字伙伴形象（GuardianAvatar）
  *
- * 形象来源：Gemini 生成的 3D 照护助手（青绿色制服 + 胸前银铃徽记），
- * 本地素材见 assets/digital-human/nurse-avatar.jpg。
+ * 形象来源：最新 3D 建模资源 DH_ElderFemale 的中性姿态渲染，
+ * 由 blender 工作区导出为 elder-female-3d.png，保持原展示区尺寸与交互不变。
  *
  * 约定：
  * 1. 状态只认 idle / listening / speaking / thinking / alert，其余回落 idle；
@@ -11,7 +11,7 @@
  * 3. 不引外部图片服务，素材随前端打包，离线可用。
  */
 import { computed } from 'vue'
-import defaultAvatar from '../assets/digital-human/nurse-avatar.jpg'
+import defaultAvatar from '../assets/digital-human/elder-female-3d.png'
 
 const props = defineProps({
   // 传入本地图片地址即可替换形象；默认使用 Gemini 生成的照护助手

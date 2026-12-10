@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 440" width="680" height="440" role="img" aria-label="甲状腺功能减退 慢病管理科普示意图">
+  <rect width="680" height="440" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="64" fill="#2e6e8e"/>
+  <text x="32" y="42" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="23" font-weight="bold" fill="#ffffff">甲状腺功能减退 · 用药管理</text>
+  <text x="648" y="40" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">内分泌代谢 · 科普示意图</text>
+  <rect x="20" y="80" width="640" height="340" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">疾病简介</text>
+  <text x="150" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">甲状腺激素分泌不足，表现为乏力、怕冷、体重增加、便秘、反应变慢。</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">治疗目标</text>
+  <text x="150" y="168" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">用替代治疗把甲状腺功能恢复到正常范围，改善症状。</text>
+  <text x="40" y="224" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">用药原则</text>
+  <text x="150" y="224" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">早晨空腹、餐前30-60分钟用清水送服；与钙片、铁剂、豆浆、咖啡间隔4小时以</text>
+  <text x="150" y="244" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">上；剂量不可凭感觉调整。</text>
+  <text x="40" y="292" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#2e6e8e">居家监测</text>
+  <text x="150" y="292" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">按医嘱复查甲状腺功能（TSH等）；记录乏力、体重、便秘等变化。</text>
+  <text x="40" y="348" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b23a48">危险信号</text>
+  <text x="150" y="348" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#b23a48">出现明显心慌、多汗、体重快速下降（提示过量）或严重乏力浮肿（提示不足），及时</text>
+  <text x="150" y="368" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#b23a48">复诊。</text>
+  <text x="40" y="404" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#999">仅供科普展示，非诊疗建议；具体用药请遵医嘱</text>
+</svg>

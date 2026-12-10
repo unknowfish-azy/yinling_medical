@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 360" width="680" height="360" role="img" aria-label="丹参滴丸（现代制剂示例） 方剂组成与用量示意图">
+  <rect width="680" height="360" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="68" fill="#b23a48"/>
+  <text x="32" y="44" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="24" font-weight="bold" fill="#ffffff">丹参滴丸（现代制剂示例）</text>
+  <text x="648" y="42" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">现代中成药制剂 · 活血化瘀剂</text>
+  <rect x="20" y="84" width="640" height="260" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="112" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="bold" fill="#b23a48">药物组成与参考用量（成人汤剂常用量）</text>
+  <text x="380" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#888">药名 ｜ 参考用量</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">丹参</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">按制剂规格</text>
+  <text x="40" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">三七</text><text x="250" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">按制剂规格</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">冰片</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">按制剂规格</text>
+  <text x="40" y="232" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#444">功效：活血化瘀、理气止痛 ｜ 主治：胸闷、心前区疼痛等心血瘀阻证的辅助治疗</text>
+  <text x="40" y="256" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#b23a48">注意：与抗凝/抗血小板药同用需医师评估；不可替代急救用药，急性胸痛立即就医</text>
+  <text x="40" y="280" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#999">用法：口服或舌下含服，按药品说明书或医嘱；急性胸痛立即就医 ｜ 示意图非实物图，剂量须医师辨证调整</text>
+</svg>

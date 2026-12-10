@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 420" width="680" height="420" role="img" aria-label="低血糖表现 科普示意图">
+  <rect width="680" height="420" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="64" fill="#b23a48"/>
+  <text x="32" y="42" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="22" font-weight="bold" fill="#ffffff">低血糖表现</text>
+  <text x="648" y="40" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">内分泌 · 科普示意图</text>
+  <rect x="20" y="80" width="640" height="324" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="116" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b23a48">居家观察</text>
+  
+  <text x="150" y="116" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">记录是否心慌出汗手抖饥饿、发生时间、与进餐和用药的关系</text>
+  <text x="40" y="160" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b23a48">可能原因</text>
+  
+  <text x="150" y="160" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">磺脲类/胰岛素过量、漏餐、运动量增加、饮酒</text>
+  <text x="40" y="204" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="bold" fill="#b23a48">立即就医信号</text>
+  
+  <text x="150" y="204" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#222">意识不清、抽搐、昏迷、进食后仍不缓解</text>
+  <text x="40" y="402" font-family="Microsoft YaHei, sans-serif" font-size="11" fill="#999">参考范围个体化，非诊疗建议；异常请咨询医生</text>
+</svg>

@@ -14,6 +14,11 @@ import { EnvironmentController } from '../three/guardianTwin/environmentControll
 import { AnimationController } from '../three/guardianTwin/animationController'
 import { ResourceManager, disposeObject } from '../three/guardianTwin/resourceManager'
 import { loadGuardianModel } from '../three/guardianTwin/modelLoader'
+import {
+  DEFAULT_SCENE_CONFIG,
+  DEFAULT_SCENE_CONFIG_URL,
+  loadSceneConfig
+} from '../three/guardianTwin/sceneConfig'
 import { twinError, twinLog, twinStage } from '../three/guardianTwin/twinLogger'
 import { lipLevel } from './useLipSync'
 
@@ -37,6 +42,8 @@ export function useGuardianTwin() {
     error: '',
     scene: 'home',
     autoRotate: false,
+    /** 场景配置来源：default（内置默认）/ file（scene-config.json），供验收排查 */
+    sceneConfigSource: 'default',
     character: { state: 'idle' },
     expression: 'neutral',
     /** 资源观测：已登记的可释放对象数，排查内存泄漏用 */
@@ -53,6 +60,8 @@ export function useGuardianTwin() {
   let env = null
   let anim = null
   let orbit = null
+  /** 场景配置（归一化后）；null 表示使用内置默认 */
+  let sceneConfig = null
   let raf = 0
   let ro = null
   let io = null
@@ -140,8 +149,17 @@ export function useGuardianTwin() {
     // 环境控制器自带独立 Scene（灯光 / 地面 / 背景都在里面），
     // 必须挂到渲染场景下，否则模型与灯光只进了 env.scene，画布只剩一片背景色
     scene.add(env.scene)
-    env.setMode(state.scene)
+    // 先用内置默认把场景立起来，避免等待配置期间出现空背景
+    env.setMode(state.scene, null)
     scene.background = env.scene.background
+
+    // 场景配置体积小、超时短，与模型下载并行；失败/校验不过一律降级到内置默认
+    const configTask = loadSceneConfig(options.sceneConfigUrl || DEFAULT_SCENE_CONFIG_URL, {
+      timeout: options.sceneConfigTimeout,
+      signal: options.signal
+    })
+    // 模型加载先失败时会提前抛出，配置任务可能无人接管；挂一个空处理避免未捕获拒绝
+    configTask.catch(() => {})
 
     const isCoarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
     // 移动端 DPR 封顶，避免高分屏把帧缓冲撑到掉帧/触发上下文丢失
@@ -199,23 +217,29 @@ export function useGuardianTwin() {
       throw Object.assign(new Error('已取消'), { code: 'TWIN_ABORTED' })
     }
 
+    // 配置下载与模型下载并行，此时应已就绪；异常一律按内置默认处理，不阻断渲染
+    sceneConfig = await settleSceneConfig(configTask)
+    state.sceneConfigSource = sceneConfig ? 'file' : 'default'
+    env.setMode(state.scene, sceneConfig)
+
     asset.value = markRaw(loaded)
     env.scene.add(loaded.model)
     anim = new AnimationController(loaded.model, loaded.clips)
     anim.setReduced(reducedMotion.value)
 
+    const cam = pickCamera(sceneConfig, state.scene)
     const frame = loaded.frame
     const camera = new PerspectiveCamera(42, host.value.clientWidth / host.value.clientHeight, 0.1, 50)
     // 取景以「全身入画」为准：脚底在 y=0，目标放在躯干中段，距离按身高推算，
     // 否则 3/4 侧机位会把脚裁掉（验收页需要看清完整比例）
-    const distance = Math.max(frame.height * 2.1, frame.radius * 4.2)
+    const distance = Math.max(frame.height * cam.distanceHeight, frame.radius * cam.distanceRadius)
     camera.position.set(frame.center.x + distance * 0.58, frame.center.y + frame.height * 0.3, frame.center.z + distance)
     orbit = new OrbitCamera(camera, renderer.domElement, {
-      target: new Vector3(frame.center.x, frame.center.y + frame.height * 0.06, frame.center.z),
-      minDistance: Math.max(frame.height * 0.7, 0.8),
-      maxDistance: Math.max(frame.height * 3.6, 4.5),
-      minPolar: 0.28,
-      maxPolar: Math.PI / 2 + 0.12
+      target: new Vector3(frame.center.x, frame.center.y + frame.height * cam.targetYOffset, frame.center.z),
+      minDistance: Math.max(frame.height * cam.minDistance, 0.8),
+      maxDistance: Math.max(frame.height * cam.maxDistance, 4.5),
+      minPolar: cam.minPolar,
+      maxPolar: Math.PI / 2 + cam.maxPolarExtra
     })
 
     // 老浏览器/测试环境可能没有观察器，缺一个都不该阻断渲染
@@ -238,6 +262,8 @@ export function useGuardianTwin() {
 
   function tick() {
     raf = requestAnimationFrame(tick)
+    // 页面不可见时跳过场景更新与渲染，降低后台 CPU/GPU 占用
+    if (document.hidden) return
     if (!renderer) return
     const camera = currentCamera()
     if (!camera || !sceneRef.value) return
@@ -331,6 +357,7 @@ export function useGuardianTwin() {
       error: '',
       scene: state.scene,
       autoRotate: false,
+      sceneConfigSource: 'default',
       character: { state: 'idle' },
       expression: 'neutral',
       tracked: 0
@@ -351,7 +378,7 @@ export function useGuardianTwin() {
 
   function setScene(scene) {
     state.scene = scene
-    env?.setMode(scene)
+    env?.setMode(scene, sceneConfig)
     if (env) sceneRef.value.background = env.scene.background
   }
 
@@ -412,6 +439,27 @@ export function useGuardianTwin() {
 
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * 等待场景配置任务。外层取消（signal.aborted）时原样抛出，交由 boot 统一判定为 TWIN_ABORTED；
+ * 其余失败已在 loadSceneConfig 内部降级为 null，这里只做兜底。
+ */
+async function settleSceneConfig(task) {
+  try {
+    return await task
+  } catch (error) {
+    if (error?.name === 'AbortError' || error?.code === 'TWIN_ABORTED') throw error
+    twinError('scene-config', `配置结果异常，按内置默认处理：${error?.message || error}`, {})
+    return null
+  }
+}
+
+/** 取某模式的相机参数：内置默认 < 文件配置 */
+function pickCamera(config, mode) {
+  const base = DEFAULT_SCENE_CONFIG.scenes[mode]?.camera || DEFAULT_SCENE_CONFIG.scenes.showcase.camera
+  const given = config?.scenes?.[mode]?.camera
+  return given && typeof given === 'object' ? { ...base, ...given } : base
 }
 
 /** 埋点阶段归类：渲染上下文 / 下载 / 解析，便于按链路定位失败根因 */

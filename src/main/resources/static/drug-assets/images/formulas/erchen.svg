@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 360" width="680" height="360" role="img" aria-label="二陈汤 方剂组成与用量示意图">
+  <rect width="680" height="360" fill="#f7f8fa"/>
+  <rect x="0" y="0" width="680" height="68" fill="#6b7280"/>
+  <text x="32" y="44" font-family="Microsoft YaHei, PingFang SC, sans-serif" font-size="24" font-weight="bold" fill="#ffffff">二陈汤</text>
+  <text x="648" y="42" text-anchor="end" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#ffffff">《太平惠民和剂局方》 · 祛痰剂-燥湿化痰</text>
+  <rect x="20" y="84" width="640" height="260" rx="10" fill="#ffffff" stroke="#e2e6ec" stroke-width="1.5"/>
+  <text x="40" y="112" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="bold" fill="#6b7280">药物组成与参考用量（成人汤剂常用量）</text>
+  <text x="380" y="112" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#888">药名 ｜ 参考用量</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">半夏</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">15 g</text>
+  <text x="40" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">橘红（陈皮）</text><text x="250" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">15 g</text>
+  <text x="40" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">茯苓</text><text x="250" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">9 g</text>
+  <text x="40" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">炙甘草</text><text x="250" y="168" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">5 g</text>
+  <text x="40" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">生姜</text><text x="250" y="194" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">7片</text>
+  <text x="40" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#222">乌梅</text><text x="250" y="220" font-family="Microsoft YaHei, sans-serif" font-size="14" fill="#555">1个</text>
+  <text x="40" y="258" font-family="Microsoft YaHei, sans-serif" font-size="13" fill="#444">功效：燥湿化痰、理气和中 ｜ 主治：湿痰咳嗽、痰多色白、胸膈痞闷、恶心呕吐</text>
+  <text x="40" y="282" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#b23a48">注意：燥痰、阴虚肺燥、咯血者慎用；半夏须炮制后用</text>
+  <text x="40" y="306" font-family="Microsoft YaHei, sans-serif" font-size="12" fill="#999">用法：汤剂按上量水煎服，一日1剂分2次，遵医嘱 ｜ 示意图非实物图，剂量须医师辨证调整</text>
+</svg>
