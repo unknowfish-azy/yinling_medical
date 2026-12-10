@@ -123,6 +123,8 @@ const effectiveAvatarState = computed(() => {
 // 3D 不可用标记：GuardianTwinScene 在 WebGL / 模型不可用时 emit unsupported
 const avatar3dOk = ref(true)
 const twinRef = ref(null)
+// 降级后重试：递增 key 强制重建 GuardianTwinScene，避免整页刷新打断老人操作
+const twinRemountKey = ref(0)
 function onTwinUnsupported(reason) {
   // 记录降级原因，便于验收与诊断（不阻塞业务）
   if (reason) console.warn('[guardian] 3D 不可用，回退 2D 形象：', reason)
@@ -364,6 +366,11 @@ async function refreshAll() {
   dataSource.value = '用药提醒 · 今日计划 · 数字健康助手'
   markUpdated()
   loading.value = false
+  // 3D 曾降级时，顺带重试 3D（仅重建组件，不整页刷新，保留老人当前状态）
+  if (!avatar3dOk.value) {
+    avatar3dOk.value = true
+    twinRemountKey.value += 1
+  }
 }
 
 let pollTimer = null
@@ -434,6 +441,7 @@ function logout() {
         <!-- 数字伙伴：3D 优先（GLB 数字人），WebGL / 模型不可用时回退 2D；状态随语音流程、呼救与网络状态切换 -->
         <div v-if="avatar3dOk" class="g-stage-3d">
           <GuardianTwinScene
+            :key="twinRemountKey"
             ref="twinRef"
             :subject-id="elderId"
             scene="home"

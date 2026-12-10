@@ -1222,4 +1222,20 @@ describe('数字守护空间 · 3D 数字人接入', () => {
     expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(true)
     wrapper.unmount()
   })
+
+  it('3D 降级后「刷新」重试 3D，不整页刷新', async () => {
+    twinMock.supported = false
+    const wrapper = await mountSpace()
+    expect(wrapper.find('.twin-scene-stub').exists()).toBe(false)
+    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(true)
+
+    // 网络/模型恢复后再刷新：应重建 3D 组件而不是停留在 2D
+    twinMock.supported = true
+    await wrapper.findAll('.g-tools button')[3].trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.twin-scene-stub').exists()).toBe(true)
+    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(false)
+    wrapper.unmount()
+  })
 })
