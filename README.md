@@ -84,13 +84,13 @@ cd ylysh-web && npm test     # 前端 Vitest（含 guardian 3D 接入与集成�
   - **S3 布局精细化微调：已完成**（4px 间距令牌、圆角对齐设计系统、断点 1024/900/720/480/1600、热区 ≥44px、孤字折行修复）。
   - **S4 降级链与配置降级：已完成**（A4 降级兜底 / A5 配置降级真实浏览器实测通过，Chrome 全场景 + Firefox 抽测，含「刷新重试 3D」方案外增补）。
   - **S5 构建产物同步：已完成**（四处 `elder-female.glb` 与 `scene-config.json` 字节一致）。
-  - **S6 浏览器实测与 A1–A8 汇总：待执行**。
-- 质量证据：前端 529 用例通过；`npm run build` 通过并同步两处 static；Chrome / Edge / Firefox / WebKit(Safari 同源) × 1440×900、820×1180、390×844 全部 PASS（无溢出 / 无重叠 / 无孤字）。
+  - **S6 浏览器实测与 A1–A8 汇总：已完成**（12 个状态节点 + 减少动效共 37 个场景，1440×900 / 820×1180 / 390×664 三档设备仿真逐状态出图，A1–A8 全部通过）。
+- 质量证据：前端 529 用例通过；`npm run build` 通过并同步两处 static；Chrome / Edge / Firefox / WebKit(Safari 同源) × 1440×900、820×1180、390×844 全部 PASS（无溢出 / 无重叠 / 无孤字）；S6 真实 Chrome 设备仿真 37 场景零 pageerror、横向溢出恒为 0、交互响应 ≤50ms。
 
 ### 6. 下一步建议
 
-1. 进入 S6：按方案 §5 补做 A1/A2/A3 逐状态出图与 `prefers-reduced-motion` 实测，汇总 A1–A8 验收结论（A4 降级兜底 / A5 配置降级已由 S4 通过）。
-2. 生产环境验证（本机无 macOS Safari，S3 用 Playwright WebKit 代理验证，需真机复核）。
+1. 第三阶段 S1–S6 已全部完成，具备验收条件；详见 [S6 复核报告](docs/digital-human/第三阶段_S6浏览器实测与真机仿真复核报告.md) §9 验收汇总。
+2. 物理真机复核：本阶段真机复核为**本机设备仿真**（真实 Chrome 内核 + 机型描述符），**物理手机 / 平板上的 GPU 帧率、实体触摸、系统 TTS 音色、macOS Safari 真机**需发布前补做。
 3. 遗留：弱口令改密方案、预发布门禁验收报告、W4 计划变更干系人确认单待发、周度任务 `4ee52d9b` 继续/关闭待确认。
 
 ### 7. 关键约束（改动前必读）
@@ -110,6 +110,7 @@ cd ylysh-web && npm test     # 前端 Vitest（含 guardian 3D 接入与集成�
 | [`docs/digital-human/第三阶段_S1改造进度报告与联调测试结果.md`](docs/digital-human/第三阶段_S1改造进度报告与联调测试结果.md) | S1+S2 进度与联调 |
 | [`docs/digital-human/第三阶段_S3布局微调报告.md`](docs/digital-human/第三阶段_S3布局微调报告.md) | S3 布局微调与四引擎验证证据 |
 | [`docs/digital-human/第三阶段_S4降级与配置降级验证报告.md`](docs/digital-human/第三阶段_S4降级与配置降级验证报告.md) | S4 降级兜底 / 配置降级实测记录与结论 |
+| [`docs/digital-human/第三阶段_S6浏览器实测与真机仿真复核报告.md`](docs/digital-human/第三阶段_S6浏览器实测与真机仿真复核报告.md) | S6 逐状态实测与设备仿真复核（37 张效果图、A1–A8 汇总） |
 | [`docs/digital-human/W4执行日志.md`](docs/digital-human/W4执行日志.md) | 二部曲 W4 执行与评审闭环 |
 | [`docs/digital-human/W4验收归档执行计划.md`](docs/digital-human/W4验收归档执行计划.md) | W4 验收归档计划 |
 

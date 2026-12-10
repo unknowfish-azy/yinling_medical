@@ -68,6 +68,8 @@ export function useGuardianTwin() {
   let onContextLost = null
   let running = false
   let inited = false
+  // 口型埋点节流：speaking 期间 lipLevel 持续变化，只记录峰值样本，避免刷屏
+  let lastLipLogAt = 0
   const clock = new Clock()
   // 减少动效偏好：只影响动画层，不影响模型加载
   const reducedMotion = { value: detectReducedMotion() }
@@ -273,6 +275,10 @@ export function useGuardianTwin() {
     orbit?.update(dt)
     if (anim?.currentState === 'speaking' && lipLevel.value > 0) {
       anim.setMouthOpen(lipLevel.value)
+      if (Date.now() - lastLipLogAt > 1500) {
+        lastLipLogAt = Date.now()
+        twinLog('state', '口型跟随 lipLevel', { lipLevel: Number(lipLevel.value.toFixed(3)) })
+      }
     }
     renderer.render(sceneRef.value, camera)
   }
@@ -373,7 +379,15 @@ export function useGuardianTwin() {
 
   function setState(patch) {
     Object.assign(state.character, patch.character || {})
-    if (patch.character?.state) anim?.setState(patch.character.state)
+    if (patch.character?.state) {
+      anim?.setState(patch.character.state)
+      // 状态联动埋点：记录注入的状态、实际播放的 clip 与减少动效开关，供 S6 逐状态验收复核
+      twinLog('state', `状态注入 ${patch.character.state}`, {
+        state: patch.character.state,
+        clip: anim?.currentState || null,
+        reduced: !!anim?.reduced
+      })
+    }
   }
 
   function setScene(scene) {
