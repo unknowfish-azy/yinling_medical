@@ -3,8 +3,11 @@ package com.example.ylysh.service;
 import com.example.ylysh.service.knowledge.KnowledgeEvidenceGrade;
 import com.example.ylysh.service.knowledge.KnowledgeIndex;
 import com.example.ylysh.service.knowledge.KnowledgeLexicon;
+import com.example.ylysh.service.knowledge.KnowledgeMarkdownChunker;
+import com.example.ylysh.service.rag.RagChildChunk;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StreamUtils;
@@ -37,6 +40,22 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class CareKnowledgeService {
+
+    /** 父子索引开关：关闭后退化为「一个条目一个切片」，检索与升级前一致 */
+    @Value("${care.rag.pdr.enabled:true}")
+    private boolean parentChildEnabled = true;
+
+    /** 正文超过该字数才拆句窗；默认 260 覆盖当前最长正文（201 字），即暂不拆正文 */
+    @Value("${care.rag.pdr.split-threshold-chars:260}")
+    private int pdrSplitThreshold = 260;
+
+    /** 单个正文子块的字数上限，超长正文按句子边界合并到这里 */
+    @Value("${care.rag.pdr.max-chars-per-child:180}")
+    private int pdrMaxChildChars = 180;
+
+    /** 是否把常见问法切成子块：606 条问法显著提升口语提问召回，代价是索引条目翻倍 */
+    @Value("${care.rag.pdr.question-children:true}")
+    private boolean pdrQuestionChildren = true;
 
     private static final String ML_CATEGORY = "机器学习";
     /** 只有明确问到机器学习术语时才召回 ML 条目，避免"风险评估模型"这类照护问法被跨域知识稀释 */
@@ -190,6 +209,14 @@ public class CareKnowledgeService {
             }
         }
         return current;
+    }
+
+    /**
+     * 词表快照：知识图谱抽取、实体链接与查询规划共用同一份词表，
+     * 避免各模块各自加载导致版本漂移（图谱重建依赖词表版本做增量判断）。
+     */
+    public KnowledgeLexicon lexiconSnapshot() {
+        return lexicon();
     }
 
     private KnowledgeIndex index() {
@@ -373,6 +400,27 @@ public class CareKnowledgeService {
      * @param userId  提问账号（可空）
      */
     public List<Map<String, Object>> search(String query, int limit, String scene, Long elderId, Long userId) {
+        return search(query, limit, scene, elderId, userId, null, true);
+    }
+
+    /**
+     * 检索重载：允许调用方注入已经算好的查询向量，并决定本次是否记缺口。
+     * <p>
+     * 供 RAG 编排层复用同一份向量：关键词打分的语义项吃的是归一化文本，向量库召回吃的是原话，
+     * 过去两处各调一次嵌入接口；由调用方一次性取好两条向量再传进来，同一问题只付一次网络往返。
+     * 多路改写句只做关键词召回时传空向量并关闭缺口记录，避免每一路改写都消耗 embedding、写脏缺口表。
+     *
+     * @param query       原始检索词
+     * @param limit       返回条数上限（内部仍按历史口径收敛到 5）
+     * @param scene       缺口日志来源场景
+     * @param elderId     提问时关注的老人（可空）
+     * @param userId      提问账号（可空）
+     * @param queryVector 预先算好的<b>归一化文本</b>向量；{@code null} 表示按原逻辑自行向量化，
+     *                    空数组表示本次不做语义打分（只走关键词）
+     * @param recordGap   未命中时是否写缺口表；多路改写传 {@code false}
+     */
+    public List<Map<String, Object>> search(String query, int limit, String scene, Long elderId, Long userId,
+                                            double[] queryVector, boolean recordGap) {
         String normalized = normalize(query);
         if (normalized.length() < 2) {
             return List.of();
@@ -386,7 +434,7 @@ public class CareKnowledgeService {
             gramSet.addAll(bigrams(term));
         }
         List<String> grams = new ArrayList<>(gramSet);
-        double[] queryVector = semanticQuery(normalized);
+        double[] semanticVector = resolveQueryVector(normalized, queryVector);
         boolean machineLearningQuery = isMachineLearningQuery(normalized);
         List<ScoredEntry> scored = new ArrayList<>();
         for (int index = 0; index < entries.size(); index++) {
@@ -446,8 +494,8 @@ public class CareKnowledgeService {
             // 主题冲突：问的是急性期前兆/表现，却命中康复条目时降权。
             // 新增卒中康复知识后，「中风有什么前兆」曾把康复条目排到急性识别之前。
             keyword += topicConflictPenalty(entry.title(), normalized);
-            double semantic = queryVector == null || index >= entryVectors.size()
-                    ? 0 : cosine(queryVector, entryVectors.get(index));
+            double semantic = semanticVector == null || index >= entryVectors.size()
+                    ? 0 : cosine(semanticVector, entryVectors.get(index));
             boolean stale = isStale(entry);
             double score = (keyword + semantic * SEMANTIC_WEIGHT) * (stale ? STALE_PENALTY : 1.0);
             // 证据门槛：分数够高还不够，必须能在标题、实体、器械属性、语义或两个以上标签上找到落点。
@@ -503,7 +551,7 @@ public class CareKnowledgeService {
             result.add(hit);
         }
         double best = scored.isEmpty() ? 0 : scored.get(0).score();
-        if (best < USABLE_SCORE && gapService != null) {
+        if (recordGap && best < USABLE_SCORE && gapService != null) {
             gapService.record(query, normalized, scene, elderId, userId, Math.max(best, 0), scored.size());
         }
         return result;
@@ -748,6 +796,114 @@ public class CareKnowledgeService {
         return new ArrayList<>(extra);
     }
 
+    /**
+     * 导出结构化切片：RAG 向量库的输入。
+     * <p>
+     * 切片与检索共用同一份 {@link Entry} 数据，避免「入库的内容」和「检索命中的内容」不一致；
+     * 溯源字段（来源/发布机构/复核日期/证据等级）随切片一起带走，保证召回后即可标注。
+     */
+    public List<com.example.ylysh.service.knowledge.KnowledgeChunk> library() {
+        List<com.example.ylysh.service.knowledge.KnowledgeChunk> chunks = new ArrayList<>();
+        for (Entry entry : entries) {
+            boolean stale = isStale(entry);
+            String evidenceLevel = KnowledgeEvidenceGrade.of(
+                    entry.source(), entry.issuer(), entry.reviewed(), stale);
+            chunks.add(new com.example.ylysh.service.knowledge.KnowledgeChunk(
+                    entry.title(), entry.title(), entry.content(), entry.category(),
+                    entry.source(), entry.issuer(), entry.reviewed(), entry.tags(), evidenceLevel));
+        }
+        return List.copyOf(chunks);
+    }
+
+    /**
+     * 父子索引的子块视图：标题 + 正文句窗 + 常见问法，一个条目拆成多条进向量库。
+     * <p>
+     * 只影响向量建库粒度，不改变关键词检索的打分口径；{@code care.rag.pdr.enabled=false} 时退化为
+     * 「一个条目一个切片」，键与正文都不变，存量向量可直接复用。
+     */
+    public List<RagChildChunk> childChunks() {
+        return childChunks(library());
+    }
+
+    public List<RagChildChunk> childChunks(List<com.example.ylysh.service.knowledge.KnowledgeChunk> parents) {
+        if (!parentChildEnabled) {
+            return RagChildChunk.oneToOne(parents);
+        }
+        Map<String, List<String>> questions = questionIndex();
+        List<RagChildChunk> children = new ArrayList<>();
+        for (com.example.ylysh.service.knowledge.KnowledgeChunk parent : parents) {
+            children.add(childOf(parent, RagChildChunk.FIELD_TITLE, 0, blank(parent.title())));
+            int bodyOrdinal = 0;
+            for (String window : sentenceWindows(parent.content())) {
+                children.add(childOf(parent, RagChildChunk.FIELD_BODY, bodyOrdinal++, window));
+            }
+            if (pdrQuestionChildren) {
+                int questionOrdinal = 0;
+                for (String question : questions.getOrDefault(parent.key(), List.of())) {
+                    String trimmed = blank(question).trim();
+                    if (!trimmed.isEmpty()) {
+                        children.add(childOf(parent, RagChildChunk.FIELD_QUESTION, questionOrdinal++, trimmed));
+                    }
+                }
+            }
+        }
+        return List.copyOf(children);
+    }
+
+    /** 标题 → 常见问法，来自 knowledge-index.json；与正文切块同源，保证问法子块一定能回填到父条目 */
+    private Map<String, List<String>> questionIndex() {
+        Map<String, List<String>> map = new LinkedHashMap<>();
+        for (KnowledgeIndex.Entry entry : index().entries().values()) {
+            if (entry.title() == null || entry.questions() == null || entry.questions().isEmpty()) {
+                continue;
+            }
+            map.putIfAbsent(entry.title(), entry.questions());
+        }
+        return map;
+    }
+
+    private RagChildChunk childOf(com.example.ylysh.service.knowledge.KnowledgeChunk parent,
+                                  String field, int ordinal, String content) {
+        com.example.ylysh.service.knowledge.KnowledgeChunk child =
+                new com.example.ylysh.service.knowledge.KnowledgeChunk(
+                        RagChildChunk.childKey(parent.key(), field, ordinal), parent.title(), content,
+                        parent.category(), parent.source(), parent.issuer(), parent.reviewedAt(),
+                        parent.tagsOrEmpty(), parent.evidenceLevel());
+        return new RagChildChunk(child, parent.key(), field, ordinal);
+    }
+
+    /**
+     * 正文切句窗：未超过阈值时整段一个子块（当前知识库最长正文 201 字，默认阈值 260，等价于不拆）；
+     * 超过阈值时按句末标点合并到 {@code max-chars-per-child} 以内，避免一句话被硬切断。
+     */
+    private List<String> sentenceWindows(String content) {
+        String text = blank(content).trim();
+        if (text.isEmpty()) {
+            return List.of();
+        }
+        if (text.length() <= pdrSplitThreshold) {
+            return List.of(text);
+        }
+        int maxChars = Math.max(pdrMaxChildChars, 40);
+        List<String> windows = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        for (String sentence : text.split("(?<=[。；！？!?;])")) {
+            if (current.length() > 0 && current.length() + sentence.length() > maxChars) {
+                windows.add(current.toString());
+                current.setLength(0);
+            }
+            current.append(sentence);
+        }
+        if (current.length() > 0) {
+            windows.add(current.toString());
+        }
+        return windows;
+    }
+
+    private static String blank(String text) {
+        return text == null ? "" : text;
+    }
+
     /** 知识库自检信息：条目数、分类分布、最近复核时间，供管理端与文档引用 */
     public Map<String, Object> stats() {
         Map<String, Object> data = new LinkedHashMap<>();
@@ -811,6 +967,140 @@ public class CareKnowledgeService {
         return vector;
     }
 
+    /** 空数组是「本次不做语义打分」的显式约定：改写句只走关键词，不消耗 embedding 额度 */
+    private static final double[] NO_SEMANTIC = new double[0];
+
+    /**
+     * 解析本次检索用的语义向量。
+     * <p>
+     * 调用方给了就直接用，但条目向量必须仍然就绪：{@code semanticQuery} 在条目向量没备齐时会返回 null、
+     * 让语义项整体按 0 参与打分，这里保持同一口径，避免「半套向量」算出偏低的分数。
+     */
+    private double[] resolveQueryVector(String normalized, double[] provided) {
+        if (provided == null) {
+            return semanticQuery(normalized);
+        }
+        if (provided.length == 0) {
+            return null;
+        }
+        ensureEntryVectors();
+        if (!entryVectors.isEmpty() && entryVectors.get(0).length != provided.length) {
+            // 维度对不上（换过嵌入模型）时余弦恒为 0，退回自行向量化
+            return semanticQuery(normalized);
+        }
+        return provided;
+    }
+
+    /**
+     * 批量版查询向量化：多条检索词共用一次嵌入往返，是 Multi-Query 的成本控制关键。
+     * <p>
+     * 每条仍按「原话给向量库、归一化文本给关键词语义项」取两条向量；完全相同的文本只嵌入一次。
+     * 返回列表与入参一一对应，元素可能为 {@code null}（该条归一化后为空或嵌入失败），调用方按空处理。
+     */
+    public List<QueryVectors> embedQueries(List<String> queries) {
+        if (queries == null || queries.isEmpty()) {
+            return List.of();
+        }
+        if (!llmClient.embeddingAvailable()) {
+            return Collections.nCopies(queries.size(), null);
+        }
+        List<String> flats = new ArrayList<>();
+        List<String> normalizeds = new ArrayList<>();
+        Set<String> unique = new LinkedHashSet<>();
+        for (String query : queries) {
+            String flat = query == null ? "" : query.trim();
+            String normalized = normalize(query);
+            flats.add(flat);
+            normalizeds.add(normalized);
+            if (normalized.isEmpty()) {
+                continue;
+            }
+            unique.add(flat);
+            if (!flat.equals(normalized)) {
+                unique.add(normalized);
+            }
+        }
+        if (unique.isEmpty()) {
+            return Collections.nCopies(queries.size(), null);
+        }
+        try {
+            List<String> texts = List.copyOf(unique);
+            List<List<Double>> vectors = llmClient.embed(texts);
+            Map<String, double[]> byText = new LinkedHashMap<>();
+            for (int i = 0; i < texts.size(); i++) {
+                if (i < vectors.size() && vectors.get(i) != null && !vectors.get(i).isEmpty()) {
+                    byText.put(texts.get(i), toArray(vectors.get(i)));
+                }
+            }
+            ensureEntryVectors();
+            boolean entriesReady = !entryVectors.isEmpty() && entryVectors.size() == entries.size();
+            List<QueryVectors> result = new ArrayList<>(queries.size());
+            for (int i = 0; i < queries.size(); i++) {
+                String flat = flats.get(i);
+                String normalized = normalizeds.get(i);
+                double[] raw = normalized.isEmpty() ? null : byText.get(flat);
+                if (raw == null) {
+                    result.add(null);
+                    continue;
+                }
+                double[] forKeywords = flat.equals(normalized) ? raw : byText.getOrDefault(normalized, raw);
+                if (!entriesReady) {
+                    // 条目向量没备齐时语义项必须按 0 处理，与 semanticQuery 的降级口径一致
+                    result.add(new QueryVectors(raw, NO_SEMANTIC));
+                    continue;
+                }
+                queryVectors.put(normalized, forKeywords);
+                result.add(new QueryVectors(raw, forKeywords));
+            }
+            return result;
+        } catch (Exception e) {
+            log.debug("批量查询向量化失败，本次走关键词召回：{}", e.getMessage());
+            return Collections.nCopies(queries.size(), null);
+        }
+    }
+
+    /**
+     * 一次向量化拿到「原始问题」与「归一化问题」两条向量。
+     * <p>
+     * 关键词打分的语义项吃归一化文本，向量库召回吃原话；文本相同就只发一条，省一半 token。
+     *
+     * @return {@code null} 表示嵌入不可用或调用失败，调用方按原逻辑降级为纯关键词检索
+     */
+    public QueryVectors embedQuery(String query) {
+        if (!llmClient.embeddingAvailable()) {
+            return null;
+        }
+        String flat = query == null ? "" : query.trim();
+        String normalized = normalize(query);
+        if (normalized.isEmpty()) {
+            return null;
+        }
+        try {
+            boolean same = flat.equals(normalized);
+            List<List<Double>> vectors = llmClient.embed(same ? List.of(flat) : List.of(flat, normalized));
+            if (vectors.isEmpty() || vectors.get(0) == null || vectors.get(0).isEmpty()) {
+                return null;
+            }
+            double[] raw = toArray(vectors.get(0));
+            double[] forKeywords = same || vectors.size() < 2 || vectors.get(1) == null
+                    || vectors.get(1).isEmpty() ? raw : toArray(vectors.get(1));
+            ensureEntryVectors();
+            if (entryVectors.isEmpty() || entryVectors.size() != entries.size()) {
+                // 条目向量没备齐时语义项必须按 0 处理，与 semanticQuery 的降级口径一致
+                return new QueryVectors(raw, NO_SEMANTIC);
+            }
+            queryVectors.put(normalized, forKeywords);
+            return new QueryVectors(raw, forKeywords);
+        } catch (Exception e) {
+            log.debug("查询向量化失败，本次走关键词召回：{}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** 原始问题与归一化问题各一条向量：前者给向量库，后者给关键词打分的语义项 */
+    public record QueryVectors(double[] raw, double[] normalized) {
+    }
+
     /** 条目向量懒加载：首次语义检索时计算并缓存 */
     private void ensureEntryVectors() {
         if (!entryVectors.isEmpty() || entries.isEmpty() || !llmClient.embeddingAvailable()) {
@@ -861,24 +1151,11 @@ public class CareKnowledgeService {
         try (InputStream input = resource.getInputStream()) {
             String text = StreamUtils.copyToString(input, StandardCharsets.UTF_8);
             List<Entry> loaded = new ArrayList<>();
-            // 只从第一个二级标题开始解析，文档开头的说明段不算知识条目
-            int start = text.indexOf("\n## ");
-            String source = start >= 0 ? text.substring(start) : text;
-            for (String block : source.split("(?m)^##\\s+")) {
-                String trimmed = block.trim();
-                if (trimmed.isEmpty()) {
-                    continue;
-                }
-                int lineEnd = trimmed.indexOf('\n');
-                String title = lineEnd < 0 ? trimmed : trimmed.substring(0, lineEnd).trim();
-                String body = lineEnd < 0 ? "" : trimmed.substring(lineEnd + 1);
-                if (title.isEmpty()) {
-                    continue;
-                }
+            for (KnowledgeMarkdownChunker.Draft draft : KnowledgeMarkdownChunker.split(text)) {
                 // 元数据行固定在最前面，允许连续多行
                 Metadata meta = new Metadata();
                 StringBuilder content = new StringBuilder();
-                for (String line : body.split("\n")) {
+                for (String line : draft.body().split("\n")) {
                     String lineTrimmed = line.trim();
                     if (content.isEmpty() && lineTrimmed.startsWith(">")) {
                         meta.parse(lineTrimmed.substring(1));
@@ -888,7 +1165,7 @@ public class CareKnowledgeService {
                 }
                 String bodyText = content.toString().trim();
                 if (!bodyText.isEmpty()) {
-                    loaded.add(new Entry(title, bodyText, meta.category, meta.source, meta.issuer,
+                    loaded.add(new Entry(draft.title(), bodyText, meta.category, meta.source, meta.issuer,
                             meta.reviewed, meta.tagList(), meta.coreList(),
                             meta.expandedList(), meta.relatedList()));
                 }

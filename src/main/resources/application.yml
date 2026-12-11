@@ -21,8 +21,9 @@ spring:
       connection-init-sql: SET NAMES utf8mb4
   servlet:
     multipart:
-      max-file-size: 20MB
-      max-request-size: 20MB
+      # 全局放宽到 200MB 以容纳视频；非媒体路径仍由 UploadSecurityInterceptor 按 20MB 拦住
+      max-file-size: 200MB
+      max-request-size: 200MB
   task:
     scheduling:
       # 单线程执行定时任务：同一实例内不会出现上一轮扫描未结束又开下一轮
@@ -41,6 +42,8 @@ spring:
     baseline-on-migrate: true
     baseline-version: 1
     validate-on-migrate: true
+    # 严禁 clean：任何情况下都不允许部署时清空业务库
+    clean-disabled: true
     table: flyway_schema_history
 
 mybatis-plus:
@@ -221,6 +224,96 @@ care:
       review: ${CARE_OCR_CONFIDENCE_REVIEW:0.75}
   knowledge:
     semantic-min: ${CARE_KNOWLEDGE_SEMANTIC_MIN:0.35}
+  # 多模态知识素材：图片走 OCR、音频走 ASR、视频走抽帧 OCR + 音轨 ASR
+  # 全部带默认值，缺省即可安全启动；ffmpeg 未安装时视频降级为不可解析而非硬失败
+  multimodal:
+    enabled: ${CARE_MULTIMODAL_ENABLED:true}
+    upload-dir: ${CARE_MULTIMODAL_UPLOAD_DIR:}
+    ffmpeg-path: ${CARE_MULTIMODAL_FFMPEG_PATH:ffmpeg}
+    ffprobe-path: ${CARE_MULTIMODAL_FFPROBE_PATH:ffprobe}
+    process-timeout-seconds: ${CARE_MULTIMODAL_TIMEOUT:60}
+    # 体积上限：图片 20MB / 音频 50MB / 视频 200MB
+    max-image-bytes: 20971520
+    max-audio-bytes: 52428800
+    max-video-bytes: 209715200
+    # 音频只抽前 N 分钟，超出部分截断并标记 truncated
+    max-audio-minutes: 30
+    # 视频抽帧：每 N 秒一帧，最多 M 帧
+    video-frame-interval-seconds: 5
+    video-max-frames: 24
+    # 抽取文本切片：固定窗口 + 重叠
+    chunk-chars: 400
+    chunk-overlap-chars: 60
+    # 媒体召回条数：独立配额，追加在文本 topN 之后，不压缩文本配额
+    top-n: 2
+  # GraphRAG：知识图谱增强检索与模型自主检索（关闭即退回关键词+向量，行为与升级前一致）
+  rag:
+    # 上下文召回条数
+    top-n: ${CARE_RAG_TOP_N:4}
+    # 父子索引（Parent Document Retriever）：命中子块后按 parent_key 聚合，回填父条目全文
+    pdr:
+      # 关闭后按「一个条目一个切片」建库，键与正文不变，检索与升级前一致
+      enabled: ${CARE_RAG_PDR_ENABLED:true}
+      # 正文超过该字数才拆句窗；当前知识库最长正文 201 字，默认 260 即暂不拆正文
+      split-threshold-chars: ${CARE_RAG_PDR_SPLIT_THRESHOLD_CHARS:260}
+      # 单个正文子块的字数上限，超长正文按句子边界合并到这里
+      max-chars-per-child: ${CARE_RAG_PDR_MAX_CHARS_PER_CHILD:180}
+      # 是否把常见问法切成子块：提升口语提问召回，代价是索引条目翻倍
+      question-children: ${CARE_RAG_PDR_QUESTION_CHILDREN:true}
+    # 问题意图分类：单一事实型不扩路，对比/多跳型才扩路；规则优先，模型兜底默认关闭
+    query-intent:
+      enabled: ${CARE_RAG_QUERY_INTENT_ENABLED:true}
+      llm-classify: ${CARE_RAG_QUERY_INTENT_LLM_CLASSIFY:false}
+    # Multi-Query：规划器给出的其余检索词各跑一路，RRF 融合；不额外调模型，只多一次批量嵌入
+    multi-query:
+      enabled: ${CARE_RAG_MULTI_QUERY_ENABLED:true}
+      # 除当前检索词外最多再跑几条
+      max-queries: ${CARE_RAG_MULTI_QUERY_MAX_QUERIES:3}
+      # 改写词路权重：低于主路（1.0），避免扩展词把主路命中挤出 topN
+      weight: ${CARE_RAG_MULTI_QUERY_WEIGHT:0.6}
+    # 词表加权关键词通道：与向量路一起进 RRF；默认开启但权重保守，关键词噪声挤不掉语义命中
+    bm25:
+      enabled: ${CARE_RAG_BM25_ENABLED:true}
+      weight: ${CARE_RAG_BM25_WEIGHT:0.4}
+    # HyDE：主路低召回时，让模型写一段假设答案再补一路语义召回（默认开启，按灰度触发）
+    hyde:
+      enabled: ${CARE_RAG_HYDE_ENABLED:true}
+      # 触发模式：low-recall（命中不足或语义分偏低）或 hits（旧口径兼容）
+      trigger-mode: ${CARE_RAG_HYDE_TRIGGER_MODE:low-recall}
+      # 主路命中达到该条数才触发（仅 trigger-mode=hits 时生效，兼容旧配置）
+      trigger-hits: ${CARE_RAG_HYDE_TRIGGER_HITS:2}
+      # 灰度比例：按问题哈希稳定取模，0-100；默认 10% 低召回请求真正触发
+      gray-percent: ${CARE_RAG_HYDE_GRAY_PERCENT:10}
+      # 假设答案路权重：它只是检索线索，不能盖过真实召回
+      weight: ${CARE_RAG_HYDE_WEIGHT:0.5}
+      max-chars: ${CARE_RAG_HYDE_MAX_CHARS:120}
+    # 证据不足安全拒答：关键实体覆盖率低于阈值时不调生成模型，直接回 UNKNOWN 话术
+    refusal:
+      min-coverage: ${CARE_RAG_REFUSAL_MIN_COVERAGE:0.5}
+      mode: ${CARE_RAG_REFUSAL_MODE:safe-refuse}
+    graph:
+      # 图谱检索总开关；图未构建或迁移缺失时自动降级为空结果
+      enabled: ${CARE_RAG_GRAPH_ENABLED:true}
+      # 启动时库为空则异步构建
+      auto-build: ${CARE_RAG_GRAPH_AUTO_BUILD:true}
+      # 多跳上限与单次遍历节点上限：防止复杂问法把图整张拉进内存
+      max-hops: ${CARE_RAG_GRAPH_MAX_HOPS:2}
+      max-nodes: ${CARE_RAG_GRAPH_MAX_NODES:48}
+      # 可选的大模型增强抽取：默认关闭，规则+词表为主
+      llm-extract: ${CARE_RAG_GRAPH_LLM_EXTRACT:false}
+    agentic:
+      # 自主检索总开关：关闭后 planner/validator 使用 disabled 实现
+      enabled: ${CARE_RAG_AGENTIC_ENABLED:true}
+      # 单次问答最多检索尝试次数（含改写重试）
+      max-attempts: ${CARE_RAG_AGENTIC_MAX_ATTEMPTS:2}
+      llm-plan: ${CARE_RAG_AGENTIC_LLM_PLAN:true}
+      llm-validate: ${CARE_RAG_AGENTIC_LLM_VALIDATE:true}
+      # 检索决策轨迹落库；表不可用时静默跳过
+      trace-persist: ${CARE_RAG_TRACE_PERSIST:true}
+      # 决策理由结构化留痕：把采纳/改写/拒答的理由与理由码写入轨迹
+      trace:
+        decision-reason:
+          enabled: ${CARE_RAG_TRACE_DECISION_REASON_ENABLED:true}
   # 智能体编排：工具下发与结果缓存
   agent:
     # 工具结果缓存秒数：同一老人在该时间内重复提问不重复查库

@@ -1,0 +1,193 @@
+package com.example.ylysh.controller;
+
+import com.example.ylysh.common.Result;
+import com.example.ylysh.service.CareKnowledgeService;
+import com.example.ylysh.service.knowledge.graph.GraphRetriever;
+import com.example.ylysh.service.knowledge.graph.KnowledgeGraph;
+import com.example.ylysh.service.knowledge.graph.KnowledgeGraphStore;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 知识图谱运维与验收接口（仅管理员，由 AuthInterceptor 统一拦截）。
+ * <p>
+ * {@code /stats} 看规模与版本，{@code /rebuild} 做增量重建，{@code /query} 用真实问题验收
+ * 实体链接、关联边与证据路径；{@code /chunks} 只返回命中条目与链路，便于人工核对。
+ */
+@Slf4j
+@RestController
+@RequiredArgsConstructor
+public class KnowledgeGraphAdminController {
+
+    private final KnowledgeGraphStore graphStore;
+    private final GraphRetriever graphRetriever;
+    private final CareKnowledgeService careKnowledgeService;
+
+    /** 图谱自检：节点/边数量、关系分布、词表与抽取器版本、构建时间 */
+    @GetMapping("/api/admin/knowledge/graph/stats")
+    public Result<Map<String, Object>> stats() {
+        return Result.ok(graphStore.stats());
+    }
+
+    /** 增量重建：未变更切片复用旧边，返回节点/边数与复用明细 */
+    @PostMapping("/api/admin/knowledge/graph/rebuild")
+    public Result<Map<String, Object>> rebuild() {
+        KnowledgeGraphStore.BuildReport report = graphStore.rebuild(careKnowledgeService.library());
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("nodes", report.nodes());
+        data.put("edges", report.edges());
+        data.put("reusedChunks", report.reusedChunks());
+        data.put("extractedChunks", report.extractedChunks());
+        data.put("elapsedMs", report.elapsedMs());
+        data.put("reused", report.reused());
+        data.put("message", report.message());
+        log.info("知识图谱手动重建完成：{}", data);
+        return Result.ok(data);
+    }
+
+    /** 调试与验收：实体种子、关联边、完整路径与证据 */
+    @GetMapping("/api/admin/knowledge/graph/query")
+    public Result<Map<String, Object>> query(@RequestParam("q") String question,
+                                             @RequestParam(value = "hops", defaultValue = "2") int hops,
+                                             @RequestParam(value = "limit", defaultValue = "4") int limit) {
+        if (question == null || question.trim().isEmpty()) {
+            return Result.fail("请输入查询内容");
+        }
+        GraphRetriever.Result result = graphRetriever.search(question.trim(), limit, hops);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("question", question);
+        data.put("hops", hops);
+        data.put("seeds", seeds(result));
+        data.put("relations", relations(result));
+        data.put("paths", paths(result));
+        data.put("chunks", chunks(result));
+        data.put("pathCompleteness", result.pathCompleteness());
+        data.put("expandedQuery", result.expandedQuery(question));
+        return Result.ok(data);
+    }
+
+    /** 图谱命中的条目与路径（验收展示用，与 /query 的 chunks 字段一致） */
+    @GetMapping("/api/admin/knowledge/graph/chunks")
+    public Result<Map<String, Object>> chunks(@RequestParam("q") String question,
+                                              @RequestParam(value = "hops", defaultValue = "2") int hops,
+                                              @RequestParam(value = "limit", defaultValue = "4") int limit) {
+        if (question == null || question.trim().isEmpty()) {
+            return Result.fail("请输入查询内容");
+        }
+        GraphRetriever.Result result = graphRetriever.search(question.trim(), limit, hops);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("question", question);
+        data.put("chunks", chunks(result));
+        data.put("pathCompleteness", result.pathCompleteness());
+        return Result.ok(data);
+    }
+
+    private List<Map<String, Object>> seeds(GraphRetriever.Result result) {
+        List<Map<String, Object>> seeds = new ArrayList<>();
+        for (GraphRetriever.Seed seed : result.seeds()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("key", seed.key());
+            row.put("name", seed.name());
+            row.put("type", seed.type());
+            row.put("alias", seed.alias());
+            row.put("weight", seed.weight());
+            seeds.add(row);
+        }
+        return seeds;
+    }
+
+    private List<Map<String, Object>> relations(GraphRetriever.Result result) {
+        List<Map<String, Object>> relations = new ArrayList<>();
+        for (GraphRetriever.Relation relation : result.relations()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("from", relation.from());
+            row.put("relation", relation.relation());
+            row.put("to", relation.to());
+            row.put("weight", relation.weight());
+            row.put("chunkKey", relation.evidence().chunkKey());
+            row.put("chunkTitle", relation.evidence().chunkTitle());
+            row.put("snippet", relation.evidence().snippet());
+            relations.add(row);
+        }
+        return relations;
+    }
+
+    private List<Map<String, Object>> paths(GraphRetriever.Result result) {
+        List<Map<String, Object>> paths = new ArrayList<>();
+        for (GraphRetriever.Path path : result.paths()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("seeds", path.seeds());
+            row.put("score", path.score());
+            row.put("complete", path.complete());
+            List<Map<String, Object>> steps = new ArrayList<>();
+            for (GraphRetriever.Step step : path.steps()) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("from", step.from());
+                item.put("relation", step.relation());
+                item.put("to", step.to());
+                item.put("chunkKey", step.evidence().chunkKey());
+                item.put("chunkTitle", step.evidence().chunkTitle());
+                item.put("snippet", step.evidence().snippet());
+                item.put("offsetStart", step.evidence().offsetStart());
+                item.put("offsetEnd", step.evidence().offsetEnd());
+                steps.add(item);
+            }
+            row.put("steps", steps);
+            paths.add(row);
+        }
+        return paths;
+    }
+
+    private List<Map<String, Object>> chunks(GraphRetriever.Result result) {
+        List<Map<String, Object>> chunks = new ArrayList<>();
+        KnowledgeGraph graph = graphStore.graph();
+        for (GraphRetriever.ScoredChunk scored : result.chunks()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("title", scored.chunk().title());
+            row.put("score", scored.score());
+            row.put("seedCount", scored.seedCount());
+            row.put("matchedEntities", scored.matchedEntities());
+            row.put("source", scored.chunk().source());
+            row.put("reviewedAt", scored.chunk().reviewedAt());
+            row.put("evidenceLevel", scored.chunk().evidenceLevel());
+            row.put("paths", paths(scored.paths()));
+            // 正文留在服务端：验收只核对标题、路径与证据片段，不把整条正文外泄
+            row.put("contentLength", scored.chunk().content() == null ? 0 : scored.chunk().content().length());
+            row.put("chunkPresent", graph.chunk(scored.chunk().key()) != null);
+            chunks.add(row);
+        }
+        return chunks;
+    }
+
+    private List<Map<String, Object>> paths(List<GraphRetriever.Path> source) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (GraphRetriever.Path path : source) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("seeds", path.seeds());
+            row.put("score", path.score());
+            row.put("complete", path.complete());
+            List<Map<String, Object>> steps = new ArrayList<>();
+            for (GraphRetriever.Step step : path.steps()) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("from", step.from());
+                item.put("relation", step.relation());
+                item.put("to", step.to());
+                item.put("snippet", step.evidence().snippet());
+                item.put("chunkKey", step.evidence().chunkKey());
+                steps.add(item);
+            }
+            row.put("steps", steps);
+            result.add(row);
+        }
+        return result;
+    }
+}

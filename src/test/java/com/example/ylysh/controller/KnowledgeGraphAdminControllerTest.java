@@ -1,0 +1,179 @@
+package com.example.ylysh.controller;
+
+import com.example.ylysh.common.Result;
+import com.example.ylysh.service.CareKnowledgeService;
+import com.example.ylysh.service.knowledge.KnowledgeChunk;
+import com.example.ylysh.service.knowledge.graph.GraphRetriever;
+import com.example.ylysh.service.knowledge.graph.KnowledgeGraph;
+import com.example.ylysh.service.knowledge.graph.KnowledgeGraphEdge;
+import com.example.ylysh.service.knowledge.graph.KnowledgeGraphNode;
+import com.example.ylysh.service.knowledge.graph.KnowledgeGraphStore;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 图谱运维接口：stats 透传、rebuild 报告字段、query 的种子/边/路径/证据结构，
+ * 以及空问题在入口拦截（不触发检索）。
+ */
+class KnowledgeGraphAdminControllerTest {
+
+    private KnowledgeGraphStore graphStore;
+    private GraphRetriever graphRetriever;
+    private CareKnowledgeService knowledge;
+    private KnowledgeGraphAdminController controller;
+
+    @BeforeEach
+    void setUp() {
+        graphStore = mock(KnowledgeGraphStore.class);
+        graphRetriever = mock(GraphRetriever.class);
+        knowledge = mock(CareKnowledgeService.class);
+        controller = new KnowledgeGraphAdminController(graphStore, graphRetriever, knowledge);
+    }
+
+    private static KnowledgeChunk chunk(String title, String content) {
+        return new KnowledgeChunk(title, title, content, "用药安全", "《指南》", "医学会",
+                "2026-01-01", List.of("出血"), "B");
+    }
+
+    private static KnowledgeGraph graphWith(KnowledgeChunk chunk, String snippet) {
+        Map<String, Object> props = new LinkedHashMap<>();
+        props.put("content", chunk.content());
+        props.put("category", chunk.category());
+        props.put("source", chunk.source());
+        props.put("reviewedAt", chunk.reviewedAt());
+        props.put("evidenceLevel", chunk.evidenceLevel());
+        KnowledgeGraphNode chunkNode = new KnowledgeGraphNode(
+                KnowledgeGraphNode.CHUNK_PREFIX + chunk.key(), KnowledgeGraphNode.TYPE_CHUNK,
+                chunk.title(), chunk.category(), List.of(chunk.title()), props, "hash");
+        KnowledgeGraphNode entityNode = KnowledgeGraphNode.entity("华法林", "抗凝药",
+                List.of("华法林"), Map.of());
+        KnowledgeGraphEdge edge = new KnowledgeGraphEdge("entity:华法林",
+                KnowledgeGraphNode.CHUNK_PREFIX + chunk.key(), KnowledgeGraphEdge.MENTIONS, 1.0,
+                chunk.key(), snippet, 0, snippet.length(), "hash", Map.of());
+        return new KnowledgeGraph(List.of(chunkNode, entityNode), List.of(edge));
+    }
+
+    private static GraphRetriever.Result resultOf(KnowledgeChunk chunk, String snippet) {
+        GraphRetriever.Evidence evidence = new GraphRetriever.Evidence(chunk.key(), chunk.title(),
+                snippet, chunk.source(), chunk.issuer(), chunk.reviewedAt(), chunk.evidenceLevel(),
+                0, snippet.length());
+        GraphRetriever.Step step = new GraphRetriever.Step("entity:华法林",
+                KnowledgeGraphEdge.MENTIONS, KnowledgeGraphNode.CHUNK_PREFIX + chunk.key(),
+                evidence);
+        GraphRetriever.Path path = new GraphRetriever.Path(List.of("华法林"), List.of(step), 0.9, true);
+        return new GraphRetriever.Result(
+                List.of(new GraphRetriever.Seed("entity:华法林", "华法林", "ENTITY", "华法林", 0.9)),
+                List.of(new GraphRetriever.ScoredChunk(chunk, 0.9, 1, List.of(path),
+                        List.of("华法林"))),
+                List.of(new GraphRetriever.Relation("entity:华法林",
+                        KnowledgeGraphEdge.MENTIONS,
+                        KnowledgeGraphNode.CHUNK_PREFIX + chunk.key(), 1.0, evidence)),
+                List.of(path));
+    }
+
+    @Test
+    @DisplayName("stats：直接透传图存储的自检数据")
+    void statsDelegatesToStore() {
+        when(graphStore.stats()).thenReturn(Map.of("nodes", 120, "edges", 380, "ready", true));
+
+        Map<String, Object> data = controller.stats().getData();
+
+        assertEquals(120, data.get("nodes"));
+        assertEquals(380, data.get("edges"));
+        assertEquals(true, data.get("ready"));
+    }
+
+    @Test
+    @DisplayName("rebuild：用当前知识库重建并返回节点/边/复用明细")
+    void rebuildReturnsReport() {
+        when(knowledge.library()).thenReturn(List.of(chunk("抗凝药出血时怎么办",
+                "华法林与阿司匹林同服会增加出血风险。")));
+        when(graphStore.rebuild(any())).thenReturn(new KnowledgeGraphStore.BuildReport(
+                120, 380, 200, 2, 350, false, "增量完成"));
+
+        Map<String, Object> data = controller.rebuild().getData();
+
+        assertEquals(120, data.get("nodes"));
+        assertEquals(380, data.get("edges"));
+        assertEquals(200, data.get("reusedChunks"));
+        assertEquals(2, data.get("extractedChunks"));
+        assertEquals(350L, data.get("elapsedMs"));
+        assertEquals(false, data.get("reused"));
+        assertEquals("增量完成", data.get("message"));
+    }
+
+    @Test
+    @DisplayName("query 空问题：返回参数错误，不触发图谱检索")
+    void blankQueryIsRejected() {
+        Result<Map<String, Object>> result = controller.query("  ", 2, 4);
+
+        assertNull(result.getData());
+        assertEquals("请输入查询内容", result.getMessage());
+        verify(graphRetriever, never()).search(anyString(), anyInt(), anyInt());
+    }
+
+    @Test
+    @DisplayName("query 正常：种子、关系、路径、命中条目与链路完整性都在响应里")
+    void queryReturnsSeedsRelationsAndPaths() {
+        KnowledgeChunk chunk = chunk("抗凝药出血时怎么办", "华法林牙龈出血要先观察出血量。");
+        String snippet = "华法林牙龈出血要先观察出血量。";
+        when(graphRetriever.search("华法林出血", 4, 2))
+                .thenReturn(resultOf(chunk, snippet));
+        when(graphStore.graph()).thenReturn(graphWith(chunk, snippet));
+
+        Map<String, Object> data = controller.query("华法林出血", 2, 4).getData();
+
+        assertEquals("华法林出血", data.get("question"));
+        assertEquals(1.0, data.get("pathCompleteness"));
+        assertEquals(1, ((List<?>) data.get("seeds")).size());
+        assertEquals(1, ((List<?>) data.get("relations")).size());
+        assertEquals(1, ((List<?>) data.get("paths")).size());
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> chunks = (List<Map<String, Object>>) data.get("chunks");
+        assertEquals(1, chunks.size());
+        assertEquals("抗凝药出血时怎么办", chunks.get(0).get("title"));
+        assertEquals(Boolean.TRUE, chunks.get(0).get("chunkPresent"), "真实图里能查到该切片节点");
+        assertEquals(1, chunks.get(0).get("seedCount"));
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> paths = (List<Map<String, Object>>) chunks.get(0).get("paths");
+        assertFalse(paths.isEmpty());
+        assertEquals(Boolean.TRUE, paths.get(0).get("complete"));
+        assertTrue(data.get("expandedQuery") instanceof String);
+    }
+
+    @Test
+    @DisplayName("chunks 接口：只返回命中条目与路径，空问题同样拦截")
+    void chunksEndpointReturnsHits() {
+        assertNull(controller.chunks(" ", 2, 3).getData());
+
+        KnowledgeChunk chunk = chunk("抗凝药出血时怎么办", "华法林牙龈出血要先观察出血量。");
+        String snippet = "华法林牙龈出血要先观察出血量。";
+        when(graphRetriever.search("华法林出血", 3, 2)).thenReturn(resultOf(chunk, snippet));
+        when(graphStore.graph()).thenReturn(graphWith(chunk, snippet));
+
+        Map<String, Object> data = controller.chunks("华法林出血", 2, 3).getData();
+
+        assertEquals("华法林出血", data.get("question"));
+        assertEquals(1.0, data.get("pathCompleteness"));
+        assertEquals(1, ((List<?>) data.get("chunks")).size());
+    }
+}

@@ -44,7 +44,8 @@ class FlywayMigrationTest {
              Statement statement = connection.createStatement()) {
             for (String table : List.of("shedlock", "alert_rule", "iot_event_hourly", "notify_preference",
                     "operation_idempotency", "caregiver_authorization", "data_access_log", "care_subject",
-                    "subject_consent")) {
+                    "subject_consent", "knowledge_graph_node", "knowledge_graph_edge",
+                    "rag_retrieval_trace", "knowledge_media_asset", "knowledge_media_chunk")) {
                 try (ResultSet rs = statement.executeQuery(
                         "SELECT COUNT(*) FROM information_schema.tables "
                                 + "WHERE table_schema = DATABASE() AND table_name = '" + table + "'")) {
