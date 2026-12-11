@@ -2,6 +2,7 @@ package com.example.ylysh.service.knowledge.graph;
 
 import com.example.ylysh.service.knowledge.KnowledgeChunk;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -48,6 +49,14 @@ public class GraphRetriever {
     @Value("${care.rag.graph.max-nodes:48}")
     private int maxNodes = 48;
 
+    /**
+     * 生产构造器：必须显式标注 {@code @Autowired}。
+     * <p>
+     * 本类同时保留了无参的关闭态构造器（{@link #disabled()}），若此处不显式指定，
+     * Spring 会优先选中无参构造器，导致 {@code store} 为 null、图谱检索在线上恒为空，
+     * 而离线单测手动 new 实例时不暴露该问题。{@code GraphRetrieverWiringTest} 对此做回归保护。
+     */
+    @Autowired
     public GraphRetriever(KnowledgeGraphStore store) {
         this.store = store;
     }

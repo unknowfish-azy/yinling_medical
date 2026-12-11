@@ -19,7 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -163,6 +166,210 @@ class KnowledgeGraphStoreTest {
         assertTrue(jdbc.statements.isEmpty(), "关闭时不应执行任何 SQL");
     }
 
+    @Test
+    @DisplayName("D2/D3：开关由关转开时不再跳过重建，且全部切片重抽；开关稳定后恢复增量跳过")
+    void llmExtractSwitchForcesFullRebuild() {
+        KnowledgeGraphStore store = newStore();
+        List<KnowledgeChunk> chunks = List.of(
+                chunk("抗凝药出血时怎么办", "华法林与阿司匹林同服会增加出血风险。"),
+                chunk("阿司匹林与胃出血", "阿司匹林可能引起黑便，出现黑便要停药就医。"));
+
+        KnowledgeGraphStore.BuildReport off = store.rebuild(chunks);
+        assertEquals("false", String.valueOf(store.stats().get("llmExtractAtBuild")),
+                "关闭态建图应记录 false：" + off.message());
+
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "llmExtract", true);
+        KnowledgeGraphStore.BuildReport on = store.rebuild(chunks);
+
+        assertFalse(on.reused(), "开关变化必须触发重建：" + on.message());
+        assertEquals(0, on.reusedChunks(), "开关由关转开时不允许复用旧边");
+        assertEquals(chunks.size(), on.extractedChunks(), "全部切片都应按新开关重抽");
+        assertTrue(on.message().contains("强制全量重抽"), on.message());
+        assertEquals("true", String.valueOf(store.stats().get("llmExtractAtBuild")));
+
+        KnowledgeGraphStore.BuildReport again = store.rebuild(chunks);
+        assertTrue(again.reused(), "开关稳定后应恢复增量跳过：" + again.message());
+    }
+
+    @Test
+    @DisplayName("D6 预算：候选数超过 max-calls 时只调用预算内切片，其余计入 budgetSkipped")
+    @SuppressWarnings("unchecked")
+    void enrichRespectsBudget() {
+        KnowledgeGraphStore store = newStore();
+        when(enricher.available()).thenReturn(true);
+        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichMaxCalls", 1);
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichConcurrency", 2);
+
+        store.rebuild(List.of(
+                chunk("A", "内容一，句中不含词表实体。"),
+                chunk("B", "内容二，句中不含词表实体。"),
+                chunk("C", "内容三，句中不含词表实体。")));
+
+        verify(enricher, times(1)).enrich(any(), any());
+        Map<String, Object> enrich = (Map<String, Object>) store.stats().get("enrich");
+        assertEquals(3, enrich.get("candidates"));
+        assertEquals(1, enrich.get("called"));
+        assertEquals(2, enrich.get("budgetSkipped"));
+        // D7 累计口径：candidates = called + budgetSkipped；called = succeeded + timedOut + failed
+        Map<String, Object> total = (Map<String, Object>) store.stats().get("enrichTotal");
+        assertEquals(3L, total.get("candidates"));
+        assertEquals(1L, total.get("called"));
+        assertEquals(1L, total.get("succeeded"));
+        assertEquals(0L, total.get("produced"));
+        assertEquals(1L, total.get("empty"), "返回空结果应计入 empty 而非直接算作有效产出");
+        assertEquals(0L, total.get("timedOut"));
+        assertEquals(0L, total.get("failed"));
+        assertEquals(2L, total.get("budgetSkipped"));
+        assertEquals(((Number) total.get("candidates")).longValue(),
+                ((Number) total.get("called")).longValue()
+                        + ((Number) total.get("budgetSkipped")).longValue());
+        assertEquals(((Number) total.get("called")).longValue(),
+                ((Number) total.get("succeeded")).longValue()
+                        + ((Number) total.get("timedOut")).longValue()
+                        + ((Number) total.get("failed")).longValue());
+        assertEquals(((Number) total.get("succeeded")).longValue(),
+                ((Number) total.get("produced")).longValue()
+                        + ((Number) total.get("empty")).longValue());
+    }
+
+    @Test
+    @DisplayName("D6 超时：单切片超时不阻断构建，超时数可在 stats 查看")
+    @SuppressWarnings("unchecked")
+    void enrichTimeoutDoesNotBlockBuild() {
+        KnowledgeGraphStore store = newStore();
+        when(enricher.available()).thenReturn(true);
+        when(enricher.enrich(any(), any())).thenAnswer(invocation -> {
+            Thread.sleep(3000);
+            return KnowledgeGraphExtractor.Extraction.empty();
+        });
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichTimeoutSeconds", 1);
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichConcurrency", 1);
+
+        KnowledgeGraphStore.BuildReport report = store.rebuild(List.of(
+                chunk("A", "内容一，句中不含词表实体。")));
+
+        assertFalse(report.reused(), report.message());
+        assertTrue(report.nodes() > 0, "超时后仍应保留规则抽取结果");
+        Map<String, Object> enrich = (Map<String, Object>) store.stats().get("enrich");
+        assertEquals(1, enrich.get("timedOut"));
+    }
+
+    @Test
+    @DisplayName("D9：模型增强悬空边超阈值时整批回退，节点数与纯规则一致")
+    @SuppressWarnings("unchecked")
+    void rollsBackLlmDataWhenDanglingExceedsThreshold() {
+        KnowledgeGraphStore store = newStore();
+        store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
+        int baseNodes = ((Number) store.stats().get("nodes")).intValue();
+
+        when(enricher.available()).thenReturn(true);
+        KnowledgeGraphNode llmNode = new KnowledgeGraphNode("entity:模型实体",
+                KnowledgeGraphNode.TYPE_ENTITY, "模型实体", "", List.of("模型实体"),
+                Map.of("source", "llm"), "");
+        KnowledgeGraphEdge dangling = new KnowledgeGraphEdge("entity:模型实体", "entity:不存在",
+                KnowledgeGraphEdge.CO_OCCURS, KnowledgeGraphEdge.weightOf(KnowledgeGraphEdge.CO_OCCURS),
+                "A", "内容二，句中不含词表实体。", 0, 12, "", Map.of("source", "llm"));
+        when(enricher.enrich(any(), any())).thenReturn(new KnowledgeGraphExtractor.Extraction(
+                List.of(llmNode), List.of(dangling), Map.of()));
+
+        // 正文变更才会重抽，标题不变便于对比节点数
+        store.rebuild(List.of(chunk("A", "内容二，句中不含词表实体。")));
+
+        assertEquals(1.0, ((Number) store.stats().get("danglingLlmRatio")).doubleValue(), 1e-6);
+        assertEquals(baseNodes, ((Number) store.stats().get("nodes")).intValue(),
+                "超阈值应整批回退，节点数与纯规则一致");
+    }
+
+    @Test
+    @DisplayName("D9 边界：模型增强边全部可解析时保留增强数据")
+    @SuppressWarnings("unchecked")
+    void keepsLlmDataWhenNoDangling() {
+        KnowledgeGraphStore store = newStore();
+        store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
+        int baseNodes = ((Number) store.stats().get("nodes")).intValue();
+
+        when(enricher.available()).thenReturn(true);
+        KnowledgeGraphNode llmNode = new KnowledgeGraphNode("entity:模型实体",
+                KnowledgeGraphNode.TYPE_ENTITY, "模型实体", "", List.of("模型实体"),
+                Map.of("source", "llm"), "");
+        KnowledgeGraphEdge valid = new KnowledgeGraphEdge("entity:模型实体",
+                KnowledgeGraphNode.CHUNK_PREFIX + "A", KnowledgeGraphEdge.MENTIONS,
+                KnowledgeGraphEdge.W_MENTIONS, "A", "内容二，句中不含词表实体。", 0, 12, "",
+                Map.of("source", "llm"));
+        when(enricher.enrich(any(), any())).thenReturn(new KnowledgeGraphExtractor.Extraction(
+                List.of(llmNode), List.of(valid), Map.of()));
+
+        store.rebuild(List.of(chunk("A", "内容二，句中不含词表实体。")));
+
+        assertEquals(0.0, ((Number) store.stats().get("danglingLlmRatio")).doubleValue(), 1e-6);
+        assertEquals(baseNodes + 1, ((Number) store.stats().get("nodes")).intValue(),
+                "边全部可解析时应保留模型补充的节点");
+    }
+
+    @Test
+    @DisplayName("D9 阈值调优：阈值 0.5 时 50% 悬空恰好保留，阈值 0.49 时回退")
+    @SuppressWarnings("unchecked")
+    void danglingThresholdBoundary() {
+        KnowledgeGraphStore store = newStore();
+        store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
+        int baseNodes = ((Number) store.stats().get("nodes")).intValue();
+
+        when(enricher.available()).thenReturn(true);
+        KnowledgeGraphNode llmNode = new KnowledgeGraphNode("entity:模型实体",
+                KnowledgeGraphNode.TYPE_ENTITY, "模型实体", "", List.of("模型实体"),
+                Map.of("source", "llm"), "");
+        KnowledgeGraphEdge valid = new KnowledgeGraphEdge("entity:模型实体",
+                KnowledgeGraphNode.CHUNK_PREFIX + "A", KnowledgeGraphEdge.MENTIONS,
+                KnowledgeGraphEdge.W_MENTIONS, "A", "内容二，句中不含词表实体。", 0, 12, "",
+                Map.of("source", "llm"));
+        KnowledgeGraphEdge dangling = new KnowledgeGraphEdge("entity:模型实体", "entity:不存在",
+                KnowledgeGraphEdge.CO_OCCURS, KnowledgeGraphEdge.weightOf(KnowledgeGraphEdge.CO_OCCURS),
+                "A", "内容二，句中不含词表实体。", 0, 12, "", Map.of("source", "llm"));
+        when(enricher.enrich(any(), any())).thenReturn(new KnowledgeGraphExtractor.Extraction(
+                List.of(llmNode), List.of(valid, dangling), Map.of()));
+
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "maxDanglingRatio", 0.5);
+        store.rebuild(List.of(chunk("A", "内容二，句中不含词表实体。")));
+        assertEquals(0.5, ((Number) store.stats().get("danglingLlmRatio")).doubleValue(), 1e-6);
+        assertEquals(baseNodes + 1, ((Number) store.stats().get("nodes")).intValue(),
+                "悬空比例恰好等于阈值时应保留增强数据");
+
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "maxDanglingRatio", 0.49);
+        store.rebuild(List.of(chunk("A", "内容三，句中不含词表实体。")));
+        assertEquals(baseNodes, ((Number) store.stats().get("nodes")).intValue(),
+                "超过阈值应整批回退为纯规则图");
+    }
+
+    @Test
+    @DisplayName("D14 配套：模型边与规则边同身份时去重，避免清理模型数据后丢失规则边")
+    @SuppressWarnings("unchecked")
+    void duplicateLlmEdgesAreDeduplicated() {
+        KnowledgeGraphStore store = newStore();
+        store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
+        int baseEdges = ((Number) store.stats().get("edges")).intValue();
+
+        when(enricher.available()).thenReturn(true);
+        KnowledgeGraphNode llmNode = new KnowledgeGraphNode("entity:模型实体",
+                KnowledgeGraphNode.TYPE_ENTITY, "模型实体", "", List.of("模型实体"),
+                Map.of("source", "llm"), "");
+        KnowledgeGraphEdge first = new KnowledgeGraphEdge("entity:模型实体",
+                KnowledgeGraphNode.CHUNK_PREFIX + "A", KnowledgeGraphEdge.MENTIONS,
+                KnowledgeGraphEdge.W_MENTIONS, "A", "内容二，句中不含词表实体。", 0, 12, "",
+                Map.of("source", "llm"));
+        KnowledgeGraphEdge duplicate = new KnowledgeGraphEdge("entity:模型实体",
+                KnowledgeGraphNode.CHUNK_PREFIX + "A", KnowledgeGraphEdge.MENTIONS,
+                KnowledgeGraphEdge.W_MENTIONS, "A", "内容二，句中不含词表实体。", 0, 12, "",
+                Map.of("source", "llm"));
+        when(enricher.enrich(any(), any())).thenReturn(new KnowledgeGraphExtractor.Extraction(
+                List.of(llmNode), List.of(first, duplicate), Map.of()));
+
+        store.rebuild(List.of(chunk("A", "内容二，句中不含词表实体。")));
+
+        assertEquals(baseEdges + 1, ((Number) store.stats().get("edges")).intValue(),
+                "同身份模型边只应保留一条");
+    }
+
     /** 内存假表：只实现 store 用到的语句，行为与 MySQL 语义保持一致 */
     private static final class FakeJdbc extends JdbcTemplate {
 
@@ -304,3 +511,4 @@ class KnowledgeGraphStoreTest {
         }
     }
 }
+

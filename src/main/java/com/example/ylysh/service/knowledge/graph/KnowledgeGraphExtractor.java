@@ -41,7 +41,7 @@ public final class KnowledgeGraphExtractor {
     private static final String SENTENCE_ENDS = "。！？；\n";
 
     /** 交互线索词：出现时把共现升级为「相互作用」，避免把并列罗列误当风险关系 */
-    private static final List<String> INTERACTION_CUES = List.of(
+    static final List<String> INTERACTION_CUES = List.of(
             "相互作用", "同服", "同时服", "一起服", "同时吃", "一起吃", "间隔", "联用", "合用",
             "叠加", "避免同", "增加出血", "影响药效", "配伍");
 

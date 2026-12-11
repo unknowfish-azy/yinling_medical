@@ -19,8 +19,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 知识图谱存储层：启动加载、增量重建、内存只读图对外供给。
@@ -38,6 +44,8 @@ public class KnowledgeGraphStore {
     static final String META_EXTRACT_VERSION = "graph_extract_version";
     static final String META_LEXICON_VERSION = "graph_lexicon_version";
     static final String META_BUILT_AT = "graph_built_at";
+    /** 建图时的大模型增强开关：开关变化必须触发重建，否则增强打开后永远不生效 */
+    static final String META_LLM_EXTRACT = "graph_llm_extract";
 
     /** 单批写入边的条数：太大容易顶到 MySQL 包体上限，太小往返次数多 */
     private static final int EDGE_BATCH = 200;
@@ -53,7 +61,13 @@ public class KnowledgeGraphStore {
     @Value("${care.rag.graph.auto-build:true}")
     private boolean autoBuild = true;
 
+    /** 大模型增强抽取开关：与抽取器版本、词表版本一起决定是否需要重建 */
+    @Value("${care.rag.graph.llm-extract:false}")
+    private boolean llmExtract = false;
+
     private volatile KnowledgeGraph graph = KnowledgeGraph.EMPTY;
+    /** 上次建图时记录的增强开关值（"true"/"false"/空表示旧版本未记录） */
+    private volatile String llmExtractAtBuild = "";
     private volatile String documentHash = "";
     private volatile String extractVersion = "";
     private volatile String lexiconVersion = "";
@@ -65,6 +79,41 @@ public class KnowledgeGraphStore {
         thread.setDaemon(true);
         return thread;
     });
+
+    /** 增强并发度：单切片模型调用实测约 25s，6 路并发才能把 48 条压进 5 分钟 */
+    @Value("${care.rag.graph.enrich.concurrency:6}")
+    private int enrichConcurrency = 6;
+
+    /** 单切片增强超时：超时即放弃该切片，用规则抽取结果继续 */
+    @Value("${care.rag.graph.enrich.timeout-seconds:10}")
+    private int enrichTimeoutSeconds = 10;
+
+    /** 单次构建最多调用模型的切片数：预算上限，防止一次发布打满配额 */
+    @Value("${care.rag.graph.enrich.max-calls:48}")
+    private int enrichMaxCalls = 48;
+
+    /** 最近一次增强统计，供 stats 与验收查看 */
+    private volatile EnrichReport enrichReport = EnrichReport.none();
+
+    /** 增强悬空边阈值：模型返回的边指向不存在的节点时，超过该比例即整体回退到纯规则图 */
+    @Value("${care.rag.graph.max-dangling-ratio:0.01}")
+    private double maxDanglingRatio = 0.01;
+
+    /** 最近一次构建中模型增强边的悬空比例 */
+    private volatile double lastLlmDanglingRatio = 0;
+
+    // 累计口径：单次报告会被下一次覆盖，累计值用于发布观察与告警；不用 Micrometer 以保持零依赖
+    private final AtomicLong enrichCandidatesTotal = new AtomicLong();
+    private final AtomicLong enrichCallsTotal = new AtomicLong();
+    private final AtomicLong enrichSuccessTotal = new AtomicLong();
+    private final AtomicLong enrichTimedOutTotal = new AtomicLong();
+    private final AtomicLong enrichFailedTotal = new AtomicLong();
+    private final AtomicLong enrichBudgetSkippedTotal = new AtomicLong();
+    private final AtomicLong enrichElapsedMsTotal = new AtomicLong();
+    private final AtomicLong enrichProducedTotal = new AtomicLong();
+    private final AtomicLong enrichEmptyTotal = new AtomicLong();
+    /** 异步重建任务：taskId → 状态，仅保留最近若干条，避免无界增长 */
+    private final Map<String, RebuildTask> tasks = new ConcurrentHashMap<>();
 
     @PostConstruct
     void init() {
@@ -133,6 +182,7 @@ public class KnowledgeGraphStore {
         this.extractVersion = meta(META_EXTRACT_VERSION);
         this.lexiconVersion = meta(META_LEXICON_VERSION);
         this.builtAt = meta(META_BUILT_AT);
+        this.llmExtractAtBuild = meta(META_LLM_EXTRACT);
         log.info("知识图谱加载完成：{} 个节点，{} 条边", nodes.size(), edges.size());
     }
 
@@ -152,7 +202,8 @@ public class KnowledgeGraphStore {
                 String hash = documentHash(current);
                 if (!graph.empty() && hash.equals(documentHash)
                         && KnowledgeGraphExtractor.VERSION.equals(extractVersion)
-                        && lexiconVer.equals(lexiconVersion)) {
+                        && lexiconVer.equals(lexiconVersion)
+                        && String.valueOf(llmExtract).equalsIgnoreCase(llmExtractAtBuild)) {
                     return new BuildReport(graph.nodes().size(), graph.edges().size(),
                             current.size(), 0, System.currentTimeMillis() - start, true,
                             "文档、抽取器与词表均未变化，跳过重建");
@@ -167,6 +218,12 @@ public class KnowledgeGraphStore {
 
                 KnowledgeGraphExtractor.ReusePlan plan = KnowledgeGraphExtractor.planReuse(
                         current, existingChunkHashes());
+                // 开关由关转开时全部切片重抽：否则已建图的切片永远拿不到模型增强
+                boolean switchOn = llmExtract && !"true".equalsIgnoreCase(llmExtractAtBuild);
+                if (switchOn) {
+                    plan = new KnowledgeGraphExtractor.ReusePlan(List.of(), current,
+                            plan.deleted(), plan.hashes());
+                }
                 Set<String> keepEdgeChunks = new LinkedHashSet<>();
                 for (KnowledgeChunk chunk : plan.reused()) {
                     keepEdgeChunks.add(chunk.key());
@@ -174,7 +231,11 @@ public class KnowledgeGraphStore {
                 KnowledgeLexicon lexicon = safeLexicon();
                 KnowledgeGraphExtractor.Extraction extraction = KnowledgeGraphExtractor.extract(
                         current, lexicon, keepEdgeChunks);
-                extraction = enrichIfNeeded(extraction, plan);
+                extraction = enrichIfNeeded(extraction, plan, lexicon);
+
+                // D9：模型增强的边若指向不存在的节点，说明命名不稳定；超阈值则整体回退到纯规则图，
+                // 避免「边静默消失」后图谱结构不完整。规则抽取结果不受影响。
+                extraction = rollbackLlmIfDangling(extraction);
 
                 replaceNodes(extraction.nodes());
                 deleteEdgesOf(plan, keepEdgeChunks);
@@ -187,7 +248,8 @@ public class KnowledgeGraphStore {
                         extraction.nodes().size(), extraction.edges().size(), plan.reused().size(),
                         plan.reextract().size(), plan.deleted().size(), elapsed);
                 return new BuildReport(extraction.nodes().size(), extraction.edges().size(),
-                        plan.reused().size(), plan.reextract().size(), elapsed, false, "");
+                        plan.reused().size(), plan.reextract().size(), elapsed, false,
+                        switchOn ? "大模型增强开关由关转开，已强制全量重抽" : "");
             } catch (Exception e) {
                 // 构建失败不阻断问答：保留旧图（若有），本次返回失败报告
                 log.warn("知识图谱重建失败，检索退回关键词+向量：{}", e.getMessage());
@@ -207,8 +269,149 @@ public class KnowledgeGraphStore {
         data.put("extractVersion", extractVersion);
         data.put("currentExtractVersion", KnowledgeGraphExtractor.VERSION);
         data.put("lexiconVersion", lexiconVersion);
+        data.put("llmExtract", llmExtract);
+        data.put("llmExtractAtBuild", llmExtractAtBuild);
         data.put("builtAt", builtAt);
+        data.put("enrich", Map.ofEntries(
+                Map.entry("candidates", enrichReport.candidates()),
+                Map.entry("called", enrichReport.called()),
+                Map.entry("succeeded", enrichReport.succeeded()),
+                Map.entry("produced", enrichReport.produced()),
+                Map.entry("empty", enrichReport.empty()),
+                Map.entry("timedOut", enrichReport.timedOut()),
+                Map.entry("failed", enrichReport.failed()),
+                Map.entry("budgetSkipped", enrichReport.budgetSkipped()),
+                Map.entry("elapsedMs", enrichReport.elapsedMs()),
+                Map.entry("concurrency", enrichConcurrency),
+                Map.entry("timeoutSeconds", enrichTimeoutSeconds),
+                Map.entry("maxCalls", enrichMaxCalls)));
+        data.put("danglingLlmRatio", lastLlmDanglingRatio);
+        data.put("maxDanglingRatio", maxDanglingRatio);
+        // 累计口径：candidates = called + budgetSkipped；called = succeeded + timedOut + failed
+        data.put("enrichTotal", Map.of(
+                "candidates", enrichCandidatesTotal.get(),
+                "called", enrichCallsTotal.get(),
+                "succeeded", enrichSuccessTotal.get(),
+                "produced", enrichProducedTotal.get(),
+                "empty", enrichEmptyTotal.get(),
+                "timedOut", enrichTimedOutTotal.get(),
+                "failed", enrichFailedTotal.get(),
+                "budgetSkipped", enrichBudgetSkippedTotal.get(),
+                "elapsedMs", enrichElapsedMsTotal.get()));
         return data;
+    }
+
+    /**
+     * D9：模型增强边的悬空率超阈值时，整体回退到纯规则图。
+     * <p>
+     * 悬空边指端点不在节点集合中的边，出现即说明模型给出的实体名与关系端点不一致；
+     * 静默丢弃会让图谱结构残缺，因此按阈值整批回退，并保留比例供 stats 与告警使用。
+     */
+    private KnowledgeGraphExtractor.Extraction rollbackLlmIfDangling(
+            KnowledgeGraphExtractor.Extraction extraction) {
+        List<KnowledgeGraphEdge> llmEdges = new ArrayList<>();
+        for (KnowledgeGraphEdge edge : extraction.edges()) {
+            if (isLlmSource(edge.props())) {
+                llmEdges.add(edge);
+            }
+        }
+        if (llmEdges.isEmpty()) {
+            this.lastLlmDanglingRatio = 0;
+            return extraction;
+        }
+        Set<String> nodeKeys = new LinkedHashSet<>();
+        for (KnowledgeGraphNode node : extraction.nodes()) {
+            nodeKeys.add(node.key());
+        }
+        long dangling = llmEdges.stream()
+                .filter(edge -> !nodeKeys.contains(edge.fromKey()) || !nodeKeys.contains(edge.toKey()))
+                .count();
+        double ratio = (double) dangling / llmEdges.size();
+        this.lastLlmDanglingRatio = ratio;
+        if (ratio <= maxDanglingRatio) {
+            return extraction;
+        }
+        List<KnowledgeGraphNode> nodes = extraction.nodes().stream()
+                .filter(node -> !isLlmSource(node.props()))
+                .toList();
+        List<KnowledgeGraphEdge> edges = extraction.edges().stream()
+                .filter(edge -> !isLlmSource(edge.props()))
+                .toList();
+        log.warn("模型增强悬空边比例 {}% 超过阈值 {}%，本次构建回退为纯规则图（丢弃 {} 条边、{} 个节点）",
+                Math.round(ratio * 10000) / 100.0, Math.round(maxDanglingRatio * 10000) / 100.0,
+                extraction.edges().size() - edges.size(), extraction.nodes().size() - nodes.size());
+        return new KnowledgeGraphExtractor.Extraction(nodes, edges, extraction.chunks());
+    }
+
+    private static boolean isLlmSource(Map<String, Object> props) {
+        return props != null && "llm".equals(props.get("source"));
+    }
+
+    /** 边的业务身份：起点 + 终点 + 关系 + 切片，用于规则边与模型边去重 */
+    private static String edgeIdentity(KnowledgeGraphEdge edge) {
+        return edge.fromKey() + '|' + edge.toKey() + '|' + edge.relation() + '|' + edge.chunkKey();
+    }
+
+    /**
+     * D14：清理模型补充的节点与边，返回清理条数（边 + 节点）。
+     * <p>
+     * 只删 {@code props.source=llm} 的记录：回链到词表实体的节点在写库时已被词表节点占用键位，
+     * 不会命中，因此清理不会误删人工词表建的图。清理后立即重载，检索无需重启。
+     */
+    public int clearLlmData() {
+        synchronized (buildLock) {
+            int edges = jdbc.update("DELETE FROM knowledge_graph_edge WHERE props_json LIKE ?",
+                    "%\"source\":\"llm\"%");
+            int nodes = jdbc.update("DELETE FROM knowledge_graph_node WHERE props_json LIKE ?",
+                    "%\"source\":\"llm\"%");
+            load();
+            log.info("已清理模型增强数据：{} 条边，{} 个节点", edges, nodes);
+            return edges + nodes;
+        }
+    }
+
+    /**
+     * 异步重建：立即返回 taskId，构建在独立线程执行，避免管理端请求长时间挂起。
+     * <p>
+     * 增强开启且候选较多时单次构建可达数分钟，同步接口会顶到网关超时，
+     * 因此运维入口应优先走这里，再用 {@link #task(String)} 轮询状态。
+     */
+    public String rebuildAsync(List<KnowledgeChunk> source) {
+        String id = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        long startedAt = System.currentTimeMillis();
+        pruneTasks();
+        tasks.put(id, new RebuildTask(id, "RUNNING", startedAt, 0, null, ""));
+        executor.submit(() -> {
+            try {
+                BuildReport report = rebuild(source);
+                tasks.put(id, new RebuildTask(id, "DONE", startedAt,
+                        System.currentTimeMillis(), report, ""));
+            } catch (Exception e) {
+                tasks.put(id, new RebuildTask(id, "FAILED", startedAt,
+                        System.currentTimeMillis(), null, e.getMessage()));
+            }
+        });
+        return id;
+    }
+
+    /** 查询异步重建任务；任务不存在或已被清理时返回 null */
+    public RebuildTask task(String id) {
+        return id == null ? null : tasks.get(id);
+    }
+
+    /** 只保留最近 20 条任务，避免高频调用把内存撑大 */
+    private void pruneTasks() {
+        if (tasks.size() < 20) {
+            return;
+        }
+        tasks.entrySet().stream()
+                .filter(entry -> !"RUNNING".equals(entry.getValue().state()))
+                .sorted((left, right) -> Long.compare(left.getValue().startedAt(),
+                        right.getValue().startedAt()))
+                .limit(Math.max(0, tasks.size() - 19))
+                .map(Map.Entry::getKey)
+                .toList()
+                .forEach(tasks::remove);
     }
 
     /** 仅测试用：绕过库表直接注入内存图，用于验证检索排序与路径 */
@@ -224,29 +427,102 @@ public class KnowledgeGraphStore {
      * 增强失败一律忽略，构建继续。
      */
     private KnowledgeGraphExtractor.Extraction enrichIfNeeded(
-            KnowledgeGraphExtractor.Extraction extraction, KnowledgeGraphExtractor.ReusePlan plan) {
+            KnowledgeGraphExtractor.Extraction extraction, KnowledgeGraphExtractor.ReusePlan plan,
+            KnowledgeLexicon lexicon) {
         if (llmGraphEnricher == null || !llmGraphEnricher.available()) {
             return extraction;
         }
+        List<KnowledgeChunk> candidates = new ArrayList<>();
+        for (KnowledgeChunk chunk : plan.reextract()) {
+            KnowledgeGraphExtractor.ChunkExtraction summary = extraction.chunks().get(chunk.key());
+            if (summary == null || summary.entities().size() < 2) {
+                candidates.add(chunk);
+            }
+        }
+        int budget = Math.max(0, enrichMaxCalls);
+        List<KnowledgeChunk> withinBudget = candidates.size() <= budget
+                ? candidates : new ArrayList<>(candidates.subList(0, budget));
+        long start = System.currentTimeMillis();
+
+        List<KnowledgeGraphExtractor.Extraction> results = new ArrayList<>(withinBudget.size());
+        int timedOut = 0;
+        int failed = 0;
+        if (!withinBudget.isEmpty()) {
+            ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, enrichConcurrency), runnable -> {
+                Thread thread = new Thread(runnable, "knowledge-graph-enrich");
+                thread.setDaemon(true);
+                return thread;
+            });
+            try {
+                List<Future<KnowledgeGraphExtractor.Extraction>> futures = new ArrayList<>(withinBudget.size());
+                for (KnowledgeChunk chunk : withinBudget) {
+                    futures.add(pool.submit(() -> llmGraphEnricher.enrich(chunk, lexicon)));
+                }
+                long timeout = Math.max(1, enrichTimeoutSeconds);
+                for (Future<KnowledgeGraphExtractor.Extraction> future : futures) {
+                    try {
+                        results.add(future.get(timeout, TimeUnit.SECONDS));
+                    } catch (TimeoutException e) {
+                        // 单切片超时只放弃这一条，构建继续：超时比例由 stats 暴露
+                        future.cancel(true);
+                        timedOut++;
+                    } catch (Exception e) {
+                        failed++;
+                    }
+                }
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+
         List<KnowledgeGraphNode> nodes = new ArrayList<>(extraction.nodes());
         Set<String> nodeKeys = new LinkedHashSet<>();
         for (KnowledgeGraphNode node : nodes) {
             nodeKeys.add(node.key());
         }
         List<KnowledgeGraphEdge> edges = new ArrayList<>(extraction.edges());
-        for (KnowledgeChunk chunk : plan.reextract()) {
-            KnowledgeGraphExtractor.ChunkExtraction summary = extraction.chunks().get(chunk.key());
-            if (summary != null && summary.entities().size() >= 2) {
+        Set<String> edgeKeys = new LinkedHashSet<>();
+        for (KnowledgeGraphEdge edge : edges) {
+            edgeKeys.add(edgeIdentity(edge));
+        }
+        int produced = 0;
+        for (KnowledgeGraphExtractor.Extraction extra : results) {
+            if (extra == null) {
                 continue;
             }
-            KnowledgeGraphExtractor.Extraction extra = llmGraphEnricher.enrich(chunk);
+            if (!extra.nodes().isEmpty() || !extra.edges().isEmpty()) {
+                produced++;
+            }
             for (KnowledgeGraphNode node : extra.nodes()) {
                 if (nodeKeys.add(node.key())) {
                     nodes.add(node);
                 }
             }
-            edges.addAll(extra.edges());
+            for (KnowledgeGraphEdge edge : extra.edges()) {
+                // 规则边优先：模型边与规则边落在同一（起点, 终点, 关系, 切片）时不覆盖，
+                // 否则 D14 清理模型数据后会把被覆盖的规则边一并删掉，导致图谱缺失。
+                if (edgeKeys.add(edgeIdentity(edge))) {
+                    edges.add(edge);
+                }
+            }
         }
+        int succeeded = withinBudget.size() - timedOut - failed;
+        this.enrichReport = new EnrichReport(candidates.size(), withinBudget.size(), succeeded,
+                produced, succeeded - produced, timedOut, failed,
+                candidates.size() - withinBudget.size(), System.currentTimeMillis() - start);
+        enrichCandidatesTotal.addAndGet(enrichReport.candidates());
+        enrichCallsTotal.addAndGet(enrichReport.called());
+        enrichSuccessTotal.addAndGet(enrichReport.succeeded());
+        enrichTimedOutTotal.addAndGet(enrichReport.timedOut());
+        enrichFailedTotal.addAndGet(enrichReport.failed());
+        enrichBudgetSkippedTotal.addAndGet(enrichReport.budgetSkipped());
+        enrichElapsedMsTotal.addAndGet(enrichReport.elapsedMs());
+        enrichProducedTotal.addAndGet(enrichReport.produced());
+        enrichEmptyTotal.addAndGet(enrichReport.empty());
+        log.info("大模型图增强完成：候选 {}，调用 {}，成功 {}（有产出 {} / 空结果 {}），超时 {}，失败 {}，预算跳过 {}，耗时 {} ms",
+                enrichReport.candidates(), enrichReport.called(), enrichReport.succeeded(),
+                enrichReport.produced(), enrichReport.empty(), enrichReport.timedOut(),
+                enrichReport.failed(), enrichReport.budgetSkipped(), enrichReport.elapsedMs());
         return new KnowledgeGraphExtractor.Extraction(List.copyOf(nodes), List.copyOf(edges),
                 extraction.chunks());
     }
@@ -325,6 +601,7 @@ public class KnowledgeGraphStore {
         this.extractVersion = "";
         this.lexiconVersion = "";
         this.builtAt = "";
+        this.llmExtractAtBuild = "";
     }
 
     private Map<String, String> existingChunkHashes() {
@@ -366,10 +643,12 @@ public class KnowledgeGraphStore {
         this.extractVersion = KnowledgeGraphExtractor.VERSION;
         this.lexiconVersion = lexiconVer;
         this.builtAt = String.valueOf(System.currentTimeMillis());
+        this.llmExtractAtBuild = String.valueOf(llmExtract);
         upsertIndexMeta(META_DOCUMENT_HASH, hash);
         upsertIndexMeta(META_EXTRACT_VERSION, KnowledgeGraphExtractor.VERSION);
         upsertIndexMeta(META_LEXICON_VERSION, lexiconVer);
         upsertIndexMeta(META_BUILT_AT, builtAt);
+        upsertIndexMeta(META_LLM_EXTRACT, llmExtractAtBuild);
     }
 
     private void upsertIndexMeta(String key, String value) {
@@ -471,5 +750,20 @@ public class KnowledgeGraphStore {
     /** 重建报告：节点/边数量、复用与重抽切片数、耗时、是否整体跳过 */
     public record BuildReport(int nodes, int edges, int reusedChunks, int extractedChunks,
                               long elapsedMs, boolean reused, String message) {
+    }
+
+    /** 增强统计：called = succeeded + timedOut + failed；succeeded = produced + empty */
+    public record EnrichReport(int candidates, int called, int succeeded, int produced, int empty,
+                               int timedOut, int failed, int budgetSkipped, long elapsedMs) {
+
+        /** 未启用增强时的零值 */
+        public static EnrichReport none() {
+            return new EnrichReport(0, 0, 0, 0, 0, 0, 0, 0, 0);
+        }
+    }
+
+    /** 异步重建任务：RUNNING / DONE / FAILED */
+    public record RebuildTask(String id, String state, long startedAt, long finishedAt,
+                              BuildReport report, String error) {
     }
 }

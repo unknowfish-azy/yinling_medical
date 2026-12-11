@@ -108,7 +108,7 @@ class KnowledgeGraphAdminControllerTest {
         when(graphStore.rebuild(any())).thenReturn(new KnowledgeGraphStore.BuildReport(
                 120, 380, 200, 2, 350, false, "增量完成"));
 
-        Map<String, Object> data = controller.rebuild().getData();
+        Map<String, Object> data = controller.rebuild(false).getData();
 
         assertEquals(120, data.get("nodes"));
         assertEquals(380, data.get("edges"));
@@ -117,6 +117,49 @@ class KnowledgeGraphAdminControllerTest {
         assertEquals(350L, data.get("elapsedMs"));
         assertEquals(false, data.get("reused"));
         assertEquals("增量完成", data.get("message"));
+    }
+
+    @Test
+    @DisplayName("rebuild async：立即返回 taskId，状态查询透传构建结果")
+    void asyncRebuildReturnsTaskId() {
+        when(knowledge.library()).thenReturn(List.of(chunk("抗凝药出血时怎么办",
+                "华法林与阿司匹林同服会增加出血风险。")));
+        when(graphStore.rebuildAsync(any())).thenReturn("task-001");
+
+        Map<String, Object> submitted = controller.rebuild(true).getData();
+        assertEquals("task-001", submitted.get("taskId"));
+        assertEquals("RUNNING", submitted.get("state"));
+
+        when(graphStore.task("task-001")).thenReturn(new KnowledgeGraphStore.RebuildTask(
+                "task-001", "DONE", 1000L, 2000L,
+                new KnowledgeGraphStore.BuildReport(120, 380, 0, 202, 900, false,
+                        "大模型增强开关由关转开，已强制全量重抽"), ""));
+        Map<String, Object> state = controller.rebuildTask("task-001").getData();
+        assertEquals("DONE", state.get("state"));
+        assertEquals(202, state.get("extractedChunks"));
+        assertEquals("大模型增强开关由关转开，已强制全量重抽", state.get("message"));
+    }
+
+    @Test
+    @DisplayName("D14：清理模型增强数据返回清理条数与最新规模")
+    void clearLlmDataReturnsRemoved() {
+        when(graphStore.clearLlmData()).thenReturn(5);
+        when(graphStore.stats()).thenReturn(Map.<String, Object>of("nodes", 100, "edges", 200));
+
+        Map<String, Object> data = controller.clearLlmData().getData();
+
+        assertEquals(5, data.get("removed"));
+        assertEquals(100, data.get("nodes"));
+        assertEquals(200, data.get("edges"));
+    }
+
+    @Test
+    @DisplayName("rebuild 任务不存在：返回可读错误，不抛异常")
+    void missingRebuildTaskIsRejected() {
+        when(graphStore.task("missing")).thenReturn(null);
+        Result<Map<String, Object>> result = controller.rebuildTask("missing");
+        assertNull(result.getData());
+        assertEquals("重建任务不存在或已过期", result.getMessage());
     }
 
     @Test

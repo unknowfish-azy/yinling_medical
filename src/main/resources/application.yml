@@ -134,7 +134,8 @@ agent:
     # 轻量模型失败时回退主模型再试一次
     light-fallback-to-primary: ${AGENT_LLM_LIGHT_FALLBACK:true}
     timeout-seconds: ${AGENT_LLM_TIMEOUT:20}
-    max-tokens: ${AGENT_LLM_MAX_TOKENS:500}
+    # 500 不足以容纳图谱增强的结构化 JSON（8 实体 + 12 关系），会被截断成非法 JSON
+    max-tokens: ${AGENT_LLM_MAX_TOKENS:1200}
     # 向量模型：配置后知识库启用语义检索（OpenAI 兼容 /embeddings），留空则仅用关键词
     embedding-model: ${AGENT_LLM_EMBEDDING_MODEL:}
     # 备用端点：主端点失败时按顺序切换，全空则只走主端点（列表用 YAML 声明，不用环境变量）
@@ -301,6 +302,11 @@ care:
       max-nodes: ${CARE_RAG_GRAPH_MAX_NODES:48}
       # 可选的大模型增强抽取：默认关闭，规则+词表为主
       llm-extract: ${CARE_RAG_GRAPH_LLM_EXTRACT:false}
+      # 增强预算：单切片实测约 25s，6 路并发可把 48 条压进 5 分钟；超时即放弃该切片
+      enrich:
+        concurrency: ${CARE_RAG_GRAPH_ENRICH_CONCURRENCY:6}
+        timeout-seconds: ${CARE_RAG_GRAPH_ENRICH_TIMEOUT_SECONDS:10}
+        max-calls: ${CARE_RAG_GRAPH_ENRICH_MAX_CALLS:48}
     agentic:
       # 自主检索总开关：关闭后 planner/validator 使用 disabled 实现
       enabled: ${CARE_RAG_AGENTIC_ENABLED:true}

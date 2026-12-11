@@ -7,7 +7,9 @@ import com.example.ylysh.service.knowledge.graph.KnowledgeGraph;
 import com.example.ylysh.service.knowledge.graph.KnowledgeGraphStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,7 +42,17 @@ public class KnowledgeGraphAdminController {
 
     /** 增量重建：未变更切片复用旧边，返回节点/边数与复用明细 */
     @PostMapping("/api/admin/knowledge/graph/rebuild")
-    public Result<Map<String, Object>> rebuild() {
+    public Result<Map<String, Object>> rebuild(
+            @RequestParam(value = "async", defaultValue = "false") boolean async) {
+        if (async) {
+            // 增强开启时单次构建可达数分钟，同步调用会顶到网关超时，故提供任务化入口
+            String taskId = graphStore.rebuildAsync(careKnowledgeService.library());
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("taskId", taskId);
+            data.put("state", "RUNNING");
+            log.info("知识图谱异步重建已提交：{}", taskId);
+            return Result.ok(data);
+        }
         KnowledgeGraphStore.BuildReport report = graphStore.rebuild(careKnowledgeService.library());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("nodes", report.nodes());
@@ -51,6 +63,47 @@ public class KnowledgeGraphAdminController {
         data.put("reused", report.reused());
         data.put("message", report.message());
         log.info("知识图谱手动重建完成：{}", data);
+        return Result.ok(data);
+    }
+
+    /**
+     * D14：清理模型补充的节点与边，用于关闭增强后的回滚。
+     * <p>只删 {@code props.source=llm}，人工词表建的图不受影响；清理后立即重载，无需重启。
+     */
+    @DeleteMapping("/api/admin/knowledge/graph/llm")
+    public Result<Map<String, Object>> clearLlmData() {
+        int removed = graphStore.clearLlmData();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("removed", removed);
+        data.put("nodes", graphStore.stats().get("nodes"));
+        data.put("edges", graphStore.stats().get("edges"));
+        log.info("模型增强数据已清理：{} 条", removed);
+        return Result.ok(data);
+    }
+
+    /** 异步重建任务状态：RUNNING / DONE / FAILED，DONE 时带构建报告 */
+    @GetMapping("/api/admin/knowledge/graph/rebuild/{taskId}")
+    public Result<Map<String, Object>> rebuildTask(@PathVariable("taskId") String taskId) {
+        KnowledgeGraphStore.RebuildTask task = graphStore.task(taskId);
+        if (task == null) {
+            return Result.fail("重建任务不存在或已过期");
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("taskId", task.id());
+        data.put("state", task.state());
+        data.put("startedAt", task.startedAt());
+        data.put("finishedAt", task.finishedAt());
+        data.put("error", task.error());
+        if (task.report() != null) {
+            KnowledgeGraphStore.BuildReport report = task.report();
+            data.put("nodes", report.nodes());
+            data.put("edges", report.edges());
+            data.put("reusedChunks", report.reusedChunks());
+            data.put("extractedChunks", report.extractedChunks());
+            data.put("elapsedMs", report.elapsedMs());
+            data.put("reused", report.reused());
+            data.put("message", report.message());
+        }
         return Result.ok(data);
     }
 
