@@ -61,12 +61,16 @@ setx HERMES_HOME "E:\Tools\hermes-agent\home"
 
 ## 第 4 步 补齐其他必填配置项
 
-### 4.1 域名（Brand / Domain）
+### 4.1 域名（Brand / Domain）——当前选定 `larksuite`
 
-- 国内飞书租户：`feishu`
-- 国际版 Lark 租户：`larksuite`
+| 租户类型 | 取值 | 服务端点 |
+|---|---|---|
+| 国内飞书租户 | `feishu` | `open.feishu.cn` |
+| **国际版 Lark 租户（本次采用）** | **`larksuite`** | `open.larksuite.com` |
 
-写入 `.env` 的键名为 `FEISHU_DOMAIN`。
+写入 `.env` 的键名为 `FEISHU_DOMAIN`。当前环境按国际版租户配置，取值为 `larksuite`。
+
+> 区域与合规提示：切换为国际版后，开放平台与应用管理均在 `open.larksuite.com`，消息与通讯录数据按 Lark 区域服务条款处理；涉及数据出境/跨境传输的合规评估属独立事项，不在本配置文件范围内，需另行确认。
 
 ### 4.2 开启机器人能力
 
@@ -102,7 +106,7 @@ setx HERMES_HOME "E:\Tools\hermes-agent\home"
 # Hermes 飞书应用凭据（键名以 lark-cli v1.0.10 读取约定为准）
 FEISHU_APP_ID=cli_xxxxxxxxxxxxxxxx
 FEISHU_APP_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-FEISHU_DOMAIN=feishu
+FEISHU_DOMAIN=larksuite
 ```
 
 校验清单：
@@ -148,3 +152,29 @@ lark-cli auth status
 ---
 
 *配套：[N2-A 进度通知正文](file:///e:/ICT/Medical/docs/testing/rag-p2.0-n2a-progress-notice-2026-12-12.md)*
+
+---
+
+## 附录 A：配置变更记录（可追溯 / 可回滚）
+
+| 序号 | 日期 | 变更对象 | 变更前 | 变更后 | 原因 | 操作人 | 回滚方式 |
+|---|---|---|---|---|---|---|---|
+| C1 | 2026-12-12 | `E:\Tools\hermes-agent\home\.env` · `FEISHU_DOMAIN` | `feishu` | `larksuite` | 适配国际版 Lark 租户服务端点 | 项目负责人 | 将值改回 `feishu` 并重试绑定 |
+| C2 | 2026-12-12 | 本指南 §4.1、§5 | 域说明为双选项 | 明确选定 `larksuite` 并补区域/合规提示 | 与 `.env` 保持一致 | 项目负责人 | 按 C1 同步改回 |
+
+**未变更项（经排查确认无需适配）**：项目后端配置中无 i18n/多语言、时区/区域、跨境 endpoint 配置；仅有 `application.yml` 的 `FEISHU_ACCEPTANCE_WEBHOOK/SECRET/ENABLED`（验收回调开关，默认关闭），与国际版租户无关，本次不改动。
+
+**验证结果（2026-12-12 实测）**
+
+| 检查项 | 命令 | 结果 |
+|---|---|---|
+| 凭据文件 | 读取 `.env` | `FEISHU_APP_ID` / `FEISHU_DOMAIN=larksuite` 已就绪，`FEISHU_APP_SECRET` 为占位符 |
+| 绑定 | `lark-cli config bind --source hermes --identity bot-only` | **成功**：`ok=true`，workspace=`hermes`，`replaced=false` |
+| 工作区 | `lark-cli config show` | appId 一致；`brand=feishu`（沿用既有应用注册值，见下方注意项）；user 未登录、bot 可用 |
+| 身份 | `lark-cli auth status` | `bot: ready`、`defaultAs=bot`；`user: missing` |
+| 区域端点连通 | `GET https://open.larksuite.com` | HTTP 200 可达 |
+| API 实测 | `lark-cli im +chat-list --as bot` | 返回 Lark 错误码 `20002`「The client secret is invalid.」——请求已进入 Lark 认证链路并完成 app_id/secret 校验流程，**失败原因为 App Secret 仍为占位符** |
+
+> 注意项 E10：绑定后 workspace 记录的 `brand` 仍为 `feishu`（沿用 2026-11-26 既有应用注册信息）。本次域路由以 `.env` 的 `FEISHU_DOMAIN=larksuite` 生效；若后续出现租户域不一致告警，需用国际版应用重新 `config init --force-init` 建独立 app。
+>
+> 完整功能验证（发消息、通讯录解析）需两项到位：真实 App Secret、收件人（群 chat_id 或成员 open_id）。
