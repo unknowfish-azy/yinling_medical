@@ -1,6 +1,9 @@
 # N2 阶段执行计划：管理端运维动作在线点验
 
-- 版本：v1.0（2026-12-11）
+- 版本：v1.1（2026-12-12）
+- **进度状态：进行中，完成度约 7%**——T1 已完成；T2（管理员测试账号）进行中，[账号开通申请单模板](file:///e:/ICT/Medical/docs/testing/rag-p2.0-n2a-account-application-template.md)已就绪待提批，账号尚未开通；T3~T15 未开始
+- 唯一阻塞项仍为**管理员测试账号未开通**；放行条件：最小权限（仅图谱接口）、有效期 ≤3 天、用后回收
+- 同期 N2-B（多远程同步）已完成，见 [dual-push-log-2026-12-11.md](file:///e:/ICT/Medical/docs/release/dual-push-log-2026-12-11.md)
 - 阶段定位：N1（模型替换）已闭环，D1~D9、D14 已验收；N2 补齐**唯一未在线验证**的环节——管理员运维接口的真实调用与回滚演练
 - 排期基准：T0 = 本计划批准日；表中「D+n」为相对工作日窗口（排期约定，非工时估算）
 - 关联文档：[rag-p2.0-repair-plan.md](file:///e:/ICT/Medical/docs/testing/rag-p2.0-repair-plan.md)、[rag-p2.0-keypath-acceptance.md](file:///e:/ICT/Medical/docs/testing/rag-p2.0-keypath-acceptance.md)、[rag-p2.0-n1-model-replacement.md](file:///e:/ICT/Medical/docs/testing/rag-p2.0-n1-model-replacement.md)、[rag-p2.0-d7-d9-d14-verification.md](file:///e:/ICT/Medical/docs/testing/rag-p2.0-d7-d9-d14-verification.md)
