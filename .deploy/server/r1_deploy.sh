@@ -244,15 +244,12 @@ backup() {
   [ "$db_size" -gt 10240 ] || die "SQL 备份仅 ${db_size}B，疑似为空" 20
   ok B01 "数据库备份 ${db_size}B 且 gzip 可解压"
 
-  docker exec yinling-mysql mysql -uroot -p"$db_pw" -N -e "
-    select 'elder',count(*) from ylysh_db.elder union all
-    select 'medication_plan',count(*) from ylysh_db.medication_plan union all
-    select 'dose_task',count(*) from ylysh_db.dose_task union all
-    select 'emergency_event',count(*) from ylysh_db.emergency_event union all
-    select 'family_elder',count(*) from ylysh_db.family_elder union all
-    select 'agent_pending_action',count(*) from ylysh_db.agent_pending_action;" \
-    2>/dev/null > "$BK/db-counts-before.txt"
-  [ -s "$BK/db-counts-before.txt" ] || die "读取表计数失败" 20
+  local guard
+  guard="$(cd "$(dirname "$0")" && pwd)/db_guard.sh"
+  [ -f "$guard" ] || die "缺少数据库守卫脚本 $guard" 20
+  bash "$guard" snapshot "$BK/db-counts-before.txt" \
+    || die "关键表行数基线快照失败，禁止继续部署" 20
+  ok B03 "关键表行数基线已记录（$(wc -l < "$BK/db-counts-before.txt" | tr -d ' ') 张表）"
 
   ( cd "$BK" && sha256sum app.jar docker-compose.yml nginx.conf web-dist.tar.gz ylysh_db.sql.gz > SHA256SUMS )
   ok B02 "备份校验清单 SHA256SUMS 已生成"
@@ -634,6 +631,20 @@ verify() {
   max_k=$(awk '{if($1>m)m=$1} END{print m}' "$out/perf-know.txt")
   awk -v m="$max_k" 'BEGIN{exit !(m<=2.0)}' && ok V11 "知识检索最大耗时 ${max_k}s ≤2s" \
     || bad V11 "知识检索最大耗时 ${max_k}s >2s"
+
+  # 数据库保护：与部署前基线逐表比对，任一行数下降立即判定失败
+  local guard
+  guard="$(cd "$(dirname "$0")" && pwd)/db_guard.sh"
+  if [ -s "$BK/db-counts-before.txt" ] && [ -f "$guard" ]; then
+    if bash "$guard" compare "$BK/db-counts-before.txt" > "$out/db-guard.txt" 2>&1; then
+      ok V12 "数据库关键表行数无下降"
+    else
+      bad V12 "数据库关键表行数下降（详见 $out/db-guard.txt）"
+      sed 's/^/    /' "$out/db-guard.txt"
+    fi
+  else
+    ok V12 "无部署前基线，跳过行数比对（仅首次部署允许）"
+  fi
 
   say "验证完成：PASS=$PASS FAIL=$FAIL（输出 $out）"
   [ "$FAIL" -eq 0 ] || return 40

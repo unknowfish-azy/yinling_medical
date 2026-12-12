@@ -12,11 +12,14 @@ const route = useRoute()
 const loading = ref(false)
 const formRef = ref(null)
 const form = reactive({ username: '', password: '' })
+// 页面内联错误：桌面端浏览器提示条可能被忽略，老人端必须留在页面上看得见
+const loginError = ref('')
 // 适老化：密码显隐做成常驻大按钮，不等聚焦、不靠小图标
 const showPassword = ref(false)
 
-/** 演示账号一键填充：老人不需要记英文账号 */
+/** 演示入口：点一下自动填入账号和密码（123456），由用户点登录 */
 function fillDemo(username) {
+  loginError.value = ''
   form.username = username
   form.password = '123456'
   formRef.value?.clearValidate?.()
@@ -36,10 +39,12 @@ async function submit() {
   }
 
   loading.value = true
+  loginError.value = ''
   try {
     const body = await elderLogin(form.username.trim(), form.password)
     if (body?.code !== 0) {
-      ElMessage.error(body?.message || '账号或密码错误')
+      loginError.value = body?.message || '账号或密码错误，请重新输入'
+      ElMessage.error(loginError.value)
       return
     }
     setElderAuth(body.data || {})
@@ -51,8 +56,8 @@ async function submit() {
       accent: 'amber',
       minDuration: 1600
     })
-  } catch {
-    // 网络/服务异常已由 request 拦截器统一提示
+  } catch (e) {
+    loginError.value = e?.friendlyMessage || '登录失败，请检查网络后重试'
   } finally {
     loading.value = false
   }
@@ -72,12 +77,14 @@ async function submit() {
 
       <el-form ref="formRef" :model="form" :rules="rules" label-position="top" size="large" class="elder-form">
         <el-form-item label="账号" prop="username">
-          <el-input v-model="form.username" placeholder="请输入账号" clearable size="large" />
+          <el-input v-model="form.username" placeholder="请输入账号" clearable size="large" name="elder-account" autocomplete="off" />
         </el-form-item>
         <el-form-item label="密码" prop="password">
           <el-input
             v-model="form.password"
             :type="showPassword ? 'text' : 'password'"
+            name="elder-password"
+            autocomplete="new-password"
             placeholder="请输入密码"
             size="large"
             @keyup.enter="submit"
@@ -94,13 +101,14 @@ async function submit() {
             </template>
           </el-input>
         </el-form-item>
+        <p v-if="loginError" class="login-error" role="alert">{{ loginError }}</p>
         <el-button class="submit" type="primary" :loading="loading" @click="submit">
           登 录
         </el-button>
       </el-form>
 
       <div class="demo">
-        <p>演示账号（密码均为 123456，点一下直接填入）</p>
+        <p>演示账号（点一下自动填入账号和密码，密码均为 123456）</p>
         <div class="demo-list">
           <button type="button" class="demo-item" @click="fillDemo('elder4')">
             <code>elder4</code>
@@ -117,6 +125,7 @@ async function submit() {
         </div>
       </div>
 
+      <router-link class="register-link" to="/elder-register">还没有账号？点这里注册</router-link>
       <router-link class="family-link" to="/login">← 返回家属端登录</router-link>
     </div>
   </div>
@@ -180,6 +189,16 @@ async function submit() {
   color: #5f6f69;
 }
 
+.login-error {
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fdecea;
+  color: #b3261e;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
 .submit {
   width: 100%;
   height: 54px;
@@ -208,6 +227,22 @@ async function submit() {
   background: var(--app-primary-soft);
   color: #0b5751;
   font-size: 15px;
+}
+
+.register-link {
+  display: block;
+  margin-top: 12px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+  padding: 10px 0;
+  color: #d9a44e;
+  text-decoration: none;
+}
+
+.demo-item:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .family-link {

@@ -476,7 +476,7 @@ curl -s -X POST http://localhost:8080/api/agent/mcp \
 | GET | `/api/knowledge/stats` | 知识库自检：条目数、分类分布、最近复核日期 |
 | GET | `/api/admin/knowledge/gaps?days=30&limit=20` | 平台运营：按次数排序的高频知识缺口（仅管理员） |
 
-知识库 `knowledge/care-knowledge.md` 共 104 条，覆盖用药基础、慢病用药、监测、安全急救、饮食生活、照护沟通六类。
+知识库 `knowledge/care-knowledge.md` 共 202 条，覆盖用药基础、慢病用药、监测、安全急救、饮食生活、照护沟通六类。
 每条标题下带一行元数据：
 
 ```
@@ -491,6 +491,94 @@ curl -s -X POST http://localhost:8080/api/agent/mcp \
 低于可用分的条目会被直接丢弃，宁可回答"知识库暂未收录"，也不拿不相干条目凑数。
 检索没命中（或最高分过低）时写一条 `knowledge_gap`，`/api/admin/knowledge/gaps` 按归一化问法聚合，
 运营看得到"哪一类问题问了 37 次、却一条知识都没有"；同一问法 10 分钟内只落一条，避免刷表。
+
+### 4.8 GraphRAG 知识问答与图谱运维
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/knowledge/ask` | 知识问答主链路：规划 → 召回 → 图谱补充 → 校验/改写 → 生成 → 溯源 |
+| GET | `/api/admin/knowledge/rag/stats` | 向量索引 + 图谱 + 链路指标（`index`/`graph`/`metrics`，仅管理员） |
+| POST | `/api/admin/knowledge/rag/rebuild` | 重建向量索引，未变更切片复用旧向量 |
+| GET | `/api/admin/knowledge/rag/traces?limit=20` | 近期检索决策轨迹（`limit` 收敛到 1~100） |
+| GET | `/api/admin/knowledge/graph/stats` | 图谱自检：节点/边数量、关系分布、版本、构建时间 |
+| POST | `/api/admin/knowledge/graph/rebuild` | 图谱增量重建，返回 `nodes`/`edges`/`reusedChunks`/`extractedChunks`/`elapsedMs`/`reused` |
+| GET | `/api/admin/knowledge/graph/query?q=华法林出血&hops=2&limit=4` | 验收调试：实体种子、关联边、完整路径与原文证据 |
+| GET | `/api/admin/knowledge/graph/chunks?q=` | 图谱命中的条目与链路（验收展示用） |
+
+`POST /api/knowledge/ask` 请求体（`question` 为空报"请输入问题"，最长 200 字）：
+
+```json
+{ "question": "吃华法林牙龈出血怎么办" }
+```
+
+响应 `data` 关键字段（**只增不改**，旧字段语义不变）：
+
+| 字段 | 含义 |
+| --- | --- |
+| `answer` | 答复正文，末尾附参考来源 |
+| `tier` | `precise`（标题精确命中）/ `related`（语义或图谱命中）/ `unknown`（未收录）/ `chat`（寒暄跳过检索，新增） |
+| `citations` | 引用列表：`title`/`source`/`issuer`/`reviewedAt`/`evidenceLevel`/`stale`/`chunkKey`；图谱命中追加 `snippet`，媒体命中追加 `fromMedia`/`mediaKind`/`mediaLabel`/`assetId`/`fileName`/`locator` |
+| `chunks` | 进入上下文的命中条数 |
+| `fromLlm` / `grounded` | 是否模型生成 / 是否通过数字溯源复核（失败退模板） |
+| `latencyMs` | 端到端耗时 |
+| `entities` | 命中的实体/概念名（图谱种子 + 切片标注） |
+| `relations` | 关联边：`from`/`relation`/`to`/`weight`/`chunkKey`/`snippet` |
+| `paths` | 关联链路：`seeds`/`score`/`complete`/`steps[{from,relation,to,chunkKey,chunkTitle,snippet}]`，最多 8 条 |
+| `retrieval` | 检索决策，见下表 |
+
+`retrieval` 字段：
+
+| 字段 | 含义 |
+| --- | --- |
+| `decision` | `RETRIEVE` / `SKIP` / `REWRITE` / `INSUFFICIENT` |
+| `reason` | 决策原因：SKIP 为规划器理由，其余为校验 `issues` 以"；"拼接 |
+| `source` | 规划来源：`llm` / `rule` / `fallback` |
+| `attempts` | 实际检索尝试次数（≤ `care.rag.agentic.max-attempts`，默认 2） |
+| `queries` | 本轮用过的检索词，去重后最多 3 条，原问题永远排第一 |
+| `validation` | `action`(`ACCEPT`/`REWRITE`/`INSUFFICIENT`)、`relevance`、`completeness`、`usability` |
+| `graphUsed` | 本轮是否有图谱证据进入上下文 |
+| `duplicateAvoided` | 改写词与原词相同、或命中标题集合未变时置 `true`，主动停止无效重试 |
+| `traceId` | 对应 `rag_retrieval_trace.request_id`，凭此到 `/traces` 复盘 |
+
+决策语义：
+
+- `SKIP`：寒暄/致谢（你好、谢谢、在吗、你是谁等）或模型判断无需资料，直接返回引导语，**不检索、不调生成模型**，`tier=chat`；
+  但命中词表实体或医疗关键词时以规则覆盖模型的 SKIP，医疗问题不因一句模型判断就不查。
+- `RETRIEVE`：首次检索即通过校验。
+- `REWRITE`：首次校验要求改写且改写词确实带来新命中；改写词与原文相同或命中标题集合未变时不再重试，记 `duplicateAvoided=true`。
+- `INSUFFICIENT`：两轮后仍无命中，或完整性/可用性不达标，返回"知识库未收录…建议咨询医生或护士"，**不调用生成模型**。
+
+`/api/admin/knowledge/rag/stats` 三块结构：
+
+- `index`：`chunks`/`parents`/`children`/`withVector`/`embeddingModel`/`documentHash`/`vectorReady`/`builtAt`；
+- `graph`：`nodes`/`edges`/`chunks`/`byType`/`byRelation`/`enabled`/`autoBuild`/`ready`/`documentHash`/`extractVersion`/`lexiconVersion`/`builtAt`；
+- `metrics`：原有 `answers`/`groundedRate`/`hallucinationRate`/`citationRate`/`llmAnswerRate`/`avgLatencyMs`/`p95LatencyMs`/`maxLatencyMs`，
+  新增 `retrievalCalls`/`skipRate`/`rewriteRate`/`insufficientRate`/`invalidRetrievalRate`/`avgAttempts`/`graphHitRate`/`chainCompleteRate`/`sourceTraceRate`；
+  `invalidRetrievalRate = (无命中检索次数 + 重复重试次数) / 总检索尝试次数`。
+
+`/api/admin/knowledge/graph/query` 响应：`seeds[{key,name,type,alias,weight}]`、`relations`（同上）、
+`paths[{seeds,score,complete,steps[{from,relation,to,chunkKey,chunkTitle,snippet,offsetStart,offsetEnd}]}]`、
+`chunks[{title,score,seedCount,matchedEntities,source,reviewedAt,evidenceLevel,paths,contentLength,chunkPresent}]`、
+`pathCompleteness`（完整证据路径 / 全部路径，正常为 1.0）、`expandedQuery`（种子别名 + 词表 related 的确定性改写建议）。
+正文不外泄：`chunks` 只返回 `contentLength`，人工核对看标题、路径与 `snippet`。
+
+图谱命中插入规则：已在命中列表中的切片只附加 `entities`/`paths`/`graphScore`/`graphSeedCount` 与首条证据 `snippet`（不改原有排序）；
+图谱独有切片在多概念（`seedCount≥2`）且无标题精确命中时置顶，否则插到第 2 位；列表已满且 `seedCount<2` 时不插入，最终仍按 `care.rag.top-n` 截断。
+生成上下文额外带 ≤400 字的"图谱关联"块（只列路径与标题），提示词第 7 条约束为"关联链路只用于组织资料，不得据此推断资料之外的新结论"。
+
+兼容与降级：
+
+| 场景 | 行为 |
+| --- | --- |
+| `CARE_RAG_GRAPH_ENABLED=false` / 图未构建 / V48 未迁移 | 图谱检索返回空，向量 + 关键词链路与升级前完全一致 |
+| `CARE_RAG_AGENTIC_ENABLED=false` | 规划/校验走 disabled 实现，不判跳过、不改写 |
+| 模型不可用 | 规划规则兜底、校验纯规则、生成退回资料模板（现有行为） |
+| `rag_retrieval_trace` 不可用 | 静默跳过落库（只告警一次），响应仍带完整 `retrieval` |
+| 智能体 `knowledge.search` | 关键词检索后合并图谱命中（最多 3 条），无命中时用 `expandedQuery` 确定性改写重试一次；`data` 增加 `entities`/`relations`/`paths`/`retrieval`，`citations` 字段不变 |
+
+配置项在 `application.yml` 的 `care.rag.{graph,agentic}`（`graph.enabled/auto-build/max-hops/max-nodes/llm-extract`、
+`agentic.enabled/max-attempts/llm-plan/llm-validate/trace-persist`）。改造细节、数据模型与实测指标见
+[graphrag-upgrade-2026-12-09.md](graphrag-upgrade-2026-12-09.md)。
 
 ## 五、风险推理与协同处置（决策 → 执行）
 

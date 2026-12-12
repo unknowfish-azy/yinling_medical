@@ -72,9 +72,12 @@ function friendlyMessage(error) {
   const status = error?.response?.status
   if (error?.code === 'ECONNABORTED') return '请求超时，请稍后重试'
   if (!error?.response) return '无法连接服务器，请确认后端服务已启动'
-  if (status === 401) return ''
   // 后端 GlobalExceptionHandler / 业务异常返回的 message 优先
   const serverMessage = error?.response?.data?.message
+  if (status === 401) {
+    // 登录页必须给出明确原因；其他页面 401 交给跳转逻辑，避免重复打扰
+    return onLoginPage() ? (serverMessage || '账号或密码错误，请重新输入') : ''
+  }
   if (serverMessage) return serverMessage
   if (status === 403) return '没有访问权限，请重新登录'
   if (status === 404) return '接口不存在，请确认前后端版本一致'

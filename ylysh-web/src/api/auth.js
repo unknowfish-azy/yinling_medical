@@ -30,3 +30,15 @@ export async function elderLogin(username, password) {
   const response = await request.post('/api/auth/elder/login', { username, password })
   return response.data
 }
+
+/** 老人端自助注册，成功直接返回 { token, user } */
+export async function elderRegister(payload) {
+  const response = await request.post('/api/auth/elder/register', payload)
+  return response.data
+}
+
+/** 老人端演示入口直登：slot = 1/2/3 */
+export async function elderDemoLogin(slot) {
+  const response = await request.post('/api/auth/elder/demo-login', { slot })
+  return response.data
+}

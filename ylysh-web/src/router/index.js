@@ -32,6 +32,12 @@ const routes = [
     meta: { title: '老人端登录', standalone: true }
   },
   {
+    path: '/elder-register',
+    name: 'ElderRegister',
+    component: () => import('../views/ElderRegisterView.vue'),
+    meta: { title: '老人端注册', standalone: true }
+  },
+  {
     path: '/community/login',
     name: 'CommunityLogin',
     component: () => import('../views/CommunityLoginView.vue'),

@@ -12,6 +12,26 @@
 
 ---
 
+## 文档导读
+
+本 README 按开源项目文档惯例组织，覆盖以下核心模块：
+
+| 核心模块 | 对应章节 |
+| --- | --- |
+| 项目概述（定位 / 特性 / 场景） | [项目简介](#灵犀守护--lingxi-guardian)、[一、核心能力](#一核心能力)、[二、系统架构](#二系统架构) |
+| 环境依赖（语言 / 第三方 / 系统） | [五、快速开始 · 5.1 环境要求](#51-环境要求) |
+| 快速开始（安装 / 配置 / 启动） | [五、快速开始](#五快速开始) |
+| 使用指南（功能 / 命令 / 场景） | [三、功能说明](#三功能说明)、[四、目录结构](#四目录结构) |
+| 配置说明（配置项 / 取值） | [六、配置说明](#六配置说明) |
+| 常见问题（排查 / 解决） | [十三、常见问题](#十三常见问题) |
+| 贡献指南（流程 / 规范） | [十四、贡献指南](#十四贡献指南) |
+
+文首的「交接速览」集中说明项目是什么、怎么跑、3D 数字人进度与下一步建议，适合新接手的同学优先阅读。
+
+如需可直接复制的代码与配置，见 [十五、核心功能代码示例](#十五核心功能代码示例可直接运行) 与 [十六、配置文件与依赖片段](#十六配置文件与依赖片段)。
+
+---
+
 ## 交接速览（给接手的 AI / 工程伙伴）
 
 > 本节面向「读取本仓库继续推进项目」的 AI 或工程人员，集中说明项目是什么、怎么跑、3D 数字人做到哪一步、下一步做什么。
@@ -337,6 +357,23 @@ Medical/
 | npm | 9+ |
 | Docker（可选） | 24+，用于 Compose 一键启动 |
 
+**关键第三方依赖**（版本以 `pom.xml` 与 `ylysh-web/package.json` 为准）：
+
+| 依赖 | 版本 | 用途 |
+| --- | --- | --- |
+| Spring Boot | 3.3.5 | 后端框架 |
+| MyBatis-Plus | 3.5.7 | ORM（Spring Boot 3 专用 starter） |
+| 华为云 SDK | 3.1.221 | SIS 语音 / OCR / Moderation |
+| jjwt | 0.12.6 | JWT 签发与校验 |
+| Flyway | 由 Spring Boot BOM 管理 | 数据库版本迁移 |
+| Vue | 3.5.x | 前端框架 |
+| Vite | 6.x | 前端构建工具 |
+| Three.js | 0.187.x | 3D 数字人渲染 |
+| Element Plus / ECharts | 2.9.x / 6.1.x | UI 组件与图表 |
+| Python（可选） | 3.8+ | 远程运维脚本 `scripts/remote_ops.py`，依赖 Paramiko |
+
+**系统要求**：Windows 10/11、macOS 12+ 或 Linux；后端需可监听 `8080`，前端开发服务器使用 `5173`；Docker 方式需 Docker Desktop 24+ 与 Compose v2。
+
 ### 5.2 准备数据库
 
 ```sql
@@ -530,8 +567,12 @@ Nginx 将 `/backend/**` 反向代理到后端（`nginx.conf`），并关闭 SSE 
 | [`docs/agent-evaluation/report-2026-12-05.md`](docs/agent-evaluation/report-2026-12-05.md) | 智能体评测报告 |
 | [`docs/api/ocr-structured-api-2026-12-05.md`](docs/api/ocr-structured-api-2026-12-05.md) | OCR 结构化接口说明 |
 | [`docs/optimization/full-optimization-implementation-plan-2026-12-05.md`](docs/optimization/full-optimization-implementation-plan-2026-12-05.md) | 全量优化实施方案 |
+| [`docs/architecture/五层架构代码示例_V1.0.md`](docs/architecture/五层架构代码示例_V1.0.md) | 接入/网关/业务/数据/基础设施五层的代码与配置示例 |
 | [`docs/db/rollback/U32__medication_plan_versioning_rollback.sql`](docs/db/rollback/U32__medication_plan_versioning_rollback.sql) | V32 迁移回滚脚本 |
 | [`docs/digital-human/`](docs/digital-human/) | 3D 数字人总规范、场景环境适配、第三阶段 `/guardian` 接入方案与验收报告 |
+| [`docs/digital-human/虚拟仿真效果能力设计与优化方案_V1.0.md`](docs/digital-human/虚拟仿真效果能力设计与优化方案_V1.0.md) | 场景级仿真效果能力矩阵、效果层架构、档位预算与分期路线 |
+| [`docs/digital-human/虚拟仿真效果-Web端接入指南_V1.0.md`](docs/digital-human/虚拟仿真效果-Web端接入指南_V1.0.md) | 效果层 Web 端环境依赖、初始化、配置与排查 |
+| [`docs/digital-human/虚拟仿真效果-团结引擎接入指南_V1.0.md`](docs/digital-human/虚拟仿真效果-团结引擎接入指南_V1.0.md) | 团结工程激活、C# 脚本与双端参数对齐 |
 
 更多文档见 `docs/` 目录。
 
@@ -573,6 +614,637 @@ Nginx 将 `/backend/**` 反向代理到后端（`nginx.conf`），并关闭 SSE 
 | 智能体回答退化为规则结果 | 未配置 `AGENT_LLM_*` | 配置大模型或接受本地规则引擎降级 |
 | 运维脚本认证失败 | 私钥未授权 / 用户名错误 | 核对 `authorized_keys`，或使用 `--ask-password` |
 | 运维脚本拒绝连接 | `known_hosts` 指纹不一致 | 更新 known_hosts，或 `--known-hosts` 指定正确文件 |
+
+---
+
+## 十四、贡献指南
+
+### 14.1 分支与提交规范
+
+- 默认分支为 `main`；功能开发请从最新 `main` 切出特性分支，例如 `feat/guardian-lipsync`、`fix/risk-score`。
+- 提交信息采用 Conventional Commits 风格：`<type>(<scope>): <中文描述>`，示例：
+
+```text
+feat(agent): 新增用药冲突工具
+fix(security): 修复越权访问
+docs(guardian): 补充 S6 复核报告
+```
+
+- 常用 `type`：`feat` / `fix` / `docs` / `refactor` / `perf` / `test` / `build` / `chore`；`scope` 可用 `agent`、`web`、`knowledge`、`guardian`、`twin`、`security`、`rag` 等。
+- 一次提交只做一件事，禁止提交构建产物（`target/`、`ylysh-web/dist/`、`node_modules/`）。
+
+### 14.2 本地开发与自测
+
+```bash
+# 后端单元测试
+mvn -B test
+
+# 智能体基线门禁（离线规则通道 + 知识检索）
+mvn -B -Dtest=BaselineEvaluationTest -Dbaseline.gate=true test
+
+# 前端
+cd ylysh-web
+npm ci
+npx vitest run        # 逻辑回归
+npm run build         # 生产构建并同步 static
+npm run a11y:check    # 无障碍门禁（需 Chromium）
+```
+
+### 14.3 提交前检查清单
+
+- [ ] 未提交 `.env`、`scripts/env`、`config/application-dev.yml`、`.deploy/` 等敏感文件；
+- [ ] 代码与文档中不含真实密钥、数据库口令或患者隐私数据；
+- [ ] 前端改动通过 `npx vitest run` 与 `npm run build`；
+- [ ] 后端改动通过 `mvn test`；涉及智能体 / 知识检索时额外跑基线门禁；
+- [ ] 改动数字人模型或场景配置后，已重跑四处 `elder-female.glb` 字节一致性核对；
+- [ ] 适老化与无障碍：字号 / 对比度 / 热区 ≥44px / `prefers-reduced-motion`，axe serious/critical 为 0。
+
+### 14.4 Pull Request 流程
+
+1. 从最新 `main` 切出分支，完成开发与自测；
+2. 推送分支并创建 PR，目标分支为 `main`；
+3. PR 描述说明「改了什么、为什么、如何验证」，并附关键证据（命令输出、截图或报告链接）；
+4. CI 会自动执行：P0 功能状态校验、后端 `mvn test`、智能体基线门禁、前端 `vitest` + `build`、axe 无障碍门禁；
+5. 评审通过后由维护者合并；合并前保持分支与 `main` 同步。
+
+### 14.5 代码与文档规范
+
+- 后端遵循现有分层（`controller` / `service` / `agent` / `config`），优先复用已有组件，不引入 Spring Security 全套过滤器；
+- 前端使用 Vue 3 `<script setup>`，按域拆分 API 模块，3D 渲染复用 `src/three/guardianTwin/*` 封装；
+- 统一 UTF-8 编码；中文注释说明「为什么」，不重复代码字面含义；
+- 机器可读输出统一采用「单行 `<NAME>_RESULT ` + JSON（`ensure_ascii=False`）」约定，例如 `P1_RESULT`、`P2_RESULT`、`RELEASE_RESULT`；
+- 文档变更同步更新 `docs/` 下对应说明，保证示例命令可直接复制执行。
+
+### 14.6 行为准则
+
+- 以老人与家属的使用体验为先，适老化与可达性优先于视觉效果；
+- 不提交真实患者数据、隐私数据或生产凭据；
+- 保持尊重与建设性的沟通，对本仓库提供的能力共同维护。
+
+---
+
+## 十五、核心功能代码示例（可直接运行）
+
+以下示例均基于仓库真实的接口路径与模块命名，按使用场景分类。后端默认地址 `http://localhost:8080`；前端开发环境通过 Vite 代理 `/backend` 访问后端（见 16.4）。示例中的账号、老人 ID 请替换为实际数据。
+
+### 15.1 快速开始：最小可运行闭环
+
+```powershell
+# 终端 1：启动后端（JDK 17）
+cd E:\ICT\Medical
+$env:APP_PROFILE='dev'; .\scripts\start-app.ps1
+
+# 终端 2：启动前端
+cd E:\ICT\Medical\ylysh-web
+npm ci
+npm run dev
+
+# 终端 3：健康检查
+curl http://localhost:8080/actuator/health
+```
+
+预期输出（HTTP 200）：
+
+```json
+{"status":"UP","groups":["liveness","readiness"]}
+```
+
+浏览器打开 `http://localhost:5173`，使用 5.6 节演示账号登录。
+
+### 15.2 后端接口调用（curl）
+
+**① 登录获取 Token**
+
+```bash
+curl -s -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"<家属账号>","password":"<密码>"}'
+```
+
+预期输出：
+
+```json
+{"code":0,"message":"success","data":{"token":"eyJ...","tokenType":"Bearer","userId":1}}
+```
+
+**② 智能体问答（文本）**
+
+```bash
+TOKEN=eyJ...   # 上一步返回的 token
+curl -s -X POST http://localhost:8080/api/agent/chat \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"message":"王阿姨最近血压怎么样？","elderId":1,"role":"safety"}'
+```
+
+预期输出：`data` 中包含 `answer`、`steps`（工具调用轨迹）、`pendingAction`（待确认动作，如有）。
+
+**③ 智能体流式问答（SSE）**
+
+```bash
+curl -N -X POST http://localhost:8080/api/agent/chat/stream \
+  -H "Content-Type: application/json" \
+  -H "Accept: text/event-stream" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"message":"帮我总结一下今天的用药情况","elderId":1}'
+```
+
+预期输出：按 `meta` / `delta` / `done` / `error` 事件逐段推送。
+
+**④ 风险预测与用药冲突**
+
+```bash
+# 当前家属绑定老人的风险预测（无需传 elderId，后端按登录态解析）
+curl -s http://localhost:8080/api/risk/prediction -H "Authorization: Bearer $TOKEN"
+
+# 拟新增药品与在服计划的冲突检测
+curl -s "http://localhost:8080/api/medication-plan/conflict-check?elderId=1&medicineName=%E9%98%BF%E5%8F%B8%E5%8C%B9%E6%9E%97" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+预期输出：风险接口返回 `score` 与主要影响因素；冲突接口返回 `conflicts` 数组，无冲突时为 `[]`。
+
+**⑤ 知识检索（证据分级）**
+
+```bash
+curl -s "http://localhost:8080/api/knowledge/search?keyword=%E8%80%81%E5%B9%B4%E9%AB%98%E8%A1%80%E5%8E%8B%E7%9A%84%E9%A5%AE%E9%A3%9F%E6%B3%A8%E6%84%8F" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+预期输出：命中条目带 `evidenceLevel`（A/B/C），供安全闸门判断能否支撑高风险用药表述。
+
+### 15.3 前端 API 封装与调用
+
+新增一个 API 模块（与 `src/api/plan.js` 同风格）：
+
+```js
+// ylysh-web/src/api/risk.js
+import request from './request'
+
+/**
+ * 风险预测：GET /api/risk/prediction
+ * 后端按登录态解析当前家属绑定的老人，无需传 elderId。
+ */
+export async function getRiskPrediction() {
+  const response = await request.get('/api/risk/prediction')
+  const body = response?.data ?? {}
+  if (body.code !== 0) {
+    throw new Error(body.message || '风险预测失败')
+  }
+  return body.data ?? null
+}
+```
+
+在 Vue 页面中调用（导入路径按组件所在目录调整）：
+
+```vue
+<script setup>
+import { ref, onMounted } from 'vue'
+import { getRiskPrediction } from '../../api/risk'
+
+const prediction = ref(null)
+const error = ref('')
+
+async function load() {
+  try {
+    prediction.value = await getRiskPrediction()
+  } catch (e) {
+    error.value = e.message
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <section>
+    <p v-if="error" class="error">{{ error }}</p>
+    <p v-else-if="prediction">风险分：{{ prediction.score }}</p>
+    <p v-else>加载中…</p>
+  </section>
+</template>
+```
+
+预期输出：请求失败时 `error` 有值；成功时页面渲染 `prediction.score` 与影响因素。
+
+### 15.4 智能体流式对话（完整组件）
+
+使用仓库封装的 `streamChatWithAgent`，返回 `abort` 便于组件卸载时中断连接：
+
+```vue
+<script setup>
+import { ref, onBeforeUnmount } from 'vue'
+import { streamChatWithAgent } from '../../api/agent'
+
+const answer = ref('')
+const streaming = ref(false)
+let runner = null
+
+function onDelta(event) {
+  answer.value += event.data?.delta ?? ''
+}
+function onDone() {
+  streaming.value = false
+}
+function onError(event) {
+  streaming.value = false
+  answer.value = event.data?.message || '智能助手暂时不可用'
+}
+
+async function ask() {
+  answer.value = ''
+  streaming.value = true
+  runner = streamChatWithAgent(
+    { message: '王阿姨今天血压如何？', elderId: 1, role: 'safety' },
+    { onDelta, onDone, onError }
+  )
+  await runner.done
+}
+
+onBeforeUnmount(() => runner?.abort())
+</script>
+```
+
+预期输出：回答逐字追加到 `answer`；请求异常时显示友好提示；离开页面自动断开 SSE。
+
+### 15.5 3D 数字人组件用法
+
+`GuardianTwinScene` 是仓库封装的 3D 场景组件，真实 `props` / `emits` 如下：
+
+```vue
+<template>
+  <GuardianTwinScene
+    subject-id="elder-1"
+    scene="home"
+    :model-url="modelUrl"
+    @ready="onReady"
+    @unsupported="onUnsupported"
+    @loading="onLoading"
+    @progress="onProgress"
+  />
+</template>
+
+<script setup>
+import { ref } from 'vue'
+import GuardianTwinScene from '../../components/GuardianTwinScene.vue'
+
+const modelUrl = ref('')
+
+function onReady(payload) {
+  // payload: { clips, morphs, manifest, meta }
+  console.log('可用动作：', payload.clips)
+}
+function onUnsupported(message) {
+  console.warn('当前浏览器不支持 3D：', message)
+}
+function onLoading(loading) {
+  console.log('加载状态：', loading)
+}
+function onProgress(progress) {
+  console.log('加载进度：', progress)
+}
+</script>
+```
+
+组件通过 `ref` 暴露 `setState`、`setScene`、`setExpression`、`playAnimation`、`setFinger`、`setJoint` 等方法，可在业务页面中按需调用。
+
+### 15.6 自定义扩展
+
+**① 后端新增一个接口**（与现有 `Result` 返回体、分层约定一致）：
+
+```java
+// src/main/java/com/example/ylysh/controller/HelloController.java
+package com.example.ylysh.controller;
+
+import com.example.ylysh.common.Result;
+import com.example.ylysh.service.HelloService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequiredArgsConstructor
+public class HelloController {
+
+    private final HelloService helloService;
+
+    @GetMapping("/api/hello")
+    public Result<String> hello(@RequestParam(defaultValue = "world") String name) {
+        return Result.ok(helloService.hello(name));
+    }
+}
+```
+
+```java
+// src/main/java/com/example/ylysh/service/HelloService.java
+package com.example.ylysh.service;
+
+import org.springframework.stereotype.Service;
+
+@Service
+public class HelloService {
+    public String hello(String name) {
+        return "hello, " + name;
+    }
+}
+```
+
+验证：`curl "http://localhost:8080/api/hello?name=lingxi"` → `{"code":0,"message":"success","data":"hello, lingxi"}`。
+
+**② 前端新增 API 模块**：参考 15.3，统一通过 `src/api/request.js` 发起请求，并在函数内校验 `body.code !== 0` 抛错。
+
+**③ 数字人发布编排自定义回调**（`digital-human/tools/release_orchestration/`）：
+
+```python
+# 在现有项目中接入发布编排，并追加一个自定义回调
+from release_orchestration import ReleaseOrchestrator
+from release_orchestration.callbacks import Callback
+
+class DingTalkCallback(Callback):
+    type_name = "dingtalk"
+    options: dict = {}
+
+    def on_event(self, event) -> None:
+        if event.type == "flow.finished":
+            print(f"[dingtalk] 发布结束：{event.flow.state}")
+
+orch = ReleaseOrchestrator.load("digital-human/tools/release_orchestration/examples/orchestration.config.example.json")
+orch.add_callback(DingTalkCallback("release-notify"))
+result = orch.run(work_dir="digital-human/out/solution-b-rig")
+print(result.to_dict())
+```
+
+### 15.7 预期输出速查
+
+| 场景 | 接口 / 方法 | 预期 |
+| --- | --- | --- |
+| 登录 | `POST /api/auth/login` | `code=0`，`data.token` 为 JWT |
+| 智能体问答 | `POST /api/agent/chat` | `data.answer` + `data.steps`，高风险动作带 `pendingAction` |
+| 流式问答 | `POST /api/agent/chat/stream` | SSE 事件 `meta`/`delta`/`done`/`error` |
+| 风险预测 | `GET /api/risk/prediction` | `data.score` 与影响因素列表 |
+| 冲突检测 | `GET /api/medication-plan/conflict-check` | `data.conflicts`，无冲突为 `[]` |
+| 知识检索 | `GET /api/knowledge/search` | 命中条目含 `evidenceLevel`（A/B/C） |
+
+---
+
+## 十六、配置文件与依赖片段
+
+本节给出常用配置文件的**关键片段**与配置项说明。完整配置以仓库内文件为准；所有含密钥的文件（`.env`、`scripts/env`、`config/application-dev.yml`）均已被 `.gitignore` 忽略，禁止提交真实值。
+
+### 16.1 环境变量：`scripts/env`
+
+- **文件路径**：`scripts/env`（由 `scripts/env.example` 复制）
+- **生效条件**：`scripts/start-app.ps1` / `start-app.sh` 启动时读取；优先级 **进程环境变量 > `--env-file` > `scripts/env` > 根目录 `.env`**
+- **使用场景**：本地开发与容器部署的数据库、密钥、大模型开关
+
+```bash
+# 运行环境：prod（默认）/ dev / eval
+APP_PROFILE=prod
+SERVER_PORT=8080
+
+# 数据库（方式 A：拆分参数）
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_NAME=ylysh_db
+DB_USERNAME=ylysh_app
+DB_PASSWORD=change-me-in-local-env-file
+DB_PARAMS=useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+# 方式 B：完整 JDBC 串，优先于方式 A
+# DB_URL=jdbc:mysql://host:3306/ylysh_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+
+# 安全（prod 必填，至少 32 位）
+JWT_SECRET=replace-with-openssl-rand-base64-48-output
+
+# 华为云能力（留空则语音/OCR 降级）
+HUAWEI_REGION=cn-north-4
+HUAWEI_PROJECT_ID=
+HUAWEI_AK=
+HUAWEI_SK=
+
+# 大模型通道（可选）
+# AGENT_LLM_ENABLED=true
+# AGENT_LLM_ENDPOINT=http://127.0.0.1:11434/v1
+# AGENT_LLM_API_KEY=ollama
+# AGENT_LLM_MODEL=llama3.1:8b
+```
+
+| 变量 | 含义 | 可选值 / 默认值 |
+| --- | --- | --- |
+| `APP_PROFILE` | 运行环境 | `dev` / `prod` / `eval`，默认 `prod` |
+| `SERVER_PORT` | 服务端口 | 默认 `8080` |
+| `DB_HOST`/`DB_PORT`/`DB_NAME` | 拆分式数据库配置 | 默认 `127.0.0.1` / `3306` / `ylysh_db` |
+| `DB_URL` | 完整 JDBC 串 | 优先级高于拆分式，留空则用方式 A |
+| `DB_USERNAME`/`DB_PASSWORD` | 数据库账号 | 必填，禁止提交 |
+| `JWT_SECRET` | JWT 签名密钥 | prod 必填，≥32 位；`openssl rand -base64 48` 生成 |
+| `HUAWEI_*` | 华为云 AK/SK/区域/项目 | 留空则语音与 OCR 自动降级 |
+| `AGENT_LLM_ENABLED` | 是否启用大模型 | 默认 `false`，启用后失败自动回退本地规则 |
+
+### 16.2 应用配置：`src/main/resources/application.yml`
+
+- **文件路径**：`src/main/resources/application.yml`（公共配置）+ `application-dev.yml` / `application-prod.yml`（环境差异） / `application-eval.yml`（离线评测）
+- **生效条件**：Spring Boot 启动时加载，`spring.profiles.active` 决定叠加哪个环境文件；同名字段以环境文件与环境变量为准
+- **使用场景**：端口、编码、数据库连接池、Flyway、JWT、华为云、智能体、业务阈值
+
+```yaml
+server:
+  port: 8080
+  servlet:
+    encoding: { charset: UTF-8, enabled: true, force: true }
+
+spring:
+  application:
+    name: yinling-medguard
+  profiles:
+    active: dev            # 本地 dev；华为云部署改 prod
+  jackson:
+    time-zone: GMT+8
+    default-property-inclusion: non_null
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    clean-disabled: true   # 严禁部署时清空业务库
+
+jwt:
+  secret: ${JWT_SECRET:yinling-medguard-dev-secret-key-change-me-please}
+  expire-hours: ${JWT_EXPIRE_HOURS:12}
+
+huawei:
+  cloud:
+    region: ${HUAWEI_REGION:cn-north-4}
+    ak: ${HUAWEI_AK:}
+    sk: ${HUAWEI_SK:}
+
+agent:
+  llm:
+    enabled: ${AGENT_LLM_ENABLED:false}
+    provider: ${AGENT_LLM_PROVIDER:auto}
+    endpoint: ${AGENT_LLM_ENDPOINT:}
+    api-key: ${AGENT_LLM_API_KEY:}
+    model: ${AGENT_LLM_MODEL:}
+    light-model: ${AGENT_LLM_MODEL_LIGHT:}
+    timeout-seconds: ${AGENT_LLM_TIMEOUT:20}
+    embedding-model: ${AGENT_LLM_EMBEDDING_MODEL:}
+
+risk:
+  model:
+    path: ${RISK_MODEL_PATH:./model/risk-model.json}
+
+app:
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+```
+
+| 配置项 | 含义 | 取值 / 默认 |
+| --- | --- | --- |
+| `server.port` | 服务端口 | 默认 `8080` |
+| `spring.profiles.active` | 激活的环境配置 | `dev` / `prod` / `eval` |
+| `spring.flyway.enabled` | 启动时自动执行迁移 | 默认 `true` |
+| `jwt.secret` / `jwt.expire-hours` | JWT 密钥与有效期 | 默认值仅用于本地；prod 用环境变量覆盖 |
+| `huawei.cloud.ak/sk` | 华为云凭证 | 留空则相关能力降级 |
+| `agent.llm.enabled` | 大模型开关 | 默认 `false`，留空 API Key 时回退本地规则 |
+| `agent.llm.timeout-seconds` | 大模型超时 | 默认 `20` 秒 |
+| `risk.model.path` | 风险模型文件路径 | 默认 `./model/risk-model.json` |
+| `app.cors.allowed-origins` | 允许跨域的前端来源 | 默认 `http://localhost:5173,http://127.0.0.1:5173` |
+
+更多业务阈值（漏服时长、预警分、OCR 置信度、RAG 参数等）见 `application.yml` 的 `care:` 段，每项均带默认值与环境变量覆盖。
+
+### 16.3 后端依赖：`pom.xml`
+
+- **文件路径**：`pom.xml`
+- **生效条件**：`mvn` 构建时解析；版本属性集中在 `<properties>`
+- **使用场景**：新增依赖时保持与 Spring Boot 3.3.5 兼容
+
+```xml
+<properties>
+    <java.version>17</java.version>
+    <mybatis-plus.version>3.5.7</mybatis-plus.version>
+    <huaweicloud.sdk.version>3.1.221</huaweicloud.sdk.version>
+</properties>
+
+<dependencies>
+    <dependency>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>com.baomidou</groupId>
+        <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+        <version>${mybatis-plus.version}</version>
+    </dependency>
+    <dependency>
+        <groupId>com.huaweicloud.sdk</groupId>
+        <artifactId>huaweicloud-sdk-sis</artifactId>
+        <version>${huaweicloud.sdk.version}</version>
+    </dependency>
+    <dependency>
+        <groupId>io.jsonwebtoken</groupId>
+        <artifactId>jjwt-api</artifactId>
+        <version>0.12.6</version>
+    </dependency>
+    <dependency>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-core</artifactId>
+    </dependency>
+</dependencies>
+```
+
+### 16.4 前端配置：`ylysh-web/vite.config.js` 与 `package.json`
+
+- **文件路径**：`ylysh-web/vite.config.js`、`ylysh-web/package.json`、`ylysh-web/src/config.js`
+- **生效条件**：`npm run dev` / `npm run build` 时读取；环境变量前缀为 `VITE_`
+- **使用场景**：接口代理、构建分包、Mock 开关、演示模式、地图 Key
+
+```js
+// ylysh-web/vite.config.js（节选）
+export default defineConfig({
+  plugins: [vue()],
+  server: {
+    port: 5173,
+    proxy: {
+      // /backend/api/xxx -> http://localhost:8080/api/xxx
+      '/backend': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/backend/, '')
+      }
+    }
+  }
+})
+```
+
+```json
+{
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node scripts/sync-dist.mjs",
+    "test": "vitest run",
+    "visual:check": "node scripts/visual-check.mjs",
+    "a11y:check": "node scripts/a11y-check.mjs"
+  },
+  "dependencies": {
+    "axios": "^1.7.9",
+    "echarts": "^6.1.0",
+    "element-plus": "^2.9.3",
+    "three": "^0.187.0",
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  }
+}
+```
+
+`src/config.js` 中的常用开关：
+
+| 配置 | 含义 | 取值 / 默认 |
+| --- | --- | --- |
+| `USE_MOCK` | 是否走本地模拟数据 | 默认 `false`，联调时保持 false |
+| `DEMO_MODE` | 登录页演示账号与管理入口 | 由 `VITE_DEMO_MODE` 控制，默认开启，正式打包设 `false` |
+| `API_BASE` | 接口前缀 | 开发环境 `/backend`；同域部署可置空 |
+| `AMAP_KEY` / `AMAP_SECURITY_CODE` | 高德地图 Key 与安全密钥 | 两者齐全才启用真实底图，否则用内置轨迹图 |
+
+### 16.5 容器编排：`docker-compose.yml`
+
+- **文件路径**：`docker-compose.yml`
+- **生效条件**：`docker compose up -d` 时读取；`${VAR:-default}` 表示可用宿主环境变量覆盖
+- **使用场景**：MySQL 初始化、API / Worker / Web 三服务编排
+
+```yaml
+services:
+  api:
+    build: { context: ., target: api }
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      DB_URL: ${DB_URL:-jdbc:mysql://mysql:3306/ylysh_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please-32-bytes-min}
+      AGENT_LLM_ENABLED: ${AGENT_LLM_ENABLED:-false}
+      EDA_WORKER_ENABLED: "false"
+    ports:
+      - "8080:8080"
+```
+
+### 16.6 数字人发布配置：`digital-human/tools/release.config.json`
+
+- **文件路径**：`digital-human/tools/release.config.json`
+- **生效条件**：`release_solution_b.py --config <路径>` 加载；路径变量 `${MEDICAL_ROOT}` / `${TOOLS_DIR}` / `${WEB_ROOT}` 由编排层解析
+- **使用场景**：方案 B 数字人导出与发布门禁（形态键法线开关、通道索引、产物上限、发布目标）
+
+```json
+{
+  "schema": "lingxi.guardianTwin.release.v1",
+  "export": { "morphNormals": false, "keepSourceMorphs": false, "imageFormat": "AUTO", "imageQuality": 100 },
+  "channelIndex": { "status": "pending", "resolver": "index", "strict": true, "maxIndex": 255 },
+  "gates": { "maxBytes": 9437184, "minFreeDiskBytes": 268435456, "forbidMorphNormalTargets": true },
+  "publish": { "enabled": false, "mode": "local", "target": "${WEB_ROOT}/public/digital-human/solution-b" }
+}
+```
+
+| 配置项 | 含义 | 取值 / 默认 |
+| --- | --- | --- |
+| `export.morphNormals` | 是否导出形态键法线 | 默认 `false`（形变数据体积约减半），确认前端通道索引后再开启 |
+| `export.imageFormat` | 贴图格式 | `AUTO` / `JPEG` / `WEBP`，默认 `AUTO`（PNG 保持无损） |
+| `channelIndex.status` | 通道索引确认状态 | `pending` / `confirmed`，未确认时发布门禁拦截 |
+| `gates.maxBytes` | 单产物体积上限 | 默认 `9437184`（9 MB） |
+| `publish.enabled` | 是否真正发布 | 默认 `false`（仅本地归档），启用后才会写入 `publish.target` |
 
 ---
 

@@ -7,6 +7,7 @@ import com.example.ylysh.common.UserContext;
 import com.example.ylysh.config.JwtUtil;
 import com.example.ylysh.dto.request.AuthConsentPrivacyRequest;
 import com.example.ylysh.dto.request.AuthElderLoginRequest;
+import com.example.ylysh.dto.request.AuthElderRegisterRequest;
 import com.example.ylysh.dto.request.AuthLoginRequest;
 import com.example.ylysh.dto.request.AuthRegisterRequest;
 import com.example.ylysh.entity.Elder;
@@ -32,6 +33,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 家属端账号：注册、登录、当前登录信息。
@@ -184,10 +186,94 @@ public class AuthController {
         profile.put("age", elder.getAge());
         profile.put("phone", elder.getPhone());
 
+        return Result.ok(buildElderLoginData(elder));
+    }
+
+    /**
+     * 老人端自助注册：账号 + 密码即可，姓名/手机号/社区可选。
+     * 注册成功直接返回 token，减少老人额外操作。
+     */
+    @PostMapping("/elder/register")
+    public Result<Map<String, Object>> elderRegister(@Valid @RequestBody AuthElderRegisterRequest body) {
+        String username = body.username() == null ? "" : body.username().trim();
+        String password = body.password() == null ? "" : body.password();
+        if (!username.matches("^[A-Za-z0-9_]{3,32}$")) {
+            return Result.fail("账号需 3-32 位，只能包含字母、数字和下划线");
+        }
+        if (password.length() < 6 || password.length() > 32) {
+            return Result.fail("密码需 6-32 位");
+        }
+        if (elderService.findByUsername(username) != null) {
+            return Result.fail("该账号已被注册，请换一个");
+        }
+
+        Elder elder = new Elder();
+        elder.setUsername(username);
+        elder.setPassword(passwordEncoder.encode(password));
+        String name = body.name() == null ? "" : body.name().trim();
+        elder.setName(name.isEmpty() ? "长者" + username : name);
+        elder.setPhone(body.phone() == null ? null : body.phone().trim());
+        String community = body.community() == null ? "" : body.community().trim();
+        elder.setCommunity(community.isEmpty() ? "演示社区" : community);
+        elder.setBindCode(generateBindCode());
+        elder.setDeleted(0);
+        elderService.save(elder);
+
+        return Result.ok(buildElderLoginData(elder));
+    }
+
+    /**
+     * 老人端演示入口直登：按 1/2/3 映射到固定账号 elder4/5/6。
+     * 账号由迁移预置、不过期、无需注册与验证，前端不接触明文密码。
+     */
+    @PostMapping("/elder/demo-login")
+    public Result<Map<String, Object>> elderDemoLogin(@RequestBody Map<String, Object> body,
+                                                      HttpServletRequest request) {
+        String ip = ClientIpUtils.resolve(request);
+        if (!rateLimitService.tryAcquire("elder:demo:" + ip, 60, 60 * 1000L)) {
+            return Result.fail("操作过于频繁，请稍后再试");
+        }
+        int slot;
+        try {
+            slot = Integer.parseInt(String.valueOf(body.getOrDefault("slot", "")));
+        } catch (NumberFormatException e) {
+            return Result.fail("无效的演示入口");
+        }
+        if (slot < 1 || slot > 3) {
+            return Result.fail("无效的演示入口");
+        }
+        Elder elder = elderService.findByUsername("elder" + (slot + 3));
+        if (elder == null) {
+            return Result.fail("演示账号尚未初始化，请联系管理员");
+        }
+        return Result.ok(buildElderLoginData(elder));
+    }
+
+    /** 老人端登录统一响应：token + 基础资料 */
+    private Map<String, Object> buildElderLoginData(Elder elder) {
+        Map<String, Object> profile = new LinkedHashMap<>();
+        profile.put("id", elder.getId());
+        profile.put("username", elder.getUsername());
+        profile.put("name", elder.getName());
+        profile.put("age", elder.getAge());
+        profile.put("phone", elder.getPhone());
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("token", jwtUtil.generateElder(elder.getId(), elder.getUsername()));
         data.put("user", profile);
-        return Result.ok(data);
+        return data;
+    }
+
+    /** 生成唯一 6 位家属绑定码 */
+    private String generateBindCode() {
+        for (int i = 0; i < 20; i++) {
+            String code = String.format("%06d", ThreadLocalRandom.current().nextInt(1000000));
+            long exists = elderService.lambdaQuery().eq(Elder::getBindCode, code).count();
+            if (exists == 0) {
+                return code;
+            }
+        }
+        return String.format("%06d", System.currentTimeMillis() % 1000000);
     }
 
     /**

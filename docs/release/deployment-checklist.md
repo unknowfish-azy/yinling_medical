@@ -131,3 +131,27 @@ curl -i http://localhost:8080/api/community/orders   # 无令牌 → 401
 2. 数据库：Flyway 只做向前迁移，回滚需使用备份恢复；因此每个 `V*.sql` 上线前必须在预发库演练；
 3. 模型：`model/risk-model.json` 可直接替换为上一版本文件，服务重启后自动加载；
 4. 配置：环境变量变更通过配置中心/部署平台回滚，不改代码。
+
+---
+
+## 八、数据库保护门禁（部署必做）
+
+1. `r1_deploy.sh backup` 会调用 `db_guard.sh snapshot`，把 12 张关键表的**精确行数**写入部署前备份目录；
+2. `verify` 阶段新增 `V12`：逐表与基线比对，任一张表行数下降即判定 FAIL，本次部署视为失败；
+3. 手动检查与复现：
+
+```bash
+bash /opt/yinling/db_guard.sh preflight                  # 容器可用 + 人员表非空
+bash /opt/yinling/db_guard.sh snapshot /tmp/db-base.txt  # 记录基线
+bash /opt/yinling/db_guard.sh compare  /tmp/db-base.txt  # 部署后比对，下降退出码 5
+```
+
+4. **禁止事项**（违反即可能造成不可逆数据丢失）：
+   - `docker compose down -v`、删除数据卷 `yinling_mysql-data`；
+   - 直接执行 `DELETE` / `TRUNCATE` / `DROP` 清理脚本；
+   - Flyway `clean`（已在 `application.yml` 设置 `clean-disabled: true`）；
+   - 在业务库上直接跑演示重置接口（`/api/demo/reset-*`）或未评审的 SQL。
+5. 恢复流程：`CONFIRM_DB_RESTORE=YES bash /opt/yinling/r1_deploy.sh rollback-db <备份目录>`，
+   恢复后必须重跑 `V12` 行数比对与三类账号登录冒烟（家属 / 社区 / 管理）；
+6. 备份与日志保留：每日自动备份 + 每次部署前备份至少保留 30 天；binlog 保留 30 天
+   （`binlog_expire_logs_seconds=2592000`），用于按时间点恢复。

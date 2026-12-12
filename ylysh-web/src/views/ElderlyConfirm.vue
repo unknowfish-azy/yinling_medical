@@ -18,7 +18,7 @@ import {
 import { triggerSos } from '../api/emergency'
 import { getLatestCheckin, getMyBindCode, submitCheckin } from '../api/care'
 import { startRecording } from '../utils/recorder'
-import { lipLevel, lipWide, mouthShape, simulateLipSync, startLipSync, stopLipSync } from '../composables/useLipSync'
+import { simulateLipSync, startLipSync, stopLipSync } from '../composables/useLipSync'
 import { splitSentences } from '../composables/useSpeechQueue'
 import { playBrowserSpeech } from '../utils/browserSpeech'
 import {
@@ -43,6 +43,10 @@ import { clearElderAuth, getElderUser } from '../utils/auth'
 import { isMedicationNegation, isMedicationQuestion } from '../utils/nurseText'
 import { loadVoices, pickBestVoice } from '../utils/voicePicker'
 import ElderLocationCard from '../components/ElderLocationCard.vue'
+// 数字伙伴：全息舞台 + 数字人形象（方案 A/B 可一键切换）
+import HoloStage from '../components/HoloStage.vue'
+import DigitalHumanFigure from '../components/DigitalHumanFigure.vue'
+import DigitalHumanSwitcher from '../components/DigitalHumanSwitcher.vue'
 
 const router = useRouter()
 // 当前登录的老人（老人端账号登录后缓存）
@@ -290,18 +294,6 @@ const moodText = computed(
 
 const typing = computed(() => displayText.value.length < avatarText.value.length)
 
-/**
- * 护士口型：与「小犀」共用 useLipSync 的张嘴量，只是这张脸画得大一圈，
- * 半径按 1.35 放大，两个形象说话时的开合比例才一致。
- */
-const nurseMouth = computed(() => {
-  const shape = mouthShape(lipLevel.value, lipWide.value)
-  return {
-    rx: Number((shape.rx * 1.35).toFixed(2)),
-    ry: Number(Math.max(shape.ry * 1.35, 1.6).toFixed(2))
-  }
-})
-
 // 服药证据链：拍照 + 语音双因子
 const photoInput = ref(null)
 const photoBlob = ref(null)
@@ -311,6 +303,24 @@ const verifyLoading = ref(false)
 
 // SOS 紧急呼叫
 const sosSending = ref(false)
+
+// 表情映射（图一）：把助手情绪/播报状态映射到数字伙伴的表情
+const nurseExpression = computed(() => {
+  if (sosSending.value) return 'alert'
+  if (avatarMood.value === 'comfort') return 'smileTeeth'
+  if (avatarSpeaking.value || avatarMood.value === 'talking') return 'smile'
+  if (avatarMood.value === 'listening' || chatListening.value) return 'neutral'
+  return 'resting'
+})
+
+// 快捷指令环绕数字人：左右两列交替、逐行下移（图二环绕面板）
+function chipStyle(index) {
+  const left = index % 2 === 0
+  const row = Math.floor(index / 2)
+  return left
+    ? { left: '0', top: 16 + row * 30 + '%' }
+    : { right: '0', top: 16 + row * 30 + '%' }
+}
 // SOS 确认框打开期间暂停到点提醒，避免全屏提醒层重新盖住确认框
 const sosConfirming = ref(false)
 const lastSosAt = ref('')
@@ -1794,38 +1804,38 @@ onBeforeUnmount(() => {
       </section>
 
       <section class="nurse-card">
-        <div class="nurse-top">
-          <div class="avatar-figure compact" :class="[avatarMood, { talking: avatarSpeaking }]">
-            <svg viewBox="0 0 120 120" class="avatar-svg" aria-hidden="true">
-              <circle cx="60" cy="58" r="40" fill="#fde8d7" />
-              <path d="M22 52 Q30 14 60 14 Q90 14 98 52 Q80 38 60 38 Q40 38 22 52Z" fill="#ffffff" />
-              <rect x="46" y="11" width="28" height="9" rx="4.5" fill="#ef4444" opacity="0.9" />
-              <circle cx="46" cy="58" r="3.8" fill="#3f3f46" class="avatar-eye" />
-              <circle cx="74" cy="58" r="3.8" fill="#3f3f46" class="avatar-eye" />
-              <path
-                v-if="!avatarSpeaking"
-                d="M50 76 Q60 84 70 76"
-                stroke="#b45309"
-                stroke-width="3"
-                fill="none"
-                stroke-linecap="round"
-                class="avatar-mouth"
+        <div class="nurse-hero">
+          <div class="nurse-stage">
+            <HoloStage class="nurse-holo" :status="avatarMood" tone="light">
+              <DigitalHumanFigure
+                class="nurse-twin"
+                :expression="nurseExpression"
+                :status="avatarMood"
+                :speaking="avatarSpeaking"
+                label="数字健康助手"
               />
-              <ellipse
-                v-else
-                cx="60"
-                cy="79"
-                :rx="nurseMouth.rx"
-                :ry="nurseMouth.ry"
-                fill="#b45309"
-                class="avatar-mouth"
-              />
-              <circle cx="37" cy="70" r="5" fill="#fca5a5" opacity="0.45" />
-              <circle cx="83" cy="70" r="5" fill="#fca5a5" opacity="0.45" />
-            </svg>
-            <span v-if="avatarSpeaking || avatarMood === 'listening'" class="avatar-wave"></span>
-            <span v-if="avatarMood === 'comfort'" class="avatar-heart">♥</span>
+            </HoloStage>
+            <p class="nurse-stage-state">{{ moodText }}</p>
           </div>
+          <div class="nurse-quick">
+            <button
+              v-for="(item, index) in nurseQuick"
+              :key="item.command"
+              type="button"
+              class="quick-chip"
+              :style="chipStyle(index)"
+              @click="sendNurseChat(item.command)"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+        </div>
+
+        <div class="nurse-switch-row">
+          <DigitalHumanSwitcher />
+        </div>
+
+        <div class="nurse-top">
           <div class="nurse-head">
             <div class="nurse-title">数字健康助手 · 灵犀</div>
             <div class="nurse-mood">{{ moodText }} · {{ avatarProvider }}</div>
@@ -1855,18 +1865,6 @@ onBeforeUnmount(() => {
             <span class="chat-role">{{ item.role === 'user' ? '我' : '灵犀' }}</span>
             <span class="chat-text">{{ item.text }}</span>
           </div>
-        </div>
-
-        <div class="nurse-quick">
-          <button
-            v-for="item in nurseQuick"
-            :key="item.command"
-            type="button"
-            class="quick-chip"
-            @click="sendNurseChat(item.command)"
-          >
-            {{ item.label }}
-          </button>
         </div>
 
         <div class="nurse-input-row">
@@ -2333,6 +2331,26 @@ onBeforeUnmount(() => {
 
 /* 窄屏：标题与适老工具分两行，避免「灵犀守护」被工具条挤成两行 */
 @media (max-width: 560px) {
+  /* 窄屏回落：快捷指令改为普通换行，避免遮挡数字人 */
+  .nurse-stage {
+    width: min(180px, 60%);
+  }
+
+  .nurse-hero .nurse-quick {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    pointer-events: auto;
+  }
+
+  .nurse-hero .quick-chip {
+    position: static;
+    width: auto;
+    min-height: 40px;
+    box-shadow: none;
+  }
+
   .elder-header {
     flex-direction: column;
     align-items: flex-start;
@@ -2501,94 +2519,6 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 14px;
-}
-
-.avatar-figure {
-  position: relative;
-  flex: 0 0 104px;
-  width: 104px;
-  height: 104px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(160deg, #e6f4f2, #cfeae5);
-  transition: background 0.3s ease;
-}
-
-.avatar-figure.listening {
-  background: linear-gradient(160deg, #fef3c7, #fde68a);
-  animation: avatarNod 1.6s ease-in-out infinite;
-}
-
-.avatar-figure.comfort {
-  background: linear-gradient(160deg, #ffe4e6, #fecdd3);
-}
-
-@keyframes avatarNod {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-4px);
-  }
-}
-
-.avatar-svg {
-  width: 88px;
-  height: 88px;
-}
-
-.avatar-heart {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  width: 30px;
-  height: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 16px;
-  color: #ffffff;
-  background: #fb7185;
-  border-radius: 50%;
-  box-shadow: 0 4px 12px rgba(251, 113, 133, 0.5);
-  animation: heartFloat 1.4s ease-in-out infinite;
-}
-
-@keyframes heartFloat {
-  0%,
-  100% {
-    transform: translateY(0) scale(1);
-  }
-  50% {
-    transform: translateY(-5px) scale(1.06);
-  }
-}
-
-.avatar-figure .avatar-mouth {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.avatar-wave {
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  border: 2px solid rgba(13, 148, 136, 0.45);
-  animation: avatarPulse 1.2s ease-out infinite;
-}
-
-@keyframes avatarPulse {
-  0% {
-    transform: scale(0.94);
-    opacity: 0.9;
-  }
-  100% {
-    transform: scale(1.18);
-    opacity: 0;
-  }
 }
 
 .avatar-info {
@@ -3835,25 +3765,6 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 
-.avatar-figure.compact {
-  flex: 0 0 64px;
-  width: 64px;
-  height: 64px;
-}
-
-.avatar-figure.compact .avatar-svg {
-  width: 54px;
-  height: 54px;
-}
-
-.avatar-figure.compact .avatar-heart {
-  top: -2px;
-  right: -2px;
-  width: 22px;
-  height: 22px;
-  font-size: 12px;
-}
-
 .nurse-head {
   display: block;
   flex: 1;
@@ -3940,6 +3851,89 @@ onBeforeUnmount(() => {
 
 .chat-text {
   word-break: break-word;
+}
+
+/* 图二布局：数字人居中，快捷指令环绕悬浮 */
+.nurse-hero {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 2px;
+}
+
+.nurse-stage {
+  position: relative;
+  width: min(240px, 56%);
+  aspect-ratio: 1 / 1;
+  border-radius: 22px;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 42%, #ffffff 0%, #eefaf7 52%, #dcf1ec 100%);
+  border: 1px solid rgba(15, 118, 110, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 18px 34px -24px rgba(4, 24, 21, 0.55);
+}
+
+.nurse-holo {
+  position: absolute;
+  inset: 0;
+}
+
+/* 底部留出状态文字的位置，人物不要贴着边缘被裁掉 */
+.nurse-holo :deep(.holo-slot) {
+  inset: 7% 6% 17%;
+}
+
+.nurse-twin {
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: linear-gradient(180deg, #000 86%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 86%, transparent 100%);
+}
+
+/* 图片方案自带统一构图（脚底在 94%），再叠渐隐会切掉鞋，取消遮罩 */
+.nurse-twin.is-image {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* 形象方案切换：卡片内居中的胶囊控件 */
+.nurse-switch-row {
+  display: flex;
+  justify-content: center;
+  margin: 2px 0 10px;
+}
+
+.nurse-stage-state {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-size: 12px;
+  color: #0f766e;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(15, 118, 110, 0.14);
+  pointer-events: none;
+}
+
+.nurse-hero .nurse-quick {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.nurse-hero .quick-chip {
+  position: absolute;
+  width: min(128px, 36%);
+  min-height: 44px;
+  pointer-events: auto;
+  box-shadow: 0 10px 22px -14px rgba(4, 24, 21, 0.8);
 }
 
 .nurse-quick {

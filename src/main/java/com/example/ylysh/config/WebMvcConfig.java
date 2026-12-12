@@ -33,6 +33,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
             "/api/auth/login",
             "/api/auth/register",
             "/api/auth/elder/login",
+            "/api/auth/elder/register",
+            "/api/auth/elder/demo-login",
             "/api/community/auth/login",
             "/api/admin/auth/login",
             // SSE 使用 EventSource，无法自定义请求头，改由接口内部校验一次性订阅票据

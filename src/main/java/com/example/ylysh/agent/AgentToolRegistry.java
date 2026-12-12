@@ -35,6 +35,8 @@ import com.example.ylysh.service.NotificationService;
 import com.example.ylysh.service.RiskScoringService;
 import com.example.ylysh.service.VitalRules;
 import com.example.ylysh.service.VoiceRecordService;
+import com.example.ylysh.service.knowledge.KnowledgeChunk;
+import com.example.ylysh.service.knowledge.graph.GraphRetriever;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -87,6 +89,8 @@ public class AgentToolRegistry {
     private final RiskScoringService riskScoringService;
     private final AuditLogService auditLogService;
     private final CareKnowledgeService careKnowledgeService;
+    /** 图谱检索：为 knowledge.search 补充跨条目关联与多跳证据 */
+    private final GraphRetriever graphRetriever;
     private final LocationService locationService;
     private final IotDeviceService iotDeviceService;
     private final EvidenceVerificationService evidenceVerificationService;
@@ -114,6 +118,7 @@ public class AgentToolRegistry {
                              RiskScoringService riskScoringService,
                              AuditLogService auditLogService,
                              CareKnowledgeService careKnowledgeService,
+                             GraphRetriever graphRetriever,
                              LocationService locationService,
                              IotDeviceService iotDeviceService,
                              EvidenceVerificationService evidenceVerificationService,
@@ -135,6 +140,7 @@ public class AgentToolRegistry {
         this.riskScoringService = riskScoringService;
         this.auditLogService = auditLogService;
         this.careKnowledgeService = careKnowledgeService;
+        this.graphRetriever = graphRetriever;
         this.locationService = locationService;
         this.iotDeviceService = iotDeviceService;
         this.evidenceVerificationService = evidenceVerificationService;
@@ -634,7 +640,7 @@ public class AgentToolRegistry {
                 AgentFact.of("sosCount", "未处理呼救", total, "条", "当前", "未处理呼救条数"));
     }
 
-    /** 用药护理知识库检索：返回可引用的科普条目，避免模型自由发挥 */
+    /** 用药护理知识库检索：关键词命中 + 图谱关联，返回可引用的科普条目，避免模型自由发挥 */
     private Map<String, Object> knowledge(Map<String, Object> args) {
         String query = args.get("query") == null ? "" : String.valueOf(args.get("query"));
         String drug = args.get("drug") == null ? "" : String.valueOf(args.get("drug")).trim();
@@ -642,7 +648,18 @@ public class AgentToolRegistry {
             // 模型分别传了药品名与问题：合并成一次检索，避免只按药名召回不到"怎么吃"这类条目
             query = query.isBlank() ? drug : query + " " + drug;
         }
-        List<Map<String, Object>> hits = careKnowledgeService.search(query, 3);
+        List<Map<String, Object>> hits = new ArrayList<>(careKnowledgeService.search(query, 3));
+        GraphRetriever.Result graph = searchKnowledgeGraph(query);
+        boolean rewritten = false;
+        if (hits.isEmpty() && !graph.empty()) {
+            // 空命中时用图谱种子做一次确定性改写重试（不额外调模型），仍为空则如实返回未收录
+            String expanded = graph.expandedQuery(query);
+            if (!expanded.isBlank() && !expanded.equals(query)) {
+                hits = new ArrayList<>(careKnowledgeService.search(expanded, 3));
+                rewritten = !hits.isEmpty();
+            }
+        }
+        hits = mergeGraphHits(hits, graph, 3);
         // 三级响应：precise 直接引用；related 提示"不完全匹配"；unknown 记录缺口并给关联问题
         String tier = careKnowledgeService.tierOf(hits);
         List<String> related = careKnowledgeService.relatedQuestions(query, hits, 3);
@@ -652,6 +669,16 @@ public class AgentToolRegistry {
         data.put("tier", tier);
         data.put("hits", hits);
         data.put("relatedQuestions", related);
+        data.put("entities", graph.seedNames());
+        data.put("relations", graphRelations(graph));
+        data.put("paths", graphPaths(graph));
+        Map<String, Object> retrieval = new LinkedHashMap<>();
+        retrieval.put("decision", hits.isEmpty() ? "INSUFFICIENT" : "RETRIEVE");
+        retrieval.put("attempts", rewritten ? 2 : 1);
+        retrieval.put("rewritten", rewritten);
+        retrieval.put("graphUsed", !graph.empty());
+        retrieval.put("duplicateAvoided", false);
+        data.put("retrieval", retrieval);
         if (hits.isEmpty()) {
             String summary = "知识库暂未收录与「" + query + "」相关的内容，建议咨询医生或药师。";
             if (!related.isEmpty()) {
@@ -679,8 +706,143 @@ public class AgentToolRegistry {
         data.put("citations", citations);
         String prefix = "related".equals(tier)
                 ? "没有完全匹配的条目，以下是相关参考：" : "知识库命中 " + hits.size() + " 条：";
-        return result(prefix + String.join(" ", parts)
-                + "（以上为健康科普，具体请遵医嘱）", data);
+        String summary = prefix + String.join(" ", parts)
+                + "（以上为健康科普，具体请遵医嘱）";
+        String association = associationLine(graph);
+        if (!association.isEmpty()) {
+            // 只追加一行链路，让模型能用上多跳证据，又不把整张图塞进上下文
+            summary += " " + association;
+        }
+        return result(summary, data);
+    }
+
+    private GraphRetriever.Result searchKnowledgeGraph(String query) {
+        try {
+            GraphRetriever.Result result = graphRetriever == null
+                    ? GraphRetriever.Result.EMPTY : graphRetriever.search(query, 3);
+            return result == null ? GraphRetriever.Result.EMPTY : result;
+        } catch (Exception e) {
+            log.debug("图谱检索不可用，本次只用关键词：{}", e.getMessage());
+            return GraphRetriever.Result.EMPTY;
+        }
+    }
+
+    /** 图谱独有条目补进命中列表（最多 max 条），已在列表中的只保留关键词命中版本 */
+    private List<Map<String, Object>> mergeGraphHits(List<Map<String, Object>> hits,
+                                                     GraphRetriever.Result graph, int max) {
+        if (graph == null || graph.empty()) {
+            return hits;
+        }
+        List<Map<String, Object>> merged = new ArrayList<>(hits);
+        java.util.Set<String> titles = new java.util.LinkedHashSet<>();
+        for (Map<String, Object> hit : merged) {
+            titles.add(String.valueOf(hit.get("title")));
+        }
+        for (GraphRetriever.ScoredChunk scored : graph.chunks()) {
+            if (merged.size() >= max) {
+                break;
+            }
+            if (titles.add(scored.chunk().title())) {
+                merged.add(graphHit(scored));
+            }
+        }
+        return merged;
+    }
+
+    private Map<String, Object> graphHit(GraphRetriever.ScoredChunk scored) {
+        KnowledgeChunk chunk = scored.chunk();
+        Map<String, Object> hit = new LinkedHashMap<>();
+        hit.put("title", chunk.title());
+        hit.put("content", chunk.content());
+        hit.put("score", Math.round(scored.score() * 100) / 100.0);
+        hit.put("category", chunk.category());
+        hit.put("source", chunk.source());
+        hit.put("issuer", chunk.issuer());
+        hit.put("reviewedAt", chunk.reviewedAt());
+        hit.put("evidenceLevel", chunk.evidenceLevel());
+        hit.put("tags", chunk.tagsOrEmpty());
+        hit.put("stale", Boolean.FALSE);
+        hit.put("exact", Boolean.FALSE);
+        hit.put("fromGraph", Boolean.TRUE);
+        hit.put("entities", scored.matchedEntities());
+        hit.put("paths", graphPaths(scored.paths()));
+        Map<String, Object> citation = new LinkedHashMap<>();
+        citation.put("title", chunk.title());
+        citation.put("source", chunk.source());
+        citation.put("issuer", chunk.issuer());
+        citation.put("reviewedAt", chunk.reviewedAt());
+        citation.put("evidenceLevel", chunk.evidenceLevel());
+        citation.put("stale", Boolean.FALSE);
+        citation.put("chunkKey", chunk.key());
+        hit.put("citation", citation);
+        return hit;
+    }
+
+    private List<Map<String, Object>> graphRelations(GraphRetriever.Result graph) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if (graph == null || graph.empty()) {
+            return rows;
+        }
+        for (GraphRetriever.Relation relation : graph.relations()) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("from", relation.from());
+            row.put("relation", relation.relation());
+            row.put("to", relation.to());
+            row.put("weight", relation.weight());
+            row.put("chunkKey", relation.evidence().chunkKey());
+            row.put("snippet", relation.evidence().snippet());
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    private List<Map<String, Object>> graphPaths(GraphRetriever.Result graph) {
+        if (graph == null || graph.empty()) {
+            return List.of();
+        }
+        return graphPaths(graph.paths());
+    }
+
+    private List<Map<String, Object>> graphPaths(List<GraphRetriever.Path> paths) {
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (GraphRetriever.Path path : paths) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("seeds", path.seeds());
+            row.put("score", path.score());
+            row.put("complete", path.complete());
+            List<Map<String, Object>> steps = new ArrayList<>();
+            for (GraphRetriever.Step step : path.steps()) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("from", step.from());
+                item.put("relation", step.relation());
+                item.put("to", step.to());
+                item.put("snippet", step.evidence().snippet());
+                item.put("chunkKey", step.evidence().chunkKey());
+                item.put("chunkTitle", step.evidence().chunkTitle());
+                steps.add(item);
+            }
+            row.put("steps", steps);
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    /** 关联摘要：只取第一条完整链路的「种子—条目标题」，最多一行 */
+    private String associationLine(GraphRetriever.Result graph) {
+        if (graph == null || graph.empty()) {
+            return "";
+        }
+        for (GraphRetriever.Path path : graph.paths()) {
+            if (!path.complete() || path.steps().isEmpty()) {
+                continue;
+            }
+            GraphRetriever.Evidence evidence = path.steps().get(path.steps().size() - 1).evidence();
+            if (evidence == null || evidence.chunkTitle().isEmpty()) {
+                continue;
+            }
+            return "关联：" + String.join("—", path.seeds()) + "—《" + evidence.chunkTitle() + "》";
+        }
+        return "";
     }
 
     private Map<String, Object> createWorkOrder(Map<String, Object> args) {

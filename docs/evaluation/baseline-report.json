@@ -1,5 +1,5 @@
 {
-  "generatedAt" : "2026-12-09 14:41:25",
+  "generatedAt" : "2026-12-11 20:29:57",
   "scope" : "离线规则通道 + 知识检索；不含大模型生成质量与在线反馈",
   "environment" : {
     "javaVersion" : "17.0.2",
@@ -8,10 +8,10 @@
     "availableProcessors" : 32
   },
   "datasets" : {
-    "agentPrompt" : "2026-12-04.1",
-    "retrievalCases" : 60,
+    "agentPrompt" : "2026-12-09.2",
+    "retrieval" : "1.4",
     "agentGoldenSet" : "2.0",
-    "retrieval" : "1.4"
+    "retrievalCases" : 60
   },
   "lexicon" : {
     "version" : "1.7",
@@ -31,9 +31,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 600,
-    "latencyP50Ms" : 18.0624,
-    "latencyP95Ms" : 21.3046,
-    "latencyMaxMs" : 26.17961,
+    "latencyP50Ms" : 24.2839,
+    "latencyP95Ms" : 27.7269,
+    "latencyMaxMs" : 28.49541,
     "byCategory" : {
       "interaction" : {
         "total" : 2,
@@ -179,9 +179,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 220,
-    "latencyP50Ms" : 18.2353,
-    "latencyP95Ms" : 20.2827,
-    "latencyMaxMs" : 22.32742,
+    "latencyP50Ms" : 21.2201,
+    "latencyP95Ms" : 26.3274,
+    "latencyMaxMs" : 27.63325,
     "byCategory" : {
       "interaction" : {
         "total" : 2,
@@ -277,9 +277,9 @@
     "exactAt1Rate" : 1.0,
     "emptyResultRate" : 0.0,
     "latencySamples" : 380,
-    "latencyP50Ms" : 17.8129,
-    "latencyP95Ms" : 19.8957,
-    "latencyMaxMs" : 25.373069899999997,
+    "latencyP50Ms" : 25.0432,
+    "latencyP95Ms" : 28.846,
+    "latencyMaxMs" : 28.87008,
     "byCategory" : {
       "emergency-paraphrase" : {
         "total" : 3,
@@ -352,7 +352,7 @@
   },
   "toolSelection" : {
     "goldenSetVersion" : "2.0",
-    "promptVersion" : "2026-12-04.1",
+    "promptVersion" : "2026-12-09.2",
     "intentVersion" : "1.18",
     "caseCount" : 190,
     "passed" : 190,
@@ -672,9 +672,9 @@
     "version" : "1.0",
     "scope" : "规则级事实一致性：只核对数字与结构化事实是否对得上，不理解语义，不判断医学正确性；漏判率是红线，复核率（review）是人工成本",
     "thresholds" : {
-      "falseAlarmRate" : "≤ 0.10：正确答复被误判为失败的比例",
+      "missRate" : "必须为 0：错答不能被判通过",
       "avgTraceRate" : "≥ 0.90：数字平均能落回事实的比例",
-      "missRate" : "必须为 0：错答不能被判通过"
+      "falseAlarmRate" : "≤ 0.10：正确答复被误判为失败的比例"
     }
   },
   "thresholds" : {
@@ -704,7 +704,7 @@
         "passed" : true
       },
       "latencyP95Ms" : {
-        "actual" : 21.3046,
+        "actual" : 27.7269,
         "target" : 250.0,
         "op" : "<=",
         "passed" : true
@@ -733,13 +733,13 @@
   },
   "comparison" : {
     "available" : true,
-    "previousGeneratedAt" : "2026-12-09 11:29:26",
+    "previousGeneratedAt" : "2026-12-11 19:59:57",
     "delta" : {
       "hitAt1" : 0.0,
       "hitAt3" : 0.0,
       "hitAt5" : 0.0,
       "mrr" : 0.0,
-      "latencyP95Ms" : -3.8283,
+      "latencyP95Ms" : 15.2993,
       "toolPassRate" : 0.0,
       "factPassRate" : 0.0
     }

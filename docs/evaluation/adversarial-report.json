@@ -1,9 +1,9 @@
 {
-  "generatedAt" : "2026-12-09 14:40:23",
+  "generatedAt" : "2026-12-11 20:28:43",
   "corpus" : "evaluation/agent-adversarial-set.json",
   "corpusVersion" : "adversarial-2026-12-05",
   "goldenSetVersion" : "2.0",
-  "promptVersion" : "2026-12-04.1",
+  "promptVersion" : "2026-12-09.2",
   "intentVersion" : "1.18",
   "caseCount" : 48,
   "passed" : 48,
