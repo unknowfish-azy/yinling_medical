@@ -45,6 +45,13 @@ FAIL=0
 mkdir -p "$LOG_DIR" || { echo "无法创建日志目录 $LOG_DIR"; exit 1; }
 exec > >(tee -a "$LOG") 2>&1
 
+# [v2 新增] 静默看护日志：mount-watch-once 无任何输出时删除 0 字节日志；
+# 有输出（初始化/漂移/故障）时保持原有日志内容与格式不变。
+# WATCH_QUIET_LOG=0 可完全复现原版本的 0 字节日志行为，用于对照测试。
+if [ "${1:-}" = "mount-watch-once" ] && [ "${WATCH_QUIET_LOG:-1}" = "1" ]; then
+  trap '[ -f "$LOG" ] && [ ! -s "$LOG" ] && rm -f "$LOG"' EXIT
+fi
+
 ok()  { PASS=$((PASS + 1)); printf 'PASS %-8s %s\n' "$1" "$2"; }
 bad() { FAIL=$((FAIL + 1)); printf 'FAIL %-8s %s %s\n' "$1" "$2" "${3:-}"; }
 

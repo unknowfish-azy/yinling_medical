@@ -1,0 +1,13 @@
+[Unit]
+Description=Yinling web bind mount watchdog v2 (quiet log, journal output)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/yinling/r1_deploy_v2.sh mount-watch-once
+StandardOutput=journal
+StandardError=journal
+
+# 与原单元并行对照时，同一时刻只应有一个 timer 处于 active，
+# 避免两轮采样同时重建。默认不 enable，按需 systemctl start 测试。

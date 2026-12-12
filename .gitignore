@@ -82,3 +82,17 @@ scripts/rag/reports/
 
 # 数据库保护守卫脚本入库（r1_deploy.sh 前置检查 P01 要求与其同目录，避免每次部署临时复制）
 !.deploy/server/db_guard.sh
+
+# 部署资产入库（仅文本/配置/SQL/看护单元；Maven 工具链与大体积归档仍按原规则忽略）
+!.deploy/README.md
+!.deploy/setup_registry.sh
+!.deploy/setup_server.sh
+!.deploy/test_mirrors.sh
+!.deploy/server/sql/
+!.deploy/server/sql/**
+!.deploy/server/demo/
+!.deploy/server/demo/**
+!.deploy/server/web/
+!.deploy/server/web/**
+!.deploy/server/yinling-mount-watch-v2.service
+!.deploy/server/yinling-mount-watch-v2.timer

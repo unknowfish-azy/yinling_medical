@@ -1,0 +1,11 @@
+[Unit]
+Description=Run yinling web bind mount watchdog v2 every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+Unit=yinling-mount-watch-v2.service
+
+[Install]
+WantedBy=timers.target
