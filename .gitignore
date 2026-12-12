@@ -79,3 +79,6 @@ scripts/rag/reports/
 # Compose 编排文件纳入版本管理（部署与本地编排需可追溯；仅放行 compose 文件本身）
 # 注意：本节为追加例外，不改动上方任何既有忽略规则
 !.deploy/server/docker-compose.yml
+
+# 数据库保护守卫脚本入库（r1_deploy.sh 前置检查 P01 要求与其同目录，避免每次部署临时复制）
+!.deploy/server/db_guard.sh
