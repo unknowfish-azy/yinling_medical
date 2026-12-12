@@ -1,0 +1,499 @@
+{
+  "joints": {
+    "hip": 0.8,
+    "spine": 0.92,
+    "chest": 1.06,
+    "neck": 1.22,
+    "head": 1.285,
+    "head_top": 1.62,
+    "shoulder_z": 1.235,
+    "elbow_z": 0.965,
+    "wrist_z": 0.725,
+    "hand_end": 0.632,
+    "shoulder_x": 0.065,
+    "arm_x": 0.172,
+    "elbow_x": 0.205,
+    "wrist_x": 0.222,
+    "hand_x": 0.226,
+    "leg_hip_z": 0.795,
+    "knee_z": 0.42,
+    "ankle_z": 0.1,
+    "leg_x": 0.1,
+    "jaw_z": 1.4,
+    "eye_z": 1.478,
+    "eye_x": 0.062
+  },
+  "bones": [
+    "root",
+    "hips",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "jaw",
+    "leftEye",
+    "rightEye",
+    "leftShoulder",
+    "leftUpperArm",
+    "leftLowerArm",
+    "leftHand",
+    "rightShoulder",
+    "rightUpperArm",
+    "rightLowerArm",
+    "rightHand",
+    "leftUpperLeg",
+    "leftLowerLeg",
+    "leftFoot",
+    "leftToes",
+    "rightUpperLeg",
+    "rightLowerLeg",
+    "rightFoot",
+    "rightToes"
+  ],
+  "parts": [
+    {
+      "kind": "head_skin",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "head",
+        "neck"
+      ],
+      "bbox_z": [
+        1.263,
+        1.625
+      ]
+    },
+    {
+      "kind": "neck_skin",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "chest",
+        "head",
+        "neck"
+      ],
+      "bbox_z": [
+        1.183,
+        1.342
+      ]
+    },
+    {
+      "kind": "head_skin",
+      "side": "left",
+      "verts": 178,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.4,
+        1.487
+      ]
+    },
+    {
+      "kind": "head_skin",
+      "side": "right",
+      "verts": 178,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.4,
+        1.487
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "left",
+      "verts": 178,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.445,
+        1.515
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "right",
+      "verts": 178,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.445,
+        1.515
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "left",
+      "verts": 86,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.464,
+        1.496
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "right",
+      "verts": 86,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.464,
+        1.496
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "left",
+      "verts": 178,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.37,
+        1.425
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "right",
+      "verts": 178,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.37,
+        1.425
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "left",
+      "verts": 86,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.516,
+        1.54
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "right",
+      "verts": 86,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.516,
+        1.54
+      ]
+    },
+    {
+      "kind": "head_skin",
+      "side": "left",
+      "verts": 178,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.395,
+        1.47
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "left",
+      "verts": 178,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.348,
+        1.395
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "left",
+      "verts": 224,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.476,
+        1.484
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "right",
+      "verts": 224,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.476,
+        1.484
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "right",
+      "verts": 40,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.476,
+        1.484
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "left",
+      "verts": 40,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.468,
+        1.507
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "right",
+      "verts": 40,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.468,
+        1.507
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.302,
+        1.65
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.487,
+        1.618
+      ]
+    },
+    {
+      "kind": "head",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "head"
+      ],
+      "bbox_z": [
+        1.437,
+        1.582
+      ]
+    },
+    {
+      "kind": "torso",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "chest",
+        "hips",
+        "neck",
+        "spine"
+      ],
+      "bbox_z": [
+        0.726,
+        1.263
+      ]
+    },
+    {
+      "kind": "torso",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "chest",
+        "hips",
+        "neck",
+        "spine"
+      ],
+      "bbox_z": [
+        0.82,
+        1.255
+      ]
+    },
+    {
+      "kind": "sleeve",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "chest",
+        "leftHand",
+        "leftLowerArm",
+        "leftUpperArm"
+      ],
+      "bbox_z": [
+        0.718,
+        1.212
+      ]
+    },
+    {
+      "kind": "sleeve",
+      "side": "right",
+      "verts": 362,
+      "bones": [
+        "chest",
+        "rightHand",
+        "rightLowerArm",
+        "rightUpperArm"
+      ],
+      "bbox_z": [
+        0.718,
+        1.212
+      ]
+    },
+    {
+      "kind": "hand",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "leftHand",
+        "leftLowerArm"
+      ],
+      "bbox_z": [
+        0.631,
+        0.762
+      ]
+    },
+    {
+      "kind": "hand",
+      "side": "right",
+      "verts": 362,
+      "bones": [
+        "rightHand",
+        "rightLowerArm"
+      ],
+      "bbox_z": [
+        0.631,
+        0.762
+      ]
+    },
+    {
+      "kind": "pelvis",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "hips",
+        "leftUpperLeg"
+      ],
+      "bbox_z": [
+        0.631,
+        0.863
+      ]
+    },
+    {
+      "kind": "leg",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "leftFoot",
+        "leftLowerLeg",
+        "leftUpperLeg"
+      ],
+      "bbox_z": [
+        0.007,
+        0.704
+      ]
+    },
+    {
+      "kind": "leg",
+      "side": "right",
+      "verts": 362,
+      "bones": [
+        "rightFoot",
+        "rightLowerLeg",
+        "rightUpperLeg"
+      ],
+      "bbox_z": [
+        0.007,
+        0.704
+      ]
+    },
+    {
+      "kind": "foot",
+      "side": "left",
+      "verts": 362,
+      "bones": [
+        "leftFoot",
+        "leftToes"
+      ],
+      "bbox_z": [
+        0.0,
+        0.131
+      ]
+    },
+    {
+      "kind": "foot",
+      "side": "right",
+      "verts": 362,
+      "bones": [
+        "rightFoot",
+        "rightToes"
+      ],
+      "bbox_z": [
+        0.0,
+        0.131
+      ]
+    }
+  ],
+  "weights": {
+    "vertices": 8128,
+    "unweighted": 0,
+    "invalid_sum": 0,
+    "max_influences": 2,
+    "sum_min": 1.0,
+    "sum_max": 1.0,
+    "sum_avg": 1.0
+  },
+  "actions": [
+    "Blink",
+    "Concerned",
+    "Gentle_Smile",
+    "Greet",
+    "Idle_Breathing",
+    "Listen",
+    "Nod",
+    "Remind",
+    "Speak",
+    "Think"
+  ],
+  "glb": "E:\\ICT\\Medical\\lingxi-digital-human\\blender\\working\\export\\DH_ElderFemale_rigged.glb",
+  "glb_bytes": 3088252,
+  "blend": "E:\\ICT\\Medical\\lingxi-digital-human\\blender\\working\\DH_ElderFemale_rigged.blend"
+}

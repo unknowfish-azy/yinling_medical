@@ -1,0 +1,688 @@
+{
+  "schema": "lingxi.guardianTwin.release.v1",
+  "releaseId": "1.0.0-20261211-174001",
+  "version": "1.0.0",
+  "status": "released",
+  "createdAt": "2026-12-11T17:40:01",
+  "completedAt": "2026-12-11T17:40:43",
+  "operator": "33908",
+  "host": "HL",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "channelIndex": {
+    "status": "confirmed",
+    "resolver": "index",
+    "report": {
+      "resolver": "index",
+      "basis": "mesh.extras.targetNames 的数组位置 + channelIndex.order/map（固定下标契约）",
+      "scope": "perMesh",
+      "indexMap": {
+        "Mouth_Open": 0,
+        "Mouth_Wide": 1,
+        "Mouth_O": 2,
+        "Mouth_Close": 3,
+        "Jaw_Open": 4,
+        "Smile": 5,
+        "Cheek_Raise": 6,
+        "Blink_Both": 7,
+        "Blink_L": 8,
+        "Brow_Raise_L": 9,
+        "Brow_Raise_R": 10,
+        "Brow_Frown": 11
+      },
+      "required": [
+        "Mouth_Open",
+        "Mouth_Wide",
+        "Mouth_O",
+        "Mouth_Close",
+        "Jaw_Open",
+        "Smile",
+        "Cheek_Raise",
+        "Blink_Both",
+        "Blink_L",
+        "Brow_Raise_L",
+        "Brow_Raise_R",
+        "Brow_Frown"
+      ],
+      "channels": [
+        {
+          "key": "Mouth_Open",
+          "mesh": "Body_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Body_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Body_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Body_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Body_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Body_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Body_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Body_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Body_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Body_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Body_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Body_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "Eye_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Eye_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Eye_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Eye_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Eye_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Eye_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Eye_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Eye_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Eye_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Eye_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Eye_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Eye_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "EyeAO_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "EyeAO_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "EyeAO_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "EyeAO_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "EyeAO_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "EyeAO_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "EyeAO_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "EyeAO_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "EyeAO_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "EyeAO_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "EyeAO_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "EyeAO_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "Eyelash_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Eyelash_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Eyelash_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Eyelash_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Eyelash_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Eyelash_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Eyelash_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Eyelash_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Eyelash_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Eyelash_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Eyelash_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Eyelash_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "Head_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Head_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Head_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Head_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Head_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Head_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Head_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Head_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Head_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Head_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Head_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Head_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "Teeth_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Teeth_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Teeth_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Teeth_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Teeth_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Teeth_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Teeth_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Teeth_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Teeth_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Teeth_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Teeth_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Teeth_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "Tongue_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Tongue_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Tongue_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Tongue_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Tongue_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Tongue_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Tongue_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Tongue_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Tongue_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Tongue_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Tongue_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Tongue_Mesh",
+          "index": 11
+        }
+      ],
+      "missing": [],
+      "absentOptional": [
+        "Blink_R",
+        "Eye_Look_In",
+        "Eye_Look_Out"
+      ],
+      "clips": {
+        "expected": [
+          "Idle_Breathing",
+          "Listen",
+          "Think",
+          "Speak",
+          "Greet",
+          "Gentle_Smile",
+          "Concerned",
+          "Nod",
+          "Remind",
+          "Blink"
+        ],
+        "found": [
+          "Blink",
+          "Concerned",
+          "Gentle_Smile",
+          "Greet",
+          "Idle_Breathing",
+          "Listen",
+          "Nod",
+          "Remind",
+          "Speak",
+          "Think"
+        ],
+        "missing": []
+      },
+      "meshes": {
+        "Body_Mesh": 12,
+        "Eye_Mesh": 12,
+        "EyeAO_Mesh": 12,
+        "Eyelash_Mesh": 12,
+        "Head_Mesh": 12,
+        "Teeth_Mesh": 12,
+        "Tongue_Mesh": 12
+      },
+      "morphKeyCount": 12,
+      "warnings": [
+        "可选形态键未导出：['Blink_R', 'Eye_Look_In', 'Eye_Look_Out']"
+      ],
+      "problems": [],
+      "status": "confirmed"
+    }
+  },
+  "paths": {
+    "sourceModel": "E:\\ICT\\research\\TalkingHead\\avatars\\avaturn.glb",
+    "inputModel": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.glb",
+    "manifest": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.manifest.json",
+    "poseLibrary": "E:\\ICT\\Medical\\digital-human\\tools\\pose-library.template.json",
+    "outDir": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig",
+    "releaseDir": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\releases",
+    "publishDir": "E:\\ICT\\Medical\\ylysh-web\\public\\digital-human\\solution-b"
+  },
+  "export": {
+    "morphNormals": false,
+    "keepSourceMorphs": false,
+    "imageFormat": "AUTO",
+    "imageQuality": 100
+  },
+  "inputs": [
+    {
+      "role": "上游 P1 产物",
+      "name": "guardian-b.glb",
+      "path": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.glb",
+      "size": 5787016,
+      "sha256": "58011bdf08257154bc89a4281b83ff85ff9d942e28720e6c34f7fc7509c706b2"
+    },
+    {
+      "role": "关键姿势表",
+      "name": "pose-library.template.json",
+      "path": "E:\\ICT\\Medical\\digital-human\\tools\\pose-library.template.json",
+      "size": 17877,
+      "sha256": "908607335764458a2f548fff2cb6b9456ed4959d9d93e301ec52379b7dcf75e3"
+    }
+  ],
+  "outputs": [
+    {
+      "role": "发布包·模型",
+      "name": "guardian-b.glb",
+      "path": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\releases\\1.0.0-20261211-174001\\package\\guardian-b.glb",
+      "size": 5787272,
+      "sha256": "1ea6a90720e79684bf071ab2be47d7ef2b76dfe9c4de4ec7cdc87e1a5f684660"
+    },
+    {
+      "role": "发布包·清单",
+      "name": "guardian-b.manifest.json",
+      "path": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\releases\\1.0.0-20261211-174001\\package\\guardian-b.manifest.json",
+      "size": 3272,
+      "sha256": "67bc7284fdbb666ed6ba87c3607438840b46eb4bf6e7aae1edeaf44dfa041def"
+    },
+    {
+      "role": "发布包·版本标记",
+      "name": "version.txt",
+      "path": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\releases\\1.0.0-20261211-174001\\package\\version.txt",
+      "size": 7,
+      "sha256": "4ca8bbd3c595ee306226c6996b32b8d47a900217c55a7ed0cfc868ee444f34f1"
+    }
+  ],
+  "gates": [
+    {
+      "name": "G1 产物齐备",
+      "passed": true,
+      "detail": "guardian-b.glb + guardian-b.manifest.json"
+    },
+    {
+      "name": "G1b 产物稳定",
+      "passed": true,
+      "detail": "SHA256 复算一致（无并发写入）"
+    },
+    {
+      "name": "G2 形态键契约",
+      "passed": true,
+      "detail": "必需 12 个 / GLB 实有 12 个"
+    },
+    {
+      "name": "G3 动画契约",
+      "passed": true,
+      "detail": "契约 10 段 / GLB 实有 10 段"
+    },
+    {
+      "name": "G4 形态键法线通道",
+      "passed": true,
+      "detail": "未导出 NORMAL/TANGENT 形变通道"
+    },
+    {
+      "name": "G5 体积门禁",
+      "passed": true,
+      "detail": "5.52MB / 上限 9.00MB"
+    },
+    {
+      "name": "G6 manifest 同步",
+      "passed": true,
+      "detail": "stats.bytes=5787272 / 实际 5787272"
+    },
+    {
+      "name": "G7 manifest 形态键",
+      "passed": true,
+      "detail": "manifest 12 个 / GLB 12 个"
+    }
+  ],
+  "steps": [
+    {
+      "stage": "build",
+      "cmd": [
+        "E:\\Tools\\Blender\\blender-5.3.0-windows-x64\\blender.exe",
+        "--background",
+        "--python",
+        "E:\\ICT\\Medical\\digital-human\\tools\\42_anim_avaturn.py",
+        "--",
+        "--phase",
+        "p2",
+        "--model",
+        "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.glb",
+        "--out",
+        "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig",
+        "--version",
+        "1.0.0",
+        "--image-format",
+        "AUTO",
+        "--image-quality",
+        "100",
+        "--pose-library",
+        "E:\\ICT\\Medical\\digital-human\\tools\\pose-library.template.json"
+      ],
+      "exitCode": 0,
+      "durationSec": 36.92,
+      "stdout": "BlenderMCP addon registered\n[dhb] INFO 姿势表校验通过：48 条关键姿势 / 10 段 clip\n[dhb] INFO 姿势表载入（标准格式）：10 段动作\nBlenderMCP addon unregistered\n17:40:03 | INFO: Data are loaded, start creating Blender stuff\n17:40:03 | INFO: Blender create Mesh node avaturn_hair_0\n17:40:03 | INFO: Blender create Mesh node avaturn_hair_1\n17:40:03 | INFO: Blender create Mesh node avaturn_look_0\n17:40:03 | INFO: Blender create Mesh node avaturn_shoes_0\n17:40:03 | INFO: Blender create Mesh node Body_Mesh\n17:40:03 | INFO: Blender create Mesh node Eye_Mesh\n17:40:03 | INFO: Blender create Mesh node EyeAO_Mesh\n17:40:03 | INFO: Blender create Mesh node Eyelash_Mesh\n17:40:03 | INFO: Blender create Mesh node Head_Mesh\n17:40:03 | INFO: Blender create Mesh node Teeth_Mesh\n17:40:03 | INFO: Blender create Mesh node Tongue_Mesh\n17:40:03 | INFO: glTF import finished in 0.57s\n[dhb] INFO 导入 guardian-b.glb，对象数 27\n[dhb] INFO P2 场景就绪：armature=Armature meshes=11 fps=24\n[dhb] INFO 形态键目标网格：['Body_Mesh.002', 'Eye_Mesh.002', 'Eyelash_Mesh.002', 'Head_Mesh.002', 'Teeth_Mesh.002', 'Tongue_Mesh.002']\n[dhb] INFO 形态键：新增 0、已存在 72\n[dhb] INFO 形态键目标网格：['Body_Mesh.002', 'Eye_Mesh.002', 'Eyelash_Mesh.002', 'Head_Mesh.002', 'Teeth_Mesh.002', 'Tongue_Mesh.002']\n[dhb] INFO 形态键形变完成：Body_Mesh.002/Jaw_Open\n[dhb] INFO 形态键形变完成：Eye_Mesh.002/Smile\n[dhb] INFO 形态键形变完成：Eye_Mesh.002/Cheek_Raise\n[dhb] INFO 形态键形变完成：Eye_Mesh.002/Blink_Both\n[dhb] INFO 形态键形变完成：Eye_Mesh.002/Blink_L\n[dhb] INFO 形态键形变完成：Eye_Mesh.002/Brow_Raise_L\n[dhb] INFO 形态键形变完成：Eye_Mesh.002/Brow_Raise_R\n[dhb] INFO 形态键形变完成：Eye_Mesh.002/Brow_Frown\n[dhb] INFO 形态键形变完成：Eyelash_Mesh.002/Brow_Raise_L\n[dhb] INFO 形态键形变完成：Eyelash_Mesh.002/Brow_Raise_R\n[dhb] INFO 形态键形变完成：Eyelash_Mesh.002/Brow_Frown\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Mouth_Open\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Jaw_Open\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Mouth_Wide\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Mouth_O\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Mouth_Close\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Smile\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Cheek_Raise\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Blink_Both\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Blink_L\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Brow_Raise_L\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Brow_Raise_R\n[dhb] INFO 形态键形变完成：Head_Mesh.002/Brow_Frown\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Mouth_Open\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Jaw_Open\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Mouth_Wide\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Mouth_O\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Mouth_Close\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Smile\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Cheek_Raise\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Blink_Both\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Blink_L\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Brow_Raise_L\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Brow_Raise_R\n[dhb] INFO 形态键形变完成：Teeth_Mesh.002/Brow_Frown\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Mouth_Open\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Jaw_Open\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Mouth_Wide\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Mouth_O\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Mouth_Close\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Smile\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Cheek_Raise\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Blink_Both\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Blink_L\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Brow_Raise_L\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Brow_Raise_R\n[dhb] INFO 形态键形变完成：Tongue_Mesh.002/Brow_Frown\n[dhb] INFO 形态键形变来源统计：{'Mouth_Open': {'skip': 3, 'procedural': 3}, 'Jaw_Open': {'procedural': 4, 'skip': 2}, 'Mouth_Wide': {'skip': 3, 'procedural': 3}, 'Mouth_O': {'skip': 3, 'procedural': 3}, 'Mouth_Close': {'skip': 3, 'procedural': 3}, 'Smile': {'skip': 2, 'procedural': 4}, 'Cheek_Raise': {'skip': 2, 'procedural': 4}, 'Blink_Both': {'skip': 2, 'procedural': 4}, 'Blink_L': {'skip': 2, 'procedural': 4}, 'Brow_Raise_L': {'skip': 1, 'procedural': 5}, 'Brow_Raise_R': {'skip': 1, 'procedural': 5}, 'Brow_Frown': {'skip': 1, 'procedural': 5}}\n[dhb] INFO 形态键目标网格：['Body_Mesh.002', 'Eye_Mesh.002', 'Eyelash_Mesh.002', 'Head_Mesh.002', 'Teeth_Mesh.002', 'Tongue_Mesh.002']\n[dhb] INFO 形态键裁剪：移除源通道 0 个，保留 ['Basis', 'Blink_Both', 'Blink_L', 'Blink_R', 'Brow_Frown', 'Brow_Raise_L', 'Brow_Raise_R', 'Cheek_Raise', 'Eye_Look_In', 'Eye_Look_Out', 'Jaw_Open', 'Mouth_Close', 'Mouth_O', 'Mouth_Open', 'Mouth_Wide', 'Smile']\n[dhb] INFO 动作准备完成：fps=24，目标片段 10 段\n[dhb] INFO 循环闭合：Idle_Breathing 首帧 1 → 末帧 121\n[dhb] INFO 片段完成：Idle_Breathing（5 帧关键姿势，形态键通道 0）\n[dhb] INFO 循环闭合：Listen 首帧 1 → 末帧 91\n[dhb] INFO 片段完成：Listen（4 帧关键姿势，形态键通道 2）\n[dhb] INFO 循环闭合：Think 首帧 1 → 末帧 121\n[dhb] INFO 片段完成：Think（4 帧关键姿势，形态键通道 2）\n[dhb] INFO 循环闭合：Speak 首帧 1 → 末帧 91\n[dhb] INFO 片段完成：Speak（7 帧关键姿势，形态键通道 5）\n[dhb] INFO 片段完成：Greet（5 帧关键姿势，形态键通道 2）\n[dhb] INFO 循环闭合：Gentle_Smile 首帧 1 → 末帧 121\n[dhb] INFO 片段完成：Gentle_Smile（5 帧关键姿势，形态键通道 2）\n[dhb] INFO 循环闭合：Concerned 首帧 1 → 末帧 91\n[dhb] INFO 片段完成：Concerned（4 帧关键姿势，形态键通道 4）\n[dhb] INFO 片段完成：Nod（5 帧关键姿势，形态键通道 1）\n[dhb] INFO 片段完成：Remind（5 帧关键姿势，形态键通道 3）\n[dhb] INFO 片段完成：Blink（4 帧关键姿势，形态键通道 3）\n[dhb] INFO 形态键目标网格：['Body_Mesh.002', 'Eye_Mesh.002', 'Eyelash_Mesh.002', 'Head_Mesh.002', 'Teeth_Mesh.002', 'Tongue_Mesh.002']\nINFO Draco is available, use library at E:\\Tools\\Blender\\blender-5.3.0-windows-x64\\blender.shared\\bf_intern_draco_bridge.dll\nINFO MeshOptimizer is available, use library at E:\\Tools\\Blender\\blender-5.3.0-windows-x64\\blender.shared\\bf_intern_meshopt_bridge.dll\n17:40:04 | INFO: Starting glTF 2.0 export\n17:40:04 | INFO: Extracting primitive: avaturn_hair_0\n17:40:04 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:04 | INFO: Primitives created: 1\n17:40:04 | INFO: Extracting primitive: avaturn_hair_1\n17:40:04 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:04 | INFO: Primitives created: 1\n17:40:04 | INFO: Extracting primitive: avaturn_look_0\n17:40:04 | INFO: Occlusion and metal-roughness texture will be exported separately (use same-sized images if you want them combined)\n17:40:04 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:04 | INFO: Primitives created: 1\n17:40:04 | INFO: Extracting primitive: avaturn_shoes_0\n17:40:04 | INFO: Occlusion and metal-roughness texture will be exported separately (use same-sized images if you want them combined)\n17:40:04 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:04 | INFO: Primitives created: 1\n17:40:04 | INFO: Extracting primitive: Body_Mesh\n17:40:05 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:05 | INFO: Primitives created: 1\n17:40:05 | INFO: Extracting primitive: Eye_Mesh\n17:40:05 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:05 | INFO: Primitives created: 1\n17:40:05 | INFO: Extracting primitive: EyeAO_Mesh\n17:40:05 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:05 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:05 | INFO: Primitives created: 1\n17:40:05 | INFO: Extracting primitive: Eyelash_Mesh\n17:40:05 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:05 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:05 | INFO: Primitives created: 1\n17:40:05 | INFO: Extracting primitive: Head_Mesh\n17:40:05 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:05 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:05 | INFO: Primitives created: 1\n17:40:05 | INFO: Extracting primitive: Teeth_Mesh\n17:40:05 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:05 | INFO: Primitives created: 1\n17:40:05 | INFO: Extracting primitive: Tongue_Mesh\n17:40:05 | WARNING: More than one shader node tex image used for a texture. The resulting glTF sampler will behave like the first shader node tex image.\n17:40:05 | INFO: Primitives created: 1\n17:40:38 | INFO: Finished glTF 2.0 export in 33.91325378417969 s\n\n[dhb] INFO 导出 E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.glb（5.52 MB，image_format=AUTO quality=100 morph_normal=False）\n[dhb] INFO 写出 E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.manifest.json\nBlender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)\nP2_RESULT {\"passed\": true, \"built\": [\"Idle_Breathing\", \"Listen\", \"Think\", \"Speak\", \"Greet\", \"Gentle_Smile\", \"Concerned\", \"Nod\", \"Remind\", \"Blink\"], \"problems\": [], \"glb\": \"E:\\\\ICT\\\\Medical\\\\digital-human\\\\out\\\\solution-b-rig\\\\guardian-b.glb\", \"prunedMorphKeys\": 0}\n",
+      "stderr": ""
+    },
+    {
+      "stage": "repack",
+      "cmd": [
+        "C:\\Users\\33908\\AppData\\Local\\Programs\\Python\\Python314\\python.exe",
+        "E:\\ICT\\Medical\\digital-human\\tools\\png_lossless.py",
+        "--glb",
+        "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.glb",
+        "--out",
+        "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.glb"
+      ],
+      "exitCode": 0,
+      "durationSec": 2.47,
+      "stdout": "\nGLB: guardian-b.glb → guardian-b.glb\n贴图                       尺寸          颜色             优化前       优化后       节省\nImage_17                 1024x1024   RGBA        1.01MB    1.01MB     0.0%\nImage_5                  512x512     RGBA       173.8KB   173.8KB     0.0%\nImage_8                  512x512     RGBA        86.8KB    86.8KB     0.0%\nImage_7                  512x512     RGBA       100.4KB   100.4KB     0.0%\nImage_11                 1024x1024   RGB        901.2KB   901.2KB     0.0%\nImage_15                 256x256     RGBA        81.1KB    81.1KB     0.0%\nImage_14                 256x256     RGBA        69.0KB    69.0KB     0.0%\n\nPNG 贴图合计：2.39MB → 2.39MB（节省 0.0KB）\n整个 GLB：5.52MB → 5.52MB（0.0%）\nbufferView：434 → 434（丢弃未引用 0 个，回收 0.0KB）；几何/动画视图字节不变校验通过\n\n[PASS] 贴图像素无损、几何数据未改动。\n",
+      "stderr": ""
+    },
+    {
+      "stage": "verify-png",
+      "cmd": [
+        "C:\\Users\\33908\\AppData\\Local\\Programs\\Python\\Python314\\python.exe",
+        "E:\\ICT\\Medical\\digital-human\\tools\\png_lossless.py",
+        "--verify-glb",
+        "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.glb"
+      ],
+      "exitCode": 0,
+      "durationSec": 2.18,
+      "stdout": "GLB: E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.glb（5.52MB，贴图 27 张）\n  [00] Image_18               image/jpeg    144.7KB  （非 PNG，保持原样）\n  [01] Image_17               image/png      1.01MB RGBA     可省     0.0KB \n  [02] Image_25               image/jpeg    162.7KB  （非 PNG，保持原样）\n  [03] Image_26               image/jpeg     40.3KB  （非 PNG，保持原样）\n  [04] Image_24               image/jpeg     37.0KB  （非 PNG，保持原样）\n  [05] Image_23               image/jpeg    106.7KB  （非 PNG，保持原样）\n  [06] Image_21               image/jpeg    159.9KB  （非 PNG，保持原样）\n  [07] Image_22               image/jpeg     48.0KB  （非 PNG，保持原样）\n  [08] Image_20               image/jpeg    192.3KB  （非 PNG，保持原样）\n  [09] Image_19               image/jpeg    177.8KB  （非 PNG，保持原样）\n  [10] Image_2                image/jpeg     44.2KB  （非 PNG，保持原样）\n  [11] Image_1                image/jpeg    118.5KB  （非 PNG，保持原样）\n  [12] Image_0                image/jpeg     18.0KB  （非 PNG，保持原样）\n  [13] Image_5                image/png     173.8KB RGBA     可省     0.0KB \n  [14] Image_4                image/jpeg     65.4KB  （非 PNG，保持原样）\n  [15] Image_3                image/jpeg      2.2KB  （非 PNG，保持原样）\n  [16] Image_8                image/png      86.8KB RGBA     可省     0.0KB \n  [17] Image_7                image/png     100.4KB RGBA     可省     0.0KB \n  [18] Image_6                image/jpeg      2.2KB  （非 PNG，保持原样）\n  [19] Image_9                image/jpeg      2.2KB  （非 PNG，保持原样）\n  [20] Image_12               image/jpeg     89.5KB  （非 PNG，保持原样）\n  [21] Image_11               image/png     901.2KB RGB      可省     0.0KB \n  [22] Image_10               image/jpeg     15.6KB  （非 PNG，保持原样）\n  [23] Image_15               image/png      81.1KB RGBA     可省     0.0KB \n  [24] Image_13               image/jpeg      8.8KB  （非 PNG，保持原样）\n  [25] Image_14               image/png      69.0KB RGBA     可省     0.0KB \n  [26] Image_16               image/jpeg      8.8KB  （非 PNG，保持原样）\n\n[PASS] 贴图格式合规（PNG 8bit / 非隔行 / 无调色板量化）。\n",
+      "stderr": ""
+    }
+  ],
+  "previous": [
+    {
+      "role": "发布前备份",
+      "name": "guardian-b.glb",
+      "path": "E:\\ICT\\Medical\\ylysh-web\\public\\digital-human\\solution-b\\guardian-b.glb",
+      "size": 6715720,
+      "sha256": "a99e5548c9f2bdbe5d9353d3f6bb6acc65f3a05ebf34e9c591670fe116480a10"
+    }
+  ],
+  "publish": {
+    "mode": "local",
+    "target": "E:\\ICT\\Medical\\ylysh-web\\public\\digital-human\\solution-b",
+    "pushed": []
+  },
+  "log": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\releases\\1.0.0-20261211-174001\\release.log",
+  "problems": []
+}

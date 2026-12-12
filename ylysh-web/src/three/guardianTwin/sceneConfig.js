@@ -41,7 +41,7 @@ export const DEFAULT_SCENE_CONFIG = {
       lights: [
         { type: 'hemisphere', name: 'hemi', skyColor: '#fff4e6', groundColor: '#9fb3a8', intensity: 0.75 },
         { type: 'ambient', name: 'amb', color: '#ffffff', intensity: 0.18 },
-        { type: 'directional', name: 'key', color: '#ffe8c8', intensity: 2.2, position: [2.4, 3.2, 2.6] },
+        { type: 'directional', name: 'key', color: '#ffe8c8', intensity: 2.2, position: [2.4, 3.2, 2.6], castShadow: true },
         { type: 'point', name: 'window', color: '#fff0d8', intensity: 12, distance: 6, position: [-1.8, 1.6, -0.6] }
       ],
       stage: [
@@ -56,7 +56,24 @@ export const DEFAULT_SCENE_CONFIG = {
         },
         { kind: 'stool', name: 'stool', radius: 0.2, segments: 24, color: '#c8a074', roughness: 0.85, position: [1.0, 0.34, -0.7] }
       ],
-      camera: { distanceHeight: 2.1, distanceRadius: 4.2, minDistance: 0.7, maxDistance: 3.6, minPolar: 0.28, maxPolarExtra: 0.12, targetYOffset: 0.06 }
+      camera: { distanceHeight: 2.1, distanceRadius: 4.2, minDistance: 0.7, maxDistance: 3.6, minPolar: 0.28, maxPolarExtra: 0.12, targetYOffset: 0.06 },
+      lighting: {
+        exposure: 1.02,
+        environment: { enabled: true, intensity: 0.45, anisotropy: 4 },
+        shadow: {
+          enabled: true,
+          mapSize: 2048,
+          bias: -0.0006,
+          normalBias: 0.02,
+          radius: 3,
+          blurSamples: 12,
+          camera: { left: -2.8, right: 2.8, top: 4, bottom: -1, near: 0.5, far: 12 }
+        },
+        fills: [
+          { type: 'directional', name: 'fill-left', color: '#ffe9d2', intensity: 0.5, position: [-2.6, 1.9, 1.4] },
+          { type: 'directional', name: 'fill-top', color: '#fff6e8', intensity: 0.35, position: [0, 3.2, -1.2] }
+        ]
+      }
     },
     showcase: {
       background: '#1d232a',
@@ -64,14 +81,31 @@ export const DEFAULT_SCENE_CONFIG = {
       lights: [
         { type: 'hemisphere', name: 'hemi', skyColor: '#dfe9ff', groundColor: '#2a2f36', intensity: 0.45 },
         { type: 'ambient', name: 'amb', color: '#ffffff', intensity: 0.1 },
-        { type: 'directional', name: 'key', color: '#ffffff', intensity: 2.6, position: [1.8, 3.0, 2.4] },
+        { type: 'directional', name: 'key', color: '#ffffff', intensity: 2.6, position: [1.8, 3.0, 2.4], castShadow: true },
         { type: 'directional', name: 'rim', color: '#9fd8ff', intensity: 1.6, position: [-1.6, 2.6, -2.2] }
       ],
       stage: [
         { kind: 'disc', name: 'floor', radius: 3.2, segments: 48, color: '#2b3138', roughness: 0.95, metalness: 0, flat: true, position: [0, 0, 0] },
         { kind: 'disc', name: 'pedestal', radius: 0.62, segments: 40, color: '#3a424b', roughness: 0.6, metalness: 0.2, flat: true, position: [0, 0.005, 0] }
       ],
-      camera: { distanceHeight: 2.1, distanceRadius: 4.2, minDistance: 0.7, maxDistance: 3.6, minPolar: 0.28, maxPolarExtra: 0.12, targetYOffset: 0.06 }
+      camera: { distanceHeight: 2.1, distanceRadius: 4.2, minDistance: 0.7, maxDistance: 3.6, minPolar: 0.28, maxPolarExtra: 0.12, targetYOffset: 0.06 },
+      lighting: {
+        exposure: 1.08,
+        environment: { enabled: true, intensity: 0.65, anisotropy: 8 },
+        shadow: {
+          enabled: true,
+          mapSize: 2048,
+          bias: -0.0005,
+          normalBias: 0.015,
+          radius: 4,
+          blurSamples: 16,
+          camera: { left: -2.8, right: 2.8, top: 4, bottom: -1, near: 0.5, far: 12 }
+        },
+        fills: [
+          { type: 'directional', name: 'fill-front', color: '#bfe6ff', intensity: 0.55, position: [0.4, 1.5, 2.8] },
+          { type: 'directional', name: 'fill-side', color: '#8fc4ff', intensity: 0.4, position: [-2.8, 1.2, 0.6] }
+        ]
+      }
     }
   }
 }
@@ -161,6 +195,7 @@ export function validateSceneConfig(cfg) {
         }
       })
     }
+    if (scene.lighting != null) validateLighting(scene.lighting, `${path}.lighting`, errors)
   })
   return { ok: errors.length === 0, errors }
 }
@@ -195,7 +230,10 @@ function mergeScene(base, given) {
   const out = {}
   Object.keys(base).forEach((key) => {
     const value = given[key]
-    if (value === undefined) {
+    if (key === 'lighting') {
+      // 光照块逐层合并：只写 shadow 的场景不应把 environment / fills 一起冲掉
+      out[key] = mergeLighting(base[key], value)
+    } else if (value === undefined) {
       out[key] = clone(base[key])
     } else if (Array.isArray(base[key])) {
       out[key] = Array.isArray(value) ? value.map((item) => (isPlainObject(item) ? { ...item } : item)) : clone(base[key])
@@ -209,6 +247,29 @@ function mergeScene(base, given) {
   Object.keys(given).forEach((key) => {
     if (!(key in out)) out[key] = clone(given[key])
   })
+  return out
+}
+
+/** lighting 三层结构（environment / shadow / fills）的逐层合并 */
+function mergeLighting(base, given) {
+  if (!isPlainObject(base)) return clone(given)
+  if (!isPlainObject(given)) return clone(base)
+  const out = { ...clone(base), ...clone(given) }
+  out.environment = isPlainObject(given.environment)
+    ? { ...base.environment, ...given.environment }
+    : clone(base.environment)
+  out.shadow = isPlainObject(given.shadow)
+    ? {
+        ...base.shadow,
+        ...given.shadow,
+        camera: isPlainObject(given.shadow.camera)
+          ? { ...base.shadow?.camera, ...given.shadow.camera }
+          : clone(base.shadow?.camera)
+      }
+    : clone(base.shadow)
+  out.fills = Array.isArray(given.fills)
+    ? given.fills.map((item) => (isPlainObject(item) ? { ...item } : item))
+    : clone(base.fills)
   return out
 }
 
@@ -253,6 +314,82 @@ export async function loadSceneConfig(url = DEFAULT_SCENE_CONFIG_URL, options = 
 
 function isPlainObject(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+/**
+ * 光照 / 阴影 / PBR 扩展块校验（lighting）。
+ * 全部字段可选：缺省由内置默认补齐，这里只拦住「写了但类型不对」的配置。
+ * @param {unknown} lighting
+ * @param {string} path
+ * @param {Array<{path: string, message: string}>} errors
+ */
+export function validateLighting(lighting, path = '$.lighting', errors = []) {
+  if (!isPlainObject(lighting)) {
+    errors.push({ path, message: 'lighting 必须是对象' })
+    return errors
+  }
+  if (lighting.exposure != null && !isFiniteNumber(lighting.exposure)) {
+    errors.push({ path: `${path}.exposure`, message: 'exposure 必须是数字' })
+  }
+  if (lighting.environment != null) {
+    const env = lighting.environment
+    if (!isPlainObject(env)) {
+      errors.push({ path: `${path}.environment`, message: 'environment 必须是对象' })
+    } else {
+      if (env.intensity != null && !isFiniteNumber(env.intensity)) {
+        errors.push({ path: `${path}.environment.intensity`, message: 'intensity 必须是数字' })
+      }
+      if (env.anisotropy != null && !isFiniteNumber(env.anisotropy)) {
+        errors.push({ path: `${path}.environment.anisotropy`, message: 'anisotropy 必须是数字' })
+      }
+    }
+  }
+  if (lighting.shadow != null) {
+    const shadow = lighting.shadow
+    if (!isPlainObject(shadow)) {
+      errors.push({ path: `${path}.shadow`, message: 'shadow 必须是对象' })
+    } else {
+      ;['mapSize', 'bias', 'normalBias', 'radius', 'blurSamples'].forEach((key) => {
+        if (shadow[key] != null && !isFiniteNumber(shadow[key])) {
+          errors.push({ path: `${path}.shadow.${key}`, message: `${key} 必须是数字` })
+        }
+      })
+      if (shadow.camera != null) {
+        if (!isPlainObject(shadow.camera)) {
+          errors.push({ path: `${path}.shadow.camera`, message: 'shadow.camera 必须是对象' })
+        } else {
+          ;['left', 'right', 'top', 'bottom', 'near', 'far'].forEach((key) => {
+            if (shadow.camera[key] != null && !isFiniteNumber(shadow.camera[key])) {
+              errors.push({ path: `${path}.shadow.camera.${key}`, message: `${key} 必须是数字` })
+            }
+          })
+        }
+      }
+    }
+  }
+  if (lighting.fills != null) {
+    if (!Array.isArray(lighting.fills)) {
+      errors.push({ path: `${path}.fills`, message: 'fills 必须是数组' })
+    } else {
+      lighting.fills.forEach((light, index) => {
+        const lp = `${path}.fills[${index}]`
+        if (!isPlainObject(light)) {
+          errors.push({ path: lp, message: '补光必须是对象' })
+          return
+        }
+        if (!LIGHT_TYPES.includes(light.type)) {
+          errors.push({ path: `${lp}.type`, message: `补光类型非法：${JSON.stringify(light.type)}` })
+        }
+        if (!isFiniteNumber(light.intensity)) {
+          errors.push({ path: `${lp}.intensity`, message: 'intensity 必须是数字' })
+        }
+        if (light.position != null && !isVector3(light.position)) {
+          errors.push({ path: `${lp}.position`, message: 'position 必须是长度 3 的数字数组' })
+        }
+      })
+    }
+  }
+  return errors
 }
 
 function isFiniteNumber(value) {

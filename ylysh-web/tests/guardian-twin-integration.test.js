@@ -132,7 +132,7 @@ vi.mock('../src/composables/useSpeech', () => ({
 
 const GuardianTwinScene = (await import('../src/components/GuardianTwinScene.vue')).default
 const GuardianSpace = (await import('../src/views/GuardianSpace.vue')).default
-const GuardianAvatar = (await import('../src/components/GuardianAvatar.vue')).default
+const LuxoAvatar = (await import('../src/components/LuxoAvatar.vue')).default
 
 const router = createRouter({
   history: createMemoryHistory(),
@@ -252,7 +252,7 @@ describe('GuardianTwinScene ↔ useGuardianTwin 契约', () => {
   })
 })
 
-/* ================= B. GuardianSpace ↔ 真实 3D 组件接入链 ================= */
+/* ================= B. GuardianSpace ↔ LuxoAvatar 接入链 ================= */
 async function mountSpace() {
   await router.push('/guardian')
   await router.isReady()
@@ -261,43 +261,32 @@ async function mountSpace() {
   return wrapper
 }
 
-describe('GuardianSpace ↔ GuardianTwinScene 接入链', () => {
-  it('3D 就绪后注入当前业务状态，状态变化持续同步', async () => {
+describe('GuardianSpace ↔ LuxoAvatar 接入链', () => {
+  it('渲染数字伙伴，状态随聆听 / 播报切换', async () => {
     const wrapper = await mountSpace()
     await nextTick()
 
-    // 首帧：组件 @ready 触发注入
-    expect(twinContract.setState).toHaveBeenCalledWith({ character: { state: 'idle' } })
+    expect(wrapper.findComponent(LuxoAvatar).exists()).toBe(true)
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('idle')
 
     speechMock.listening.value = true
     await nextTick()
-    expect(twinContract.setState).toHaveBeenCalledWith({ character: { state: 'listening' } })
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('listening')
 
     speechMock.listening.value = false
     speechMock.speaking.value = true
     await nextTick()
-    expect(twinContract.setState).toHaveBeenCalledWith({ character: { state: 'speaking' } })
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('speaking')
     wrapper.unmount()
   })
 
-  it('3D 不可用时整体回落 2D 形象', async () => {
-    twinContract.initImpl.mockImplementation(async () => {
-      twinContract.state.error = '测试环境无 WebGL'
-      return null
-    })
-    const wrapper = await mountSpace()
-
-    expect(wrapper.findComponent(GuardianTwinScene).exists()).toBe(false)
-    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('呼救布防时注入 speaking（告警态）', async () => {
+  it('呼救布防时进入告警态', async () => {
     const wrapper = await mountSpace()
     await wrapper.find('.g-key-sos').trigger('click')
     await nextTick()
 
-    expect(twinContract.setState).toHaveBeenCalledWith({ character: { state: 'speaking' } })
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('speaking')
+    expect(wrapper.findComponent(LuxoAvatar).props('expression')).toBe('alert')
     wrapper.unmount()
   })
 })

@@ -97,64 +97,22 @@ vi.mock('../src/composables/useSpeech', () => ({
     return speechMock
   }
 }))
-// 形象组件不依赖 WebGL：替身只保留 props，用来断言状态与尺寸传递
-vi.mock('../src/components/GuardianAvatar.vue', () => ({
+// 数字伙伴（伪 3D SVG 形象）替身：只保留 props，用来断言表情与状态传递
+vi.mock('../src/components/LuxoAvatar.vue', () => ({
   default: {
-    name: 'GuardianAvatar',
-    props: ['avatarSrc', 'status', 'caption', 'size', 'label'],
+    name: 'LuxoAvatar',
+    props: ['expression', 'status', 'speaking', 'size', 'label'],
     template:
-      '<div class="guardian-avatar-stub" :data-status="status" :data-size="size" :data-label="label" />'
+      '<div class="luxo-avatar-stub" :data-expression="expression" :data-status="status" :data-speaking="speaking" :data-label="label" />'
   }
 }))
-
-// 数字伙伴的 3D 形象（GLB 数字人）用替身：默认「不支持」走 2D 回退；
-// 需要验证状态注入的用例把 twinMock.supported 置 true。
-const twinMock = vi.hoisted(() => ({
-  supported: false,
-  state: 'idle',
-  scene: '',
-  setStateCalls: []
-}))
-vi.mock('../src/components/GuardianTwinScene.vue', async () => {
-  const { h, onMounted } = await import('vue')
-  return {
-    default: {
-      name: 'GuardianTwinScene',
-      props: ['subjectId', 'scene', 'modelUrl'],
-      emits: ['ready', 'unsupported', 'loading', 'progress', 'attempt'],
-      setup(props, { emit, expose }) {
-        const setState = (patch) => {
-          twinMock.setStateCalls.push(patch)
-          const s = patch && patch.character && patch.character.state
-          if (s) twinMock.state = s
-        }
-        expose({ setState, state: twinMock })
-        twinMock.scene = props.scene
-        onMounted(() => {
-          if (twinMock.supported) emit('ready', { degraded: false })
-          else emit('unsupported', '测试环境无 WebGL / 模型')
-        })
-        return () =>
-          h('div', {
-            class: 'twin-scene-stub',
-            'data-state': twinMock.state,
-            'data-scene': props.scene
-          })
-      }
-    }
-  }
-})
 
 const GuardianSpace = (await import('../src/views/GuardianSpace.vue')).default
-const GuardianAvatar = (await import('../src/components/GuardianAvatar.vue')).default
+const LuxoAvatar = (await import('../src/components/LuxoAvatar.vue')).default
 
 beforeEach(() => {
   elderStoreMock.activeElderId.value = 1
   elderStoreMock.activeElderName.value = '王秀兰'
-  twinMock.supported = false
-  twinMock.state = 'idle'
-  twinMock.scene = ''
-  twinMock.setStateCalls = []
   // 语音替身是跨用例共享的响应式引用，必须复位，否则上一例的 speaking 会漏进下一例
   speechMock.listening.value = false
   speechMock.interimText.value = ''
@@ -215,7 +173,11 @@ describe('数字守护空间 · 首屏渲染', () => {
 
     const keys = wrapper.findAll('.g-key')
     expect(keys).toHaveLength(3)
-    expect(keys.map((k) => k.find('.g-key-title').text())).toEqual(['用药确认', '紧急呼救', '语音问答'])
+    // 用药确认 / 紧急呼救仍是带标题的玻璃面板；语音问答改为底部语音条（提示 + 麦克风）
+    expect(keys[0].find('.g-key-title').text()).toBe('用药确认')
+    expect(keys[1].find('.g-key-title').text()).toBe('紧急呼救')
+    expect(keys[2].find('.g-voice-hint').text()).toContain('点一下')
+    expect(keys[2].find('.g-mic').exists()).toBe(true)
     expect(wrapper.findAll('.g-tools button')).toHaveLength(5)
     expect(wrapper.find('.g-tools-link').attributes('href')).toBe('/elderly')
     wrapper.unmount()
@@ -242,10 +204,9 @@ describe('数字守护空间 · 首屏渲染', () => {
 
     expect(wrapper.find('.g-key-sub').text()).toContain('二甲双胍缓释片')
     expect(wrapper.find('.g-key-sub').text()).toContain('08:00')
-    const avatar = wrapper.findComponent(GuardianAvatar)
+    const avatar = wrapper.findComponent(LuxoAvatar)
     expect(avatar.exists()).toBe(true)
     expect(avatar.props('label')).toBe('灵犀守护照护助手')
-    expect(avatar.props('size')).toBe(216)
     expect(avatar.props('status')).toBe('idle')
     wrapper.unmount()
   })
@@ -357,11 +318,11 @@ describe('数字守护空间 · 用药确认', () => {
     await wrapper.find('.g-layer-primary').trigger('click')
     await nextTick()
 
-    expect(wrapper.findComponent(GuardianAvatar).props('status')).toBe('thinking')
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('thinking')
 
     resolveConfirm({ code: 0 })
     await flushPromises()
-    expect(wrapper.findComponent(GuardianAvatar).props('status')).toBe('idle')
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('idle')
     wrapper.unmount()
   })
 
@@ -571,12 +532,12 @@ describe('数字守护空间 · 语音问答', () => {
 
     speechMock.listening.value = true
     await nextTick()
-    expect(wrapper.findComponent(GuardianAvatar).props('status')).toBe('listening')
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('listening')
 
     speechMock.listening.value = false
     speechMock.speaking.value = true
     await nextTick()
-    expect(wrapper.findComponent(GuardianAvatar).props('status')).toBe('speaking')
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('speaking')
     wrapper.unmount()
   })
 })
@@ -759,8 +720,8 @@ describe('数字守护空间 · 状态与偏好', () => {
   it('形象不依赖 WebGL，任何环境下都渲染，不留白板', async () => {
     const wrapper = await mountSpace()
 
-    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(true)
-    expect(wrapper.find('.guardian-avatar-stub').exists()).toBe(true)
+    expect(wrapper.findComponent(LuxoAvatar).exists()).toBe(true)
+    expect(wrapper.find('.luxo-avatar-stub').exists()).toBe(true)
     expect(wrapper.find('.g-fallback-avatar').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -848,7 +809,8 @@ describe('数字守护空间 · 边界与降级', () => {
     await wrapper.find('.g-key-sos').trigger('click')
     await nextTick()
 
-    expect(wrapper.findComponent(GuardianAvatar).props('status')).toBe('alert')
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('speaking')
+    expect(wrapper.findComponent(LuxoAvatar).props('expression')).toBe('alert')
     wrapper.unmount()
   })
 
@@ -1140,10 +1102,9 @@ describe('数字守护空间 · 多人群守护模式', () => {
   })
 })
 
-describe('数字守护空间 · 3D 数字人接入', () => {
+describe('数字守护空间 · 数字伙伴形象（LuxoAvatar）', () => {
   beforeEach(() => {
     localStorage.clear()
-    twinMock.supported = true
     installGuardianApiDefaults(api, authMock, {
       todayPlans: createTodayPlans({ total: 2, taken: 0, remaining: 2 }),
       nurseContext: createNurseContext({ greeting: '早上好' }),
@@ -1159,32 +1120,34 @@ describe('数字守护空间 · 3D 数字人接入', () => {
     vi.useRealTimers()
   })
 
-  it('3D 可用时渲染数字人舞台（home 场景），不回落 2D', async () => {
+  it('渲染数字伙伴，待机时表情与状态正确', async () => {
     const wrapper = await mountSpace()
 
-    expect(wrapper.find('.twin-scene-stub').exists()).toBe(true)
-    expect(wrapper.find('.twin-scene-stub').attributes('data-scene')).toBe('home')
-    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(false)
+    const avatar = wrapper.findComponent(LuxoAvatar)
+    expect(avatar.exists()).toBe(true)
+    expect(avatar.props('expression')).toBe('resting')
+    expect(avatar.props('status')).toBe('idle')
     wrapper.unmount()
   })
 
-  it('就绪后注入待机状态，并随聆听 / 播报切换', async () => {
+  it('状态随聆听 / 播报切换', async () => {
     const wrapper = await mountSpace()
     await nextTick()
-    expect(twinMock.state).toBe('idle')
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('idle')
 
     speechMock.listening.value = true
     await nextTick()
-    expect(twinMock.state).toBe('listening')
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('listening')
 
     speechMock.listening.value = false
     speechMock.speaking.value = true
     await nextTick()
-    expect(twinMock.state).toBe('speaking')
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('speaking')
+    expect(wrapper.findComponent(LuxoAvatar).props('speaking')).toBe(true)
     wrapper.unmount()
   })
 
-  it('确认在途时注入 thinking 状态', async () => {
+  it('确认在途时进入思考态', async () => {
     let resolveConfirm
     api.getPendingRecord.mockResolvedValue(createPendingRecord())
     api.confirmVoiceText.mockReturnValue(
@@ -1198,44 +1161,20 @@ describe('数字守护空间 · 3D 数字人接入', () => {
     await flushPromises()
     await wrapper.find('.g-layer-primary').trigger('click')
     await nextTick()
-    expect(twinMock.state).toBe('thinking')
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('thinking')
 
     resolveConfirm({ code: 0, data: { record: { id: 101 }, applied: true } })
     await flushPromises()
     wrapper.unmount()
   })
 
-  it('呼救待确认时注入 speaking（告警态）', async () => {
+  it('呼救待确认时进入告警态', async () => {
     const wrapper = await mountSpace()
 
     await wrapper.find('.g-key-sos').trigger('click')
     await nextTick()
-    expect(twinMock.state).toBe('speaking')
-    wrapper.unmount()
-  })
-
-  it('3D 不可用时整体回落 2D 形象，不留白板', async () => {
-    twinMock.supported = false
-    const wrapper = await mountSpace()
-
-    expect(wrapper.find('.twin-scene-stub').exists()).toBe(false)
-    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('3D 降级后「刷新」重试 3D，不整页刷新', async () => {
-    twinMock.supported = false
-    const wrapper = await mountSpace()
-    expect(wrapper.find('.twin-scene-stub').exists()).toBe(false)
-    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(true)
-
-    // 网络/模型恢复后再刷新：应重建 3D 组件而不是停留在 2D
-    twinMock.supported = true
-    await wrapper.findAll('.g-tools button')[3].trigger('click')
-    await flushPromises()
-
-    expect(wrapper.find('.twin-scene-stub').exists()).toBe(true)
-    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(false)
+    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('speaking')
+    expect(wrapper.findComponent(LuxoAvatar).props('expression')).toBe('alert')
     wrapper.unmount()
   })
 })

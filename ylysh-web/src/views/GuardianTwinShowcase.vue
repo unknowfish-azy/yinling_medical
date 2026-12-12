@@ -5,9 +5,10 @@
  * 用途：验收 3D 场景的旋转/缩放、动作切换、表情、双环境与降级，
  * 通过后再进入老人端接入（阶段三）。
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import GuardianTwinScene from '../components/GuardianTwinScene.vue'
 import TwinControls from '../components/guardian-twin/TwinControls.vue'
+import TwinPlaybackControls from '../components/guardian-twin/TwinPlaybackControls.vue'
 import TwinStatusBadge from '../components/guardian-twin/TwinStatusBadge.vue'
 
 const sceneRef = ref(null)
@@ -21,9 +22,14 @@ const attempt = ref(0)
 const state = ref('idle')
 const expression = ref('neutral')
 const env = ref('home')
+/** 模型自带的 clip 名列表（播放控制条下拉用） */
+const clips = ref([])
+/** 播放状态：由场景组件每 120ms 同步，控制条只读 */
+const playback = computed(() => sceneRef.value?.state?.playback || {})
 
-function onReady() {
+function onReady(payload) {
   ready.value = true
+  clips.value = payload?.clips || []
 }
 
 function onLoading(value) {
@@ -66,6 +72,31 @@ function toggleRotate() {
 function resetView() {
   sceneRef.value?.resetView()
 }
+
+/* ---------------- 播放控制：只转发意图，状态由场景回传 ---------------- */
+function playClip(name) {
+  sceneRef.value?.playAnimation(name)
+}
+
+function togglePlay() {
+  sceneRef.value?.toggleAnimation()
+}
+
+function seekClip(ratio) {
+  sceneRef.value?.seekAnimationRatio(ratio)
+}
+
+function setSpeed(value) {
+  sceneRef.value?.setAnimationSpeed(value)
+}
+
+function setLoop(mode) {
+  sceneRef.value?.setAnimationLoopMode(mode)
+}
+
+function playSequence(list) {
+  sceneRef.value?.playAnimationSequence(list)
+}
 </script>
 
 <template>
@@ -99,18 +130,31 @@ function resetView() {
         @progress="onProgress"
         @attempt="onAttempt"
       />
-      <TwinControls
-        :state="state"
-        :expression="expression"
-        :scene="env"
-        :auto-rotate="autoRotate"
-        :disabled="loading || !!unsupported"
-        @state="applyState"
-        @expression="applyExpression"
-        @scene="setScene"
-        @toggle-rotate="toggleRotate"
-        @reset-view="resetView"
-      />
+      <div class="side">
+        <TwinControls
+          :state="state"
+          :expression="expression"
+          :scene="env"
+          :auto-rotate="autoRotate"
+          :disabled="loading || !!unsupported"
+          @state="applyState"
+          @expression="applyExpression"
+          @scene="setScene"
+          @toggle-rotate="toggleRotate"
+          @reset-view="resetView"
+        />
+        <TwinPlaybackControls
+          :playback="playback"
+          :clips="clips"
+          :disabled="loading || !!unsupported || !ready"
+          @play="playClip"
+          @toggle="togglePlay"
+          @seek="seekClip"
+          @speed="setSpeed"
+          @loop="setLoop"
+          @sequence="playSequence"
+        />
+      </div>
     </div>
   </main>
 </template>
@@ -207,6 +251,13 @@ function resetView() {
   gap: 18px;
   margin-top: 18px;
   align-items: start;
+}
+
+/* 右侧控制栏：动作面板 + 播放控制面板纵向排列 */
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
 
 /* 3D 舞台作为一张浮在纸面上的卡片，与右侧控制卡组对齐 */

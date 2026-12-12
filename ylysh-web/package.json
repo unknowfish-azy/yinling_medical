@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:scroll": "node scripts/review-scroll-check.mjs",
+    "channel-index:build": "node scripts/build-channel-index.mjs",
+    "channel-index:verify": "node scripts/verify-channel-index.mjs",
     "visual:baseline": "node scripts/visual-check.mjs --update",
     "visual:check": "node scripts/visual-check.mjs",
     "a11y:check": "node scripts/a11y-check.mjs"

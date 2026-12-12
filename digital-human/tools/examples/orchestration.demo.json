@@ -1,0 +1,61 @@
+{
+  "schema": "lingxi.guardianTwin.orchestration.v1",
+  "flowName": "orchestration-demo",
+  "version": "1.0.0",
+  "workDir": "${TEMP}/dhb-orchestration/demo",
+  "stateFile": "state.json",
+  "rollbackOnFailure": false,
+  "maxRetries": 0,
+  "retryIntervalSec": 0,
+
+  "nodes": [
+    {
+      "name": "preflight",
+      "stage": "preflight",
+      "description": "演示：打印 PREFLIGHT_RESULT 标记（无害，仅标准输出）",
+      "command": [
+        "python",
+        "-c",
+        "import json;print('PREFLIGHT_RESULT ' + json.dumps({'passed': True, 'blender': '5.3.0'}))"
+      ],
+      "timeoutSec": 30,
+      "onFailure": "abort"
+    },
+    {
+      "name": "build",
+      "stage": "build",
+      "description": "演示：打印 BUILD_RESULT 标记（无害，仅标准输出）",
+      "command": [
+        "python",
+        "-c",
+        "import json;print('BUILD_RESULT ' + json.dumps({'built': True, 'meshes': 7}))"
+      ],
+      "timeoutSec": 30,
+      "onFailure": "abort"
+    },
+    {
+      "name": "release",
+      "stage": "publish",
+      "description": "演示：打印 RELEASE_RESULT 标记（无害，仅标准输出）",
+      "command": [
+        "python",
+        "-c",
+        "import json;print('RELEASE_RESULT ' + json.dumps({'passed': True, 'releaseId': 'demo'}))"
+      ],
+      "timeoutSec": 30,
+      "onFailure": "rollback"
+    }
+  ],
+
+  "callbacks": [
+    {"type": "logging", "name": "console"},
+    {
+      "type": "json_file",
+      "name": "audit",
+      "options": {
+        "path": "${TEMP}/dhb-orchestration/demo/events.jsonl",
+        "summary": "${TEMP}/dhb-orchestration/demo/summary.json"
+      }
+    }
+  ]
+}

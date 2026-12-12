@@ -1,0 +1,23 @@
+{
+  "solution": "b",
+  "method": "Blender 4K 透明渲染",
+  "format": "PNG",
+  "color_type": "RGBA8",
+  "width": 4096,
+  "height": 4096,
+  "alpha_coverage": 0.1252,
+  "margin_left": 1334,
+  "margin_right": 2761,
+  "margin_top": 330,
+  "margin_bottom": 3849,
+  "frames": 1,
+  "fps": 0,
+  "figure_ratio": 0.86,
+  "baseline_ratio": 0.94,
+  "frame_template": "frame_%04d.png",
+  "master": "frame_0001.png",
+  "display": "display_1024.png",
+  "preview": "preview.png",
+  "license": "本地 Avaturn 示例模型；商用前请替换为已授权模型（Renderpeople 或 MPFB/CC0）",
+  "source": "Blender 离线渲染 · avaturn.glb"
+}

@@ -1,0 +1,162 @@
+{
+  "schema": "lingxi.guardianTwin.asset.v1",
+  "model": "guardian-b.glb",
+  "version": "1.0.0",
+  "stats": {
+    "bytes": 5787272,
+    "meshes": 12,
+    "skins": 11,
+    "bones": 54,
+    "morphKeys": 12,
+    "clips": 10
+  },
+  "rig": {
+    "type": "mixamo",
+    "source": "avaturn.glb（保原蒙皮，仅做归一化与校验）",
+    "joints": [
+      "Hips",
+      "LeftUpLeg",
+      "LeftLeg",
+      "LeftFoot",
+      "LeftToeBase",
+      "RightUpLeg",
+      "RightLeg",
+      "RightFoot",
+      "RightToeBase",
+      "Spine",
+      "Spine1",
+      "Spine2",
+      "Neck",
+      "Head",
+      "LeftEye",
+      "RightEye",
+      "LeftShoulder",
+      "LeftArm",
+      "LeftForeArm",
+      "LeftHand",
+      "LeftHandIndex1",
+      "LeftHandIndex2",
+      "LeftHandIndex3",
+      "LeftHandMiddle1",
+      "LeftHandMiddle2",
+      "LeftHandMiddle3",
+      "LeftHandPinky1",
+      "LeftHandPinky2",
+      "LeftHandPinky3",
+      "LeftHandRing1",
+      "LeftHandRing2",
+      "LeftHandRing3",
+      "LeftHandThumb1",
+      "LeftHandThumb2",
+      "LeftHandThumb3",
+      "RightShoulder",
+      "RightArm",
+      "RightForeArm",
+      "RightHand",
+      "RightHandIndex1",
+      "RightHandIndex2",
+      "RightHandIndex3",
+      "RightHandMiddle1",
+      "RightHandMiddle2",
+      "RightHandMiddle3",
+      "RightHandPinky1",
+      "RightHandPinky2",
+      "RightHandPinky3",
+      "RightHandRing1",
+      "RightHandRing2",
+      "RightHandRing3",
+      "RightHandThumb1",
+      "RightHandThumb2",
+      "RightHandThumb3"
+    ],
+    "missing": [],
+    "weights": {
+      "vertices": 21839,
+      "unweighted": 0,
+      "invalidSum": 4,
+      "maxInfluences": 4,
+      "sumMin": 0.4217,
+      "sumMax": 1.0,
+      "normalized": 4,
+      "pruned": 256,
+      "residual": 0
+    }
+  },
+  "clips": [
+    {
+      "name": "Idle_Breathing",
+      "duration": 5.0,
+      "loop": true
+    },
+    {
+      "name": "Listen",
+      "duration": 3.75,
+      "loop": true
+    },
+    {
+      "name": "Think",
+      "duration": 5.0,
+      "loop": true
+    },
+    {
+      "name": "Speak",
+      "duration": 3.75,
+      "loop": true
+    },
+    {
+      "name": "Greet",
+      "duration": 2.5,
+      "loop": false
+    },
+    {
+      "name": "Gentle_Smile",
+      "duration": 5.0,
+      "loop": true
+    },
+    {
+      "name": "Concerned",
+      "duration": 3.75,
+      "loop": true
+    },
+    {
+      "name": "Nod",
+      "duration": 1.875,
+      "loop": false
+    },
+    {
+      "name": "Remind",
+      "duration": 3.75,
+      "loop": false
+    },
+    {
+      "name": "Blink",
+      "duration": 0.625,
+      "loop": false
+    }
+  ],
+  "stateClip": {
+    "idle": "Idle_Breathing",
+    "listening": "Listen",
+    "thinking": "Think",
+    "speaking": "Speak",
+    "alert": "Concerned",
+    "reminding": "Nod",
+    "confirmed": "Gentle_Smile",
+    "concerned": "Concerned",
+    "emergency": "Concerned"
+  },
+  "morphKeys": [
+    "Blink_Both",
+    "Blink_L",
+    "Brow_Frown",
+    "Brow_Raise_L",
+    "Brow_Raise_R",
+    "Cheek_Raise",
+    "Jaw_Open",
+    "Mouth_Close",
+    "Mouth_O",
+    "Mouth_Open",
+    "Mouth_Wide",
+    "Smile"
+  ]
+}

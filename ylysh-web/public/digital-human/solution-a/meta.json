@@ -1,0 +1,23 @@
+{
+  "solution": "a",
+  "method": "AI 文生图 + 白底抠像",
+  "format": "PNG",
+  "color_type": "RGBA8",
+  "width": 4096,
+  "height": 4096,
+  "alpha_coverage": 0.1252,
+  "margin_left": 1357,
+  "margin_right": 2737,
+  "margin_top": 328,
+  "margin_bottom": 3849,
+  "frames": 1,
+  "fps": 0,
+  "figure_ratio": 0.86,
+  "baseline_ratio": 0.94,
+  "frame_template": "frame_%04d.png",
+  "master": "frame_0001.png",
+  "display": "display_1024.png",
+  "preview": "preview.png",
+  "license": "AI 生成，可商用",
+  "source": "本地 AI 文生图"
+}

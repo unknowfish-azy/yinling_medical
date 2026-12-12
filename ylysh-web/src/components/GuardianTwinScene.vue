@@ -35,7 +35,11 @@ async function mount() {
   const modelUrl = props.modelUrl || undefined
   // 每次加载都重新走一遍：进度、重试、降级都随之复位
   state.attempt = 0
-  const result = await twin.init(host.value, { modelUrl, maxAttempts: 3 })
+  const result = await twin.init(host.value, {
+    modelUrl,
+    maxAttempts: 3,
+    subjectId: props.subjectId
+  })
   if (result) {
     emit('ready', {
       clips: Object.keys(result.clips),
@@ -85,6 +89,22 @@ defineExpose({
   setJoint: twin.setJoint,
   setHandPose: twin.setHandPose,
   resetJoints: twin.resetJoints,
+  // 播放控制：播放 / 暂停 / 进度 / 速度 / 循环模式 / 多动作序列
+  playAnimation: (...args) => twin.playAnimation?.(...args),
+  pauseAnimation: () => twin.pauseAnimation?.(),
+  resumeAnimation: () => twin.resumeAnimation?.(),
+  toggleAnimation: () => twin.toggleAnimation?.(),
+  seekAnimation: (seconds) => twin.seekAnimation?.(seconds),
+  seekAnimationRatio: (ratio) => twin.seekAnimationRatio?.(ratio),
+  setAnimationSpeed: (speed) => twin.setAnimationSpeed?.(speed),
+  setAnimationLoopMode: (mode) => twin.setAnimationLoopMode?.(mode),
+  playAnimationSequence: (list, options) => twin.playAnimationSequence?.(list, options),
+  getPlaybackState: () => twin.getPlaybackState?.(),
+  // 骨骼实时驱动（骨架就绪时才生效）
+  setRigPose: (pose) => twin.setRigPose?.(pose),
+  resetRigPose: () => twin.resetRigPose?.(),
+  setJawOpen: (value) => twin.setJawOpen?.(value),
+  getRigInfo: () => twin.getRigInfo?.(),
   retry
 })
 </script>

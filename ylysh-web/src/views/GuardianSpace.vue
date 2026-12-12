@@ -9,14 +9,15 @@
  * 数据全部来自既有接口（待确认记录、今日计划、数字健康助手情境），不新增后端、不动数据库；
  * 没有待确认记录时不展示任何「已服药」结论，数据来源与更新时间常驻可见。
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import GuardianAvatar from '../components/GuardianAvatar.vue'
 import StateBlock from '../components/StateBlock.vue'
 
-// 数字人：3D 优先（GLB 数字人），WebGL / 模型不可用时整体回退到 2D 形象
-import GuardianTwinScene from '../components/GuardianTwinScene.vue'
+// 数字伙伴：全息舞台 + 伪 3D 形象（SVG + CSS），不依赖 WebGL / GLB
+import HoloStage from '../components/HoloStage.vue'
+import DigitalHumanFigure from '../components/DigitalHumanFigure.vue'
+import DigitalHumanSwitcher from '../components/DigitalHumanSwitcher.vue'
 import {
   DEFAULT_CARE_MODE,
   getCareMode,
@@ -120,30 +121,6 @@ const effectiveAvatarState = computed(() => {
   return 'idle'
 })
 
-// 3D 不可用标记：GuardianTwinScene 在 WebGL / 模型不可用时 emit unsupported
-const avatar3dOk = ref(true)
-const twinRef = ref(null)
-// 降级后重试：递增 key 强制重建 GuardianTwinScene，避免整页刷新打断老人操作
-const twinRemountKey = ref(0)
-function onTwinUnsupported(reason) {
-  // 记录降级原因，便于验收与诊断（不阻塞业务）
-  if (reason) console.warn('[guardian] 3D 不可用，回退 2D 形象：', reason)
-  avatar3dOk.value = false
-}
-
-// L2 状态映射：把真实业务状态映射为数字人状态
-// 离线 → idle（不做主动动作）；呼救 → speaking + 红色告警环；其余沿用语音流程状态
-const avatarState = computed(() => {
-  if (!online.value) return 'idle'
-  if (sosArmed.value) return 'speaking'
-  return effectiveAvatarState.value
-})
-
-// 状态联动：就绪后首帧即对齐，后续变化持续注入（watch 在 sosArmed 之后创建，见下）
-function onTwinReady() {
-  twinRef.value?.setState({ character: { state: avatarState.value } })
-}
-
 /* ---------------- 用药确认 ---------------- */
 const pending = ref(null)
 const confirmOpen = ref(false)
@@ -241,10 +218,6 @@ async function loadToday() {
 /* ---------------- 紧急呼救：二次确认防误触 ---------------- */
 const sosArmed = ref(false)
 
-// 状态联动：把真实业务状态同步给 3D 数字人（依赖 sosArmed，故在其后创建）
-watch(avatarState, (state) => {
-  twinRef.value?.setState({ character: { state } })
-})
 const sosBusy = ref(false)
 let sosTimer = null
 let confirmedTextTimer = null
@@ -290,6 +263,20 @@ async function sendSos() {
 
 /* ---------------- 语音问答 ---------------- */
 const chatBusy = ref(false)
+
+// 表情映射（图一 8 种）：把业务情境映射到模型形态键，优先级从高到低。
+// 依赖 chatBusy，故放在其后，避免 setup 阶段 TDZ。
+const avatarExpression = computed(() => {
+  if (!online.value) return 'resting'
+  if (sosArmed.value) return 'alert'
+  if (listening.value) return 'neutral'
+  if (speaking.value) return 'smile'
+  if (confirmBusy.value || chatBusy.value) return 'concerned'
+  if (confirmedText.value) return 'smileTeeth'
+  if (confirmError.value) return 'frown'
+  return 'resting'
+})
+
 const sessionId = ref(`guardian-${elderId.value || 'unknown'}-${Date.now()}`)
 // 「我吃药了」优先按打卡处理，避免居民反馈被当成普通问答
 const SPEECH_CONFIRM_PATTERN = /(吃|服)(药|用)?(了|过|完|啦)/
@@ -366,11 +353,6 @@ async function refreshAll() {
   dataSource.value = '用药提醒 · 今日计划 · 数字健康助手'
   markUpdated()
   loading.value = false
-  // 3D 曾降级时，顺带重试 3D（仅重建组件，不整页刷新，保留老人当前状态）
-  if (!avatar3dOk.value) {
-    avatar3dOk.value = true
-    twinRemountKey.value += 1
-  }
 }
 
 let pollTimer = null
@@ -437,64 +419,77 @@ function logout() {
     </header>
 
     <main class="g-main">
-      <section class="g-stage" :class="{ 'is-alert': sosArmed, 'is-offline': !online }">
-        <!-- 数字伙伴：3D 优先（GLB 数字人），WebGL / 模型不可用时回退 2D；状态随语音流程、呼救与网络状态切换 -->
-        <div v-if="avatar3dOk" class="g-stage-3d">
-          <GuardianTwinScene
-            :key="twinRemountKey"
-            ref="twinRef"
-            :subject-id="elderId"
-            scene="home"
-            @ready="onTwinReady"
-            @unsupported="onTwinUnsupported"
-          />
+      <div class="g-hero">
+        <section class="g-stage" :class="{ 'is-alert': sosArmed, 'is-offline': !online }">
+          <!-- 数字伙伴：全息舞台上站着的数字人；形象可在方案 A（AI 生成）/ 方案 B（Blender 渲染）之间一键切换 -->
+          <HoloStage class="g-stage-holo" :status="sosArmed ? 'alert' : effectiveAvatarState" tone="dark">
+            <DigitalHumanFigure
+              class="g-stage-avatar"
+              :expression="avatarExpression"
+              :status="sosArmed ? 'speaking' : effectiveAvatarState"
+              :speaking="speaking"
+              label="灵犀守护照护助手"
+            />
+          </HoloStage>
+          <p class="g-state">{{ listening ? '正在聆听您说话' : speaking ? '正在为您播报' : '随时为您服务' }}</p>
+          <DigitalHumanSwitcher class="g-stage-switch" />
+        </section>
+
+        <div class="g-actions">
+          <button type="button" class="g-key g-key-med" :disabled="confirmBusy" @click="openConfirm">
+            <span class="g-key-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="9" width="18" height="6" rx="3" />
+                <path d="M12 9v6" />
+              </svg>
+            </span>
+            <span class="g-key-title">{{ mode.actions.medication.title }}</span>
+            <span class="g-key-sub">
+              <template v-if="loading">{{ mode.actions.medication.loading }}</template>
+              <template v-else-if="pending">{{ mode.actions.medication.pendingPrefix }}{{ pending.medicineName }} · {{ pending.remindTime }}</template>
+              <template v-else>{{ mode.actions.medication.empty }}</template>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            class="g-key g-key-sos"
+            :class="{ armed: sosArmed }"
+            :disabled="sosBusy"
+            @click="requestSos"
+          >
+            <span class="g-key-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20s-7-4.4-7-9.4A4 4 0 0 1 12 8a4 4 0 0 1 7 2.6c0 5-7 9.4-7 9.4z" />
+              </svg>
+            </span>
+            <span class="g-key-title">{{ sosArmed ? mode.actions.sos.armedTitle : mode.actions.sos.title }}</span>
+            <span class="g-key-sub">{{ sosArmed ? mode.actions.sos.armedHint : mode.actions.sos.hint }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="g-key g-key-voice"
+            :class="{ listening }"
+            :disabled="chatBusy"
+            @click="toggleVoiceChat"
+          >
+            <span class="g-wave" aria-hidden="true">
+              <i v-for="n in 9" :key="n" :style="{ animationDelay: n * 0.09 + 's' }" />
+            </span>
+            <span class="g-voice-hint">{{ listening ? (interimText || '正在聆听，您请说…') : mode.actions.voice.hint }}</span>
+            <span class="g-mic" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0" />
+                <path d="M12 18v3" />
+              </svg>
+            </span>
+          </button>
         </div>
-        <GuardianAvatar
-          v-else
-          :size="216"
-          :status="sosArmed ? 'alert' : effectiveAvatarState"
-          label="灵犀守护照护助手"
-        />
-        <p class="g-state">{{ listening ? '正在聆听您说话' : speaking ? '正在为您播报' : '随时为您服务' }}</p>
-      </section>
+      </div>
 
       <p class="g-bubble" role="status" aria-live="polite">{{ bubbleText }}</p>
-
-      <div class="g-actions">
-        <button type="button" class="g-key g-key-med" :disabled="confirmBusy" @click="openConfirm">
-          <span class="g-key-title">{{ mode.actions.medication.title }}</span>
-          <span class="g-key-sub">
-            <template v-if="loading">{{ mode.actions.medication.loading }}</template>
-            <template v-else-if="pending">{{ mode.actions.medication.pendingPrefix }}{{ pending.medicineName }} · {{ pending.remindTime }}</template>
-            <template v-else>{{ mode.actions.medication.empty }}</template>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          class="g-key g-key-sos"
-          :class="{ armed: sosArmed }"
-          :disabled="sosBusy"
-          @click="requestSos"
-        >
-          <span class="g-key-title">{{ sosArmed ? mode.actions.sos.armedTitle : mode.actions.sos.title }}</span>
-          <span class="g-key-sub">{{ sosArmed ? mode.actions.sos.armedHint : mode.actions.sos.hint }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="g-key g-key-voice"
-          :class="{ listening }"
-          :disabled="chatBusy"
-          @click="toggleVoiceChat"
-        >
-          <span class="g-key-title">{{ listening ? mode.actions.voice.listeningTitle : mode.actions.voice.title }}</span>
-          <span class="g-key-sub">
-            <template v-if="listening">{{ interimText || '您请说…' }}</template>
-            <template v-else>{{ mode.actions.voice.hint }}</template>
-          </span>
-        </button>
-      </div>
 
       <section class="g-twin" aria-label="数字孪生三层视图">
         <article class="g-twin-card">
@@ -577,10 +572,44 @@ function logout() {
   display: flex;
   flex-direction: column;
   gap: var(--g-space-lg);
+  position: relative;
+  overflow: hidden;
   background:
-    radial-gradient(90% 46% at 50% -12%, rgba(13, 148, 136, 0.28), transparent 62%),
-    linear-gradient(172deg, #062a25 0%, #041b17 62%, #031512 100%);
+    radial-gradient(78% 44% at 50% -6%, rgba(45, 212, 191, 0.22), transparent 62%),
+    radial-gradient(52% 40% at 8% 22%, rgba(56, 189, 248, 0.14), transparent 66%),
+    radial-gradient(52% 40% at 94% 16%, rgba(129, 140, 248, 0.16), transparent 66%),
+    radial-gradient(70% 42% at 50% 108%, rgba(13, 148, 136, 0.16), transparent 70%),
+    linear-gradient(178deg, #04120f 0%, #03100d 46%, #020a08 100%);
   color: #f2fffb;
+}
+
+/* 细网格 + 暗角：给纯色背景一点空间纵深，不抢内容 */
+.guardian-page::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(148, 255, 235, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 255, 235, 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  mask: radial-gradient(circle at 50% 34%, #000 0 34%, transparent 74%);
+  -webkit-mask: radial-gradient(circle at 50% 34%, #000 0 34%, transparent 74%);
+}
+
+.guardian-page::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 40%, transparent 52%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+.guardian-page > * {
+  position: relative;
+  z-index: 1;
 }
 
 .guardian-page.mode-child {
@@ -715,50 +744,104 @@ function logout() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--g-space-xs);
+  gap: 14px;
   margin-top: var(--g-space-xs);
 }
 
-/* 3D 舞台：只占舞台区域，不挤压气泡与三键；1:1 视口保证任何断点下比例一致、不拉伸 */
-.g-stage-3d {
-  width: min(340px, 82vw);
+/* 全息舞台：固定宽高比，保证任何断点下光环不变成椭圆 */
+.g-stage-holo {
+  width: min(390px, 46vw);
   aspect-ratio: 1 / 1;
   min-height: 240px;
 }
 
-/* 3D 数字人状态映射：呼救红色告警环、离线降饱和（不新增动画，遵守 prefers-reduced-motion） */
-.g-stage.is-alert :deep(canvas) {
-  filter: drop-shadow(0 0 16px rgba(207, 63, 82, 0.8));
+/* 形象贴着舞台地面站，给上方光环留出呼吸空间；下缘渐隐，像全息投影 */
+.g-stage-avatar {
+  width: 100%;
+  height: 100%;
+  -webkit-mask-image: linear-gradient(180deg, #000 80%, rgba(0, 0, 0, 0.55) 91%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 80%, rgba(0, 0, 0, 0.55) 91%, transparent 100%);
 }
 
-.g-stage.is-offline :deep(canvas) {
-  filter: grayscale(0.7) opacity(0.7);
+/* 图片方案按统一构图出图（人物高 86%、脚底 94%），再叠渐隐会把鞋子吃掉，所以不遮罩 */
+.g-stage-avatar.is-image {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* 方案切换：浮在状态文字下方，不占舞台高度 */
+.g-stage-switch {
+  margin-top: -4px;
+}
+
+/* 状态映射：呼救红色告警光、离线降饱和（动画本身遵守 prefers-reduced-motion） */
+.g-stage.is-alert :deep(svg) {
+  filter: drop-shadow(0 0 18px rgba(239, 108, 126, 0.85));
+}
+
+.g-stage.is-offline :deep(svg),
+.g-stage.is-offline :deep(.dh-figure-img) {
+  filter: grayscale(0.72) opacity(0.66);
 }
 
 .g-state {
   margin: 0;
-  font-size: 16px;
-  color: #9fc4bc;
+  padding: 5px 16px;
+  border-radius: 999px;
+  font-size: 15px;
+  letter-spacing: 0.05em;
+  color: #cdfff2;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(180, 255, 238, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(8px);
 }
 
+/* 语音气泡：磨砂玻璃 + 上方小尖角，视觉上接住舞台上的人物 */
 .g-bubble {
-  margin: 0;
+  position: relative;
+  width: 100%;
   max-width: var(--g-content-max);
   min-height: 3.2em;
-  padding: var(--g-space-lg) var(--g-space-xl);
-  border-radius: var(--app-radius-lg);
-  background: rgba(255, 253, 248, 0.96);
-  color: #122b26;
+  margin: 0;
+  padding: 18px 28px;
+  border-radius: 22px;
+  border: 1px solid rgba(180, 255, 238, 0.22);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  backdrop-filter: blur(18px) saturate(1.15);
+  color: #eafffb;
   font-size: 26px;
-  line-height: 1.5;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
   text-align: center;
-  box-shadow: 0 18px 40px -22px rgba(0, 0, 0, 0.6);
+  text-wrap: pretty;
+  box-shadow:
+    0 30px 64px -34px rgba(0, 0, 0, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.g-bubble::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 15px;
+  height: 15px;
+  transform: translateX(-50%) rotate(45deg);
+  border-left: 1px solid rgba(180, 255, 238, 0.26);
+  border-top: 1px solid rgba(180, 255, 238, 0.26);
+  background: rgba(24, 66, 58, 0.72);
 }
 
 .guardian-page.contrast .g-bubble {
   background: #ffffff;
   color: #000000;
   outline: 3px solid #ffd54a;
+  backdrop-filter: none;
+}
+
+.guardian-page.contrast .g-bubble::before {
+  display: none;
 }
 
 .g-actions,
@@ -854,25 +937,66 @@ function logout() {
 }
 
 .g-key {
+  position: relative;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: var(--g-space-xs);
-  min-height: 148px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 168px;
   min-width: 44px;
-  padding: var(--g-space-lg);
-  border-radius: var(--app-radius-lg);
-  border: 1px solid rgba(233, 255, 249, 0.24);
-  background: rgba(255, 255, 255, 0.08);
+  padding: 18px 16px;
+  border-radius: 26px;
+  border: 1px solid var(--k-line, rgba(190, 255, 240, 0.22));
+  background:
+    radial-gradient(120% 92% at 16% 0%, var(--k-sheen, rgba(150, 255, 235, 0.2)), transparent 60%),
+    linear-gradient(168deg, var(--k-bg-a, rgba(255, 255, 255, 0.1)), var(--k-bg-b, rgba(255, 255, 255, 0.03)));
   color: #f2fffb;
   font-family: inherit;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
-  transition: transform 0.12s ease, background 0.12s ease;
+  backdrop-filter: blur(16px) saturate(1.2);
+  box-shadow:
+    0 26px 52px -28px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: transform 0.24s ease, box-shadow 0.24s ease, border-color 0.24s ease;
+}
+
+/* 图二风格：圆角玻璃图标块，图标在上、文字在下 */
+.g-key-icon {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin-bottom: 6px;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 32% 26%, var(--k-orb, rgba(150, 255, 235, 0.5)), transparent 64%),
+    rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow:
+    0 0 24px -4px var(--k-orb, rgba(150, 255, 235, 0.5)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.g-key-icon svg {
+  width: 32px;
+  height: 32px;
 }
 
 .g-key:active {
   transform: scale(0.985);
+}
+
+/* 悬停：轻微上浮 + 主色外发光，鼠标与触屏都能感知可点 */
+@media (hover: hover) {
+  .g-key:hover {
+    border-color: rgba(255, 255, 255, 0.42);
+    box-shadow:
+      0 34px 64px -28px rgba(0, 0, 0, 0.95),
+      0 0 34px -8px var(--k-orb, rgba(150, 255, 235, 0.5)),
+      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
 }
 
 /* 键盘 / 读屏可达性：明显的焦点环，且热区不小于 44×44 */
@@ -887,25 +1011,32 @@ function logout() {
 .g-key-title {
   font-size: 30px;
   font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 .g-key-sub {
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.5;
-  color: #bfe3da;
+  color: rgba(230, 252, 247, 0.94);
   /* 折行时均衡分配，避免尾字（如「属」）独占一行的孤字 */
   text-wrap: balance;
   overflow-wrap: break-word;
 }
 
 .g-key-med {
-  background: linear-gradient(150deg, #0f8a7c 0%, #0b6b60 100%);
-  border-color: rgba(184, 255, 238, 0.5);
+  --k-bg-a: rgba(20, 116, 104, 0.58);
+  --k-bg-b: rgba(5, 32, 29, 0.8);
+  --k-orb: rgba(88, 255, 224, 0.55);
+  --k-sheen: rgba(120, 255, 230, 0.24);
+  --k-line: rgba(150, 255, 235, 0.34);
 }
 
 .g-key-sos {
-  background: linear-gradient(150deg, #d9485c 0%, #a92a3c 100%);
-  border-color: rgba(255, 196, 206, 0.5);
+  --k-bg-a: rgba(164, 42, 60, 0.58);
+  --k-bg-b: rgba(44, 8, 16, 0.84);
+  --k-orb: rgba(255, 120, 140, 0.6);
+  --k-sheen: rgba(255, 140, 158, 0.24);
+  --k-line: rgba(255, 190, 200, 0.36);
 }
 
 .g-key-sos.armed {
@@ -913,12 +1044,89 @@ function logout() {
 }
 
 .g-key-voice {
-  background: linear-gradient(150deg, #1f6fa8 0%, #155681 100%);
-  border-color: rgba(196, 228, 255, 0.5);
+  --k-bg-a: rgba(30, 92, 148, 0.5);
+  --k-bg-b: rgba(6, 22, 42, 0.82);
+  --k-orb: rgba(120, 200, 255, 0.55);
+  --k-sheen: rgba(150, 210, 255, 0.2);
+  --k-line: rgba(180, 225, 255, 0.3);
 }
 
 .g-key-voice.listening {
-  background: linear-gradient(150deg, #2b8ec4 0%, #1b6ea3 100%);
+  --k-bg-a: rgba(38, 126, 190, 0.62);
+  --k-orb: rgba(150, 225, 255, 0.7);
+  --k-line: rgba(200, 240, 255, 0.48);
+}
+
+/* 语音条（图二底部条）：左声波频谱、中间提示、右麦克风按钮 */
+.g-wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  flex: 0 0 auto;
+}
+
+.g-wave i {
+  display: block;
+  width: 3px;
+  height: 7px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #d8f4ff, #7fd0ff);
+  box-shadow: 0 0 8px rgba(140, 215, 255, 0.6);
+  opacity: 0.9;
+}
+
+.listening .g-wave i {
+  animation: g-wave 1s ease-in-out infinite;
+}
+
+@keyframes g-wave {
+  0%,
+  100% {
+    height: 6px;
+  }
+  50% {
+    height: 24px;
+  }
+}
+
+.g-voice-hint {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: left;
+  color: rgba(232, 248, 255, 0.92);
+  overflow-wrap: break-word;
+}
+
+.g-mic {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.55), transparent 62%),
+    linear-gradient(160deg, rgba(150, 225, 255, 0.5), rgba(40, 110, 170, 0.55));
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow:
+    0 0 20px -2px rgba(130, 210, 255, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: box-shadow 0.24s ease, transform 0.24s ease;
+}
+
+.listening .g-mic {
+  box-shadow:
+    0 0 0 6px rgba(130, 210, 255, 0.16),
+    0 0 26px 2px rgba(130, 210, 255, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.g-mic svg {
+  width: 23px;
+  height: 23px;
 }
 
 .g-key:disabled {
@@ -937,7 +1145,9 @@ function logout() {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .g-key-sos.armed {
+  .g-key-sos.armed,
+  .g-hero .g-key,
+  .listening .g-wave i {
     animation: none;
   }
 }
@@ -1103,14 +1313,105 @@ function logout() {
   font-size: 19px;
 }
 
+/* 英雄区：数字人居中站在全息台上，三个主键环绕悬浮（参考视频的「环绕数字人」排布） */
+.g-hero {
+  position: relative;
+  width: 100%;
+  max-width: 1000px;
+  min-height: clamp(560px, 70vh, 740px);
+}
+
+/* 舞台绝对居中，腾出四周让三键环绕分布 */
+.g-hero .g-stage {
+  position: absolute;
+  left: 50%;
+  top: 47%;
+  z-index: 1;
+  margin-top: 0;
+  transform: translate(-50%, -50%);
+}
+
+/* 键位层透明覆盖，按钮各自绝对定位；层本身不拦截舞台 */
+.g-hero .g-actions {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+}
+
+.g-hero .g-key {
+  position: absolute;
+  width: min(222px, 23%);
+  min-height: 176px;
+  pointer-events: auto;
+  animation: g-float 6.4s ease-in-out infinite;
+}
+
+/* 左右两块微微向内转，像围在人物身边，而不是贴在屏幕上 */
+.g-hero .g-key-med {
+  left: 0;
+  top: 20%;
+  transform: perspective(1000px) rotateY(9deg);
+}
+
+.g-hero .g-key-sos {
+  right: 0;
+  top: 20%;
+  transform: perspective(1000px) rotateY(-9deg);
+  animation-delay: 0.9s;
+}
+
+.g-hero .g-key-voice {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: min(520px, 72%);
+  min-height: 74px;
+  margin: 0 auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--g-space-sm);
+  padding: 12px 14px 12px var(--g-space-lg);
+  animation-delay: 1.7s;
+}
+
+@media (hover: hover) {
+  .g-hero .g-key-med:hover,
+  .g-hero .g-key-sos:hover {
+    transform: perspective(1000px) rotateY(0deg) translateY(-8px);
+  }
+}
+
+/* 上下浮动：用 translate 而非 transform，避免与 :active 的 scale 冲突 */
+@keyframes g-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -12px;
+  }
+}
+
 /* 响应式断点：桌面（>1024）→ 平板横（≤1024）→ 平板竖（≤900）→ 手机（≤720）→ 小屏（≤480） */
 @media (max-width: 1024px) {
   .guardian-page {
     gap: var(--g-space-md);
   }
 
-  .g-stage-3d {
-    width: min(320px, 52vw);
+  .g-stage-holo {
+    width: min(380px, 48vw);
+  }
+
+  /* 键位收窄，避免挤压居中的数字人 */
+  .g-hero .g-key {
+    width: min(214px, 25%);
+  }
+
+  .g-hero .g-key-voice {
+    width: min(470px, 78%);
   }
 
   .g-actions,
@@ -1129,12 +1430,49 @@ function logout() {
     font-size: 24px;
   }
 
-  .g-stage-3d {
-    width: min(320px, 62vw);
+  .g-stage-holo {
+    width: min(360px, 58vw);
   }
 }
 
 @media (max-width: 720px) {
+  /* 窄屏回落为纵向堆叠：悬浮环绕会遮挡 3D 模型且热区过挤 */
+  .g-hero {
+    min-height: 0;
+  }
+
+  .g-hero .g-stage {
+    position: static;
+    transform: none;
+  }
+
+  .g-hero .g-actions {
+    position: static;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--g-space-sm);
+    pointer-events: auto;
+  }
+
+  .g-hero .g-key {
+    position: static;
+    width: auto;
+    min-height: 124px;
+    box-shadow: none;
+    animation: none;
+    transform: none;
+  }
+
+  /* 窄屏语音条保持单行，避免堆叠后过高 */
+  .g-hero .g-key-voice {
+    min-height: 64px;
+    flex-direction: row;
+  }
+
+  .g-stage-holo {
+    width: min(330px, 82vw);
+  }
+
   .g-actions {
     grid-template-columns: 1fr;
   }
@@ -1177,7 +1515,7 @@ function logout() {
     font-size: 21px;
   }
 
-  .g-stage-3d {
+  .g-stage-avatar {
     width: min(320px, 88vw);
     min-height: 220px;
   }
@@ -1207,7 +1545,7 @@ function logout() {
     --g-content-max: 920px;
   }
 
-  .g-stage-3d {
+  .g-stage-avatar {
     width: min(380px, 82vw);
   }
 }

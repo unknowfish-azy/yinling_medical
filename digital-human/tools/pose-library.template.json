@@ -1,0 +1,542 @@
+{
+  "$schema": "./schemas/pose-library.schema.json",
+  "schema": "lingxi.guardianTwin.poseLibrary.v1",
+  "version": "1.0.0",
+  "fps": 24,
+  "unit": {
+    "rotation": "normalized[-1,1]",
+    "weight": "0-1",
+    "duration": "second"
+  },
+  "defaults": {
+    "weightThreshold": 0.02,
+    "transition": { "duration": 0.25, "easing": "smoothstep" }
+  },
+  "poses": [
+    {
+      "id": "IDLE_KEY_01",
+      "clip": "Idle_Breathing",
+      "label": "静息起始",
+      "frame": 1,
+      "bones": { "spineBend": 0.0, "headPitch": 0.0 },
+      "morphs": [],
+      "weightThreshold": 0.02,
+      "transition": { "duration": 0.0, "easing": "smoothstep" },
+      "triggers": [{ "type": "state", "value": "idle", "priority": 10 }],
+      "ext": { "calibration": "B-POSE-1" }
+    },
+    {
+      "id": "IDLE_KEY_02",
+      "clip": "Idle_Breathing",
+      "label": "吸气抬胸",
+      "frame": 31,
+      "bones": { "spineBend": -0.10, "headPitch": -0.03 },
+      "morphs": [],
+      "transition": { "duration": 1.25, "easing": "easeInOut" }
+    },
+    {
+      "id": "IDLE_KEY_03",
+      "clip": "Idle_Breathing",
+      "label": "呼气回落",
+      "frame": 61,
+      "bones": { "spineBend": 0.06, "headPitch": 0.02 },
+      "morphs": [],
+      "transition": { "duration": 1.25, "easing": "easeInOut" }
+    },
+    {
+      "id": "IDLE_KEY_04",
+      "clip": "Idle_Breathing",
+      "label": "二次吸气",
+      "frame": 91,
+      "bones": { "spineBend": -0.06, "headPitch": -0.02 },
+      "morphs": [],
+      "transition": { "duration": 1.25, "easing": "easeInOut" }
+    },
+    {
+      "id": "IDLE_KEY_05",
+      "clip": "Idle_Breathing",
+      "label": "回归初态（循环闭合）",
+      "frame": 121,
+      "bones": { "spineBend": 0.0, "headPitch": 0.0 },
+      "morphs": [],
+      "transition": { "duration": 1.25, "easing": "smoothstep" }
+    },
+
+    {
+      "id": "LISTEN_KEY_01",
+      "clip": "Listen",
+      "label": "倾听起始",
+      "frame": 1,
+      "bones": { "headYaw": 0.0, "neckYaw": 0.0, "headPitch": 0.0 },
+      "morphs": [{ "key": "Brow_Raise_L", "weight": 0.10 }, { "key": "Brow_Raise_R", "weight": 0.10 }],
+      "transition": { "duration": 0.0 },
+      "triggers": [{ "type": "state", "value": "listening", "priority": 40 }]
+    },
+    {
+      "id": "LISTEN_KEY_02",
+      "clip": "Listen",
+      "label": "头部轻侧",
+      "frame": 31,
+      "bones": { "headYaw": 0.14, "neckYaw": 0.08, "headRoll": 0.06, "headPitch": 0.04 },
+      "morphs": [{ "key": "Brow_Raise_L", "weight": 0.16 }, { "key": "Brow_Raise_R", "weight": 0.16 }],
+      "transition": { "duration": 0.6, "easing": "easeOut" }
+    },
+    {
+      "id": "LISTEN_KEY_03",
+      "clip": "Listen",
+      "label": "回应式点头",
+      "frame": 61,
+      "bones": { "headYaw": 0.06, "neckYaw": 0.04, "headRoll": 0.02, "headPitch": 0.12 },
+      "morphs": [{ "key": "Brow_Raise_L", "weight": 0.12 }, { "key": "Brow_Raise_R", "weight": 0.12 }],
+      "transition": { "duration": 0.5, "easing": "easeInOut" }
+    },
+    {
+      "id": "LISTEN_KEY_04",
+      "clip": "Listen",
+      "label": "回归初态（循环闭合）",
+      "frame": 91,
+      "bones": { "headYaw": 0.0, "neckYaw": 0.0, "headPitch": 0.0 },
+      "morphs": [{ "key": "Brow_Raise_L", "weight": 0.10 }, { "key": "Brow_Raise_R", "weight": 0.10 }],
+      "transition": { "duration": 0.6, "easing": "smoothstep" }
+    },
+
+    {
+      "id": "THINK_KEY_01",
+      "clip": "Think",
+      "label": "思考起始",
+      "frame": 1,
+      "bones": { "headPitch": 0.0, "headYaw": 0.0, "leftArmForward": 0.0, "leftElbow": 0.0 },
+      "morphs": [{ "key": "Mouth_Close", "weight": 0.08 }],
+      "transition": { "duration": 0.0 },
+      "triggers": [{ "type": "state", "value": "thinking", "priority": 40 }]
+    },
+    {
+      "id": "THINK_KEY_02",
+      "clip": "Think",
+      "label": "低头沉思",
+      "frame": 41,
+      "bones": { "headPitch": 0.18, "headYaw": -0.10, "leftArmForward": 0.08, "leftElbow": 0.20 },
+      "morphs": [{ "key": "Mouth_Close", "weight": 0.14 }, { "key": "Brow_Frown", "weight": 0.10 }],
+      "transition": { "duration": 0.9, "easing": "easeInOut" }
+    },
+    {
+      "id": "THINK_KEY_03",
+      "clip": "Think",
+      "label": "抬眼推演",
+      "frame": 81,
+      "bones": { "headPitch": 0.06, "headYaw": 0.12, "leftArmForward": 0.05, "leftElbow": 0.26 },
+      "morphs": [{ "key": "Mouth_Close", "weight": 0.10 }, { "key": "Brow_Frown", "weight": 0.06 }],
+      "transition": { "duration": 1.0, "easing": "easeInOut" }
+    },
+    {
+      "id": "THINK_KEY_04",
+      "clip": "Think",
+      "label": "回归初态（循环闭合）",
+      "frame": 121,
+      "bones": { "headPitch": 0.0, "headYaw": 0.0, "leftArmForward": 0.0, "leftElbow": 0.0 },
+      "morphs": [{ "key": "Mouth_Close", "weight": 0.08 }],
+      "transition": { "duration": 1.0, "easing": "smoothstep" }
+    },
+
+    {
+      "id": "SPEAK_KEY_01",
+      "clip": "Speak",
+      "label": "说话起始（闭口）",
+      "frame": 1,
+      "bones": { "headPitch": 0.0, "spineBend": 0.0 },
+      "morphs": [{ "key": "Mouth_Open", "weight": 0.05 }],
+      "transition": { "duration": 0.0 },
+      "triggers": [{ "type": "state", "value": "speaking", "priority": 60 }]
+    },
+    {
+      "id": "SPEAK_KEY_02",
+      "clip": "Speak",
+      "label": "元音张口",
+      "frame": 16,
+      "bones": { "headPitch": 0.03, "spineBend": -0.03 },
+      "morphs": [
+        { "key": "Mouth_Open", "weight": 0.45 },
+        { "key": "Jaw_Open", "weight": 0.30 },
+        { "key": "Mouth_Wide", "weight": 0.15 }
+      ],
+      "transition": { "duration": 0.12, "easing": "linear" }
+    },
+    {
+      "id": "SPEAK_KEY_03",
+      "clip": "Speak",
+      "label": "半闭过渡",
+      "frame": 31,
+      "bones": { "headPitch": 0.06, "spineBend": 0.0 },
+      "morphs": [{ "key": "Mouth_Open", "weight": 0.20 }, { "key": "Mouth_Close", "weight": 0.25 }],
+      "transition": { "duration": 0.12, "easing": "linear" }
+    },
+    {
+      "id": "SPEAK_KEY_04",
+      "clip": "Speak",
+      "label": "圆唇音",
+      "frame": 46,
+      "bones": { "headPitch": 0.02, "spineBend": -0.02 },
+      "morphs": [
+        { "key": "Mouth_O", "weight": 0.50 },
+        { "key": "Mouth_Open", "weight": 0.20 },
+        { "key": "Jaw_Open", "weight": 0.12 }
+      ],
+      "transition": { "duration": 0.12, "easing": "linear" }
+    },
+    {
+      "id": "SPEAK_KEY_05",
+      "clip": "Speak",
+      "label": "齿音收口",
+      "frame": 61,
+      "bones": { "headPitch": 0.05, "spineBend": -0.01 },
+      "morphs": [{ "key": "Mouth_Wide", "weight": 0.38 }, { "key": "Mouth_Close", "weight": 0.15 }],
+      "transition": { "duration": 0.12, "easing": "linear" }
+    },
+    {
+      "id": "SPEAK_KEY_06",
+      "clip": "Speak",
+      "label": "换气",
+      "frame": 76,
+      "bones": { "headPitch": 0.01, "spineBend": -0.04 },
+      "morphs": [{ "key": "Mouth_Open", "weight": 0.30 }, { "key": "Jaw_Open", "weight": 0.18 }],
+      "transition": { "duration": 0.18, "easing": "easeOut" }
+    },
+    {
+      "id": "SPEAK_KEY_07",
+      "clip": "Speak",
+      "label": "回归初态（循环闭合）",
+      "frame": 91,
+      "bones": { "headPitch": 0.0, "spineBend": 0.0 },
+      "morphs": [{ "key": "Mouth_Open", "weight": 0.05 }],
+      "transition": { "duration": 0.2, "easing": "smoothstep" }
+    },
+
+    {
+      "id": "GREET_KEY_01",
+      "clip": "Greet",
+      "label": "抬手前",
+      "frame": 1,
+      "bones": { "rightArmForward": 0.0, "rightElbow": 0.0, "rightHandWave": 0.0, "headYaw": 0.0 },
+      "morphs": [{ "key": "Smile", "weight": 0.10 }],
+      "transition": { "duration": 0.0 },
+      "triggers": [{ "type": "event", "value": "guardian.greet", "priority": 70, "cooldown": 3.0 }]
+    },
+    {
+      "id": "GREET_KEY_02",
+      "clip": "Greet",
+      "label": "抬臂致意",
+      "frame": 16,
+      "bones": {
+        "rightArmForward": 0.55,
+        "rightElbow": 0.35,
+        "rightHandWave": 0.10,
+        "headYaw": 0.18,
+        "headRoll": 0.06
+      },
+      "morphs": [{ "key": "Smile", "weight": 0.35 }, { "key": "Cheek_Raise", "weight": 0.20 }],
+      "transition": { "duration": 0.45, "easing": "easeOut" }
+    },
+    {
+      "id": "GREET_KEY_03",
+      "clip": "Greet",
+      "label": "挥手",
+      "frame": 31,
+      "bones": {
+        "rightArmForward": 0.52,
+        "rightElbow": 0.40,
+        "rightHandWave": 0.45,
+        "headYaw": 0.16,
+        "headRoll": 0.05
+      },
+      "morphs": [{ "key": "Smile", "weight": 0.42 }, { "key": "Cheek_Raise", "weight": 0.24 }],
+      "transition": { "duration": 0.25, "easing": "easeInOut" }
+    },
+    {
+      "id": "GREET_KEY_04",
+      "clip": "Greet",
+      "label": "挥手回落",
+      "frame": 46,
+      "bones": {
+        "rightArmForward": 0.50,
+        "rightElbow": 0.34,
+        "rightHandWave": -0.20,
+        "headYaw": 0.12,
+        "headRoll": 0.04
+      },
+      "morphs": [{ "key": "Smile", "weight": 0.36 }, { "key": "Cheek_Raise", "weight": 0.20 }],
+      "transition": { "duration": 0.25, "easing": "easeInOut" }
+    },
+    {
+      "id": "GREET_KEY_05",
+      "clip": "Greet",
+      "label": "收手复位",
+      "frame": 61,
+      "bones": { "rightArmForward": 0.0, "rightElbow": 0.0, "rightHandWave": 0.0, "headYaw": 0.0 },
+      "morphs": [{ "key": "Smile", "weight": 0.10 }],
+      "transition": { "duration": 0.5, "easing": "smoothstep" }
+    },
+
+    {
+      "id": "SMILE_KEY_01",
+      "clip": "Gentle_Smile",
+      "label": "微笑起始",
+      "frame": 1,
+      "bones": { "headPitch": 0.0 },
+      "morphs": [{ "key": "Smile", "weight": 0.05 }],
+      "transition": { "duration": 0.0 },
+      "triggers": [{ "type": "state", "value": "confirmed", "priority": 60 }]
+    },
+    {
+      "id": "SMILE_KEY_02",
+      "clip": "Gentle_Smile",
+      "label": "嘴角提起",
+      "frame": 31,
+      "bones": { "headPitch": -0.04 },
+      "morphs": [{ "key": "Smile", "weight": 0.40 }, { "key": "Cheek_Raise", "weight": 0.22 }],
+      "transition": { "duration": 0.8, "easing": "easeOut" }
+    },
+    {
+      "id": "SMILE_KEY_03",
+      "clip": "Gentle_Smile",
+      "label": "微笑保持",
+      "frame": 61,
+      "bones": { "headPitch": -0.06, "headRoll": 0.03 },
+      "morphs": [{ "key": "Smile", "weight": 0.58 }, { "key": "Cheek_Raise", "weight": 0.32 }],
+      "transition": { "duration": 1.0, "easing": "easeInOut" }
+    },
+    {
+      "id": "SMILE_KEY_04",
+      "clip": "Gentle_Smile",
+      "label": "微笑回落",
+      "frame": 91,
+      "bones": { "headPitch": -0.02, "headRoll": 0.01 },
+      "morphs": [{ "key": "Smile", "weight": 0.30 }, { "key": "Cheek_Raise", "weight": 0.16 }],
+      "transition": { "duration": 1.0, "easing": "easeInOut" }
+    },
+    {
+      "id": "SMILE_KEY_05",
+      "clip": "Gentle_Smile",
+      "label": "回归初态（循环闭合）",
+      "frame": 121,
+      "bones": { "headPitch": 0.0 },
+      "morphs": [{ "key": "Smile", "weight": 0.05 }],
+      "transition": { "duration": 1.0, "easing": "smoothstep" }
+    },
+
+    {
+      "id": "CONCERN_KEY_01",
+      "clip": "Concerned",
+      "label": "关切起始",
+      "frame": 1,
+      "bones": { "headPitch": 0.0, "headYaw": 0.0 },
+      "morphs": [{ "key": "Brow_Frown", "weight": 0.10 }],
+      "transition": { "duration": 0.0 },
+      "triggers": [
+        { "type": "state", "value": "concerned", "priority": 80 },
+        { "type": "state", "value": "alert", "priority": 75 }
+      ]
+    },
+    {
+      "id": "CONCERN_KEY_02",
+      "clip": "Concerned",
+      "label": "眉心收紧",
+      "frame": 31,
+      "bones": { "headPitch": 0.10, "headYaw": -0.04 },
+      "morphs": [
+        { "key": "Brow_Frown", "weight": 0.45 },
+        { "key": "Mouth_Close", "weight": 0.20 },
+        { "key": "Brow_Raise_L", "weight": 0.12 }
+      ],
+      "transition": { "duration": 0.6, "easing": "easeOut" }
+    },
+    {
+      "id": "CONCERN_KEY_03",
+      "clip": "Concerned",
+      "label": "关切保持",
+      "frame": 61,
+      "bones": { "headPitch": 0.08, "headYaw": 0.03 },
+      "morphs": [
+        { "key": "Brow_Frown", "weight": 0.38 },
+        { "key": "Mouth_Close", "weight": 0.16 },
+        { "key": "Brow_Raise_R", "weight": 0.10 }
+      ],
+      "transition": { "duration": 1.0, "easing": "easeInOut" }
+    },
+    {
+      "id": "CONCERN_KEY_04",
+      "clip": "Concerned",
+      "label": "回归初态（循环闭合）",
+      "frame": 91,
+      "bones": { "headPitch": 0.0, "headYaw": 0.0 },
+      "morphs": [{ "key": "Brow_Frown", "weight": 0.10 }],
+      "transition": { "duration": 1.0, "easing": "smoothstep" }
+    },
+
+    {
+      "id": "NOD_KEY_01",
+      "clip": "Nod",
+      "label": "点头前",
+      "frame": 1,
+      "bones": { "headPitch": 0.0, "neckYaw": 0.0 },
+      "morphs": [{ "key": "Smile", "weight": 0.08 }],
+      "transition": { "duration": 0.0 },
+      "triggers": [{ "type": "state", "value": "reminding", "priority": 65 }]
+    },
+    {
+      "id": "NOD_KEY_02",
+      "clip": "Nod",
+      "label": "第一次点头",
+      "frame": 12,
+      "bones": { "headPitch": 0.22, "neckYaw": 0.06 },
+      "morphs": [{ "key": "Smile", "weight": 0.12 }],
+      "transition": { "duration": 0.25, "easing": "easeOut" }
+    },
+    {
+      "id": "NOD_KEY_03",
+      "clip": "Nod",
+      "label": "回弹",
+      "frame": 24,
+      "bones": { "headPitch": 0.04, "neckYaw": 0.02 },
+      "morphs": [{ "key": "Smile", "weight": 0.10 }],
+      "transition": { "duration": 0.3, "easing": "easeInOut" }
+    },
+    {
+      "id": "NOD_KEY_04",
+      "clip": "Nod",
+      "label": "第二次点头",
+      "frame": 34,
+      "bones": { "headPitch": 0.16, "neckYaw": 0.03 },
+      "morphs": [{ "key": "Smile", "weight": 0.09 }],
+      "transition": { "duration": 0.25, "easing": "easeOut" }
+    },
+    {
+      "id": "NOD_KEY_05",
+      "clip": "Nod",
+      "label": "收势",
+      "frame": 46,
+      "bones": { "headPitch": 0.0, "neckYaw": 0.0 },
+      "morphs": [{ "key": "Smile", "weight": 0.08 }],
+      "transition": { "duration": 0.3, "easing": "smoothstep" }
+    },
+
+    {
+      "id": "REMIND_KEY_01",
+      "clip": "Remind",
+      "label": "提醒起始",
+      "frame": 1,
+      "bones": { "rightArmForward": 0.0, "rightElbow": 0.0, "spineBend": 0.0 },
+      "morphs": [{ "key": "Brow_Raise_L", "weight": 0.10 }, { "key": "Brow_Raise_R", "weight": 0.10 }],
+      "transition": { "duration": 0.0 },
+      "triggers": [{ "type": "event", "value": "guardian.remind", "priority": 85, "cooldown": 5.0 }]
+    },
+    {
+      "id": "REMIND_KEY_02",
+      "clip": "Remind",
+      "label": "抬臂指示",
+      "frame": 24,
+      "bones": {
+        "rightArmForward": 0.45,
+        "rightElbow": 0.50,
+        "rightHandWave": 0.10,
+        "spineBend": 0.04,
+        "headPitch": 0.06
+      },
+      "morphs": [{ "key": "Brow_Raise_L", "weight": 0.22 }, { "key": "Brow_Raise_R", "weight": 0.22 }],
+      "transition": { "duration": 0.5, "easing": "easeOut" }
+    },
+    {
+      "id": "REMIND_KEY_03",
+      "clip": "Remind",
+      "label": "前倾强调",
+      "frame": 48,
+      "bones": {
+        "rightArmForward": 0.42,
+        "rightElbow": 0.55,
+        "rightHandWave": 0.25,
+        "spineBend": 0.06,
+        "headPitch": 0.10
+      },
+      "morphs": [
+        { "key": "Brow_Raise_L", "weight": 0.18 },
+        { "key": "Brow_Raise_R", "weight": 0.18 },
+        { "key": "Mouth_Open", "weight": 0.15 }
+      ],
+      "transition": { "duration": 0.4, "easing": "easeInOut" }
+    },
+    {
+      "id": "REMIND_KEY_04",
+      "clip": "Remind",
+      "label": "强调回落",
+      "frame": 72,
+      "bones": {
+        "rightArmForward": 0.30,
+        "rightElbow": 0.35,
+        "rightHandWave": 0.0,
+        "spineBend": 0.02,
+        "headPitch": 0.04
+      },
+      "morphs": [{ "key": "Brow_Raise_L", "weight": 0.12 }, { "key": "Brow_Raise_R", "weight": 0.12 }],
+      "transition": { "duration": 0.5, "easing": "easeInOut" }
+    },
+    {
+      "id": "REMIND_KEY_05",
+      "clip": "Remind",
+      "label": "收臂复位",
+      "frame": 91,
+      "bones": { "rightArmForward": 0.0, "rightElbow": 0.0, "spineBend": 0.0 },
+      "morphs": [{ "key": "Brow_Raise_L", "weight": 0.10 }, { "key": "Brow_Raise_R", "weight": 0.10 }],
+      "transition": { "duration": 0.6, "easing": "smoothstep" }
+    },
+
+    {
+      "id": "BLINK_KEY_01",
+      "clip": "Blink",
+      "label": "睁眼",
+      "frame": 1,
+      "bones": {},
+      "morphs": [{ "key": "Blink_Both", "weight": 0.0 }],
+      "transition": { "duration": 0.0 },
+      "triggers": [{ "type": "timer", "value": "idle.blink", "priority": 30 }]
+    },
+    {
+      "id": "BLINK_KEY_02",
+      "clip": "Blink",
+      "label": "闭合过程",
+      "frame": 6,
+      "bones": {},
+      "morphs": [
+        { "key": "Blink_Both", "weight": 0.85 },
+        { "key": "Blink_L", "weight": 0.45 },
+        { "key": "Blink_R", "weight": 0.45 }
+      ],
+      "transition": { "duration": 0.08, "easing": "linear" }
+    },
+    {
+      "id": "BLINK_KEY_03",
+      "clip": "Blink",
+      "label": "完全闭合",
+      "frame": 9,
+      "bones": {},
+      "morphs": [
+        { "key": "Blink_Both", "weight": 1.0 },
+        { "key": "Blink_L", "weight": 0.55 },
+        { "key": "Blink_R", "weight": 0.55 }
+      ],
+      "transition": { "duration": 0.06, "easing": "linear" }
+    },
+    {
+      "id": "BLINK_KEY_04",
+      "clip": "Blink",
+      "label": "睁眼复位",
+      "frame": 16,
+      "bones": {},
+      "morphs": [{ "key": "Blink_Both", "weight": 0.0 }],
+      "transition": { "duration": 0.12, "easing": "easeOut" }
+    }
+  ],
+  "ext": {
+    "author": "R1（3D 资产工程师）",
+    "calibration": "轴向与符号依 [校准点 B-POSE-1] 复核；数值为首版美术基线，验收以渲染对照图为准",
+    "notes": "本模板覆盖 10 段冻结 clip，共 48 条关键姿势；新增字段请放在各层 ext 内，禁止改动必需字段语义"
+  }
+}

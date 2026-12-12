@@ -1,0 +1,76 @@
+{
+  "schema": "lingxi.guardianTwin.orchestration.v1",
+  "flowName": "guardian-twin-release",
+  "version": "1.0.0",
+  "workDir": "${TEMP}/dhb-orchestration/guardian-twin-release",
+  "stateFile": "state.json",
+  "rollbackOnFailure": false,
+  "maxRetries": 0,
+  "retryIntervalSec": 1,
+
+  "nodes": [
+    {
+      "name": "preflight",
+      "stage": "preflight",
+      "description": "环境/依赖前置校验（只读，不写资产）",
+      "cwd": "${MEDICAL_ROOT}",
+      "command": ["python", "digital-human/tools/release_solution_b.py", "--preflight-only"],
+      "timeoutSec": 300,
+      "onFailure": "abort"
+    },
+    {
+      "name": "gate",
+      "stage": "gate",
+      "description": "通道索引门禁（dry-run，零写入）",
+      "cwd": "${MEDICAL_ROOT}",
+      "command": [
+        "python",
+        "digital-human/tools/release_solution_b.py",
+        "--config",
+        "digital-human/tools/release.config.json",
+        "--dry-run"
+      ],
+      "timeoutSec": 600,
+      "onFailure": "abort"
+    },
+    {
+      "name": "release",
+      "stage": "publish",
+      "description": "正式导出/门禁/归档（publish.enabled=false，仅本地归档）",
+      "cwd": "${MEDICAL_ROOT}",
+      "command": [
+        "python",
+        "digital-human/tools/release_solution_b.py",
+        "--config",
+        "digital-human/tools/release.config.json",
+        "--approve-channel-index"
+      ],
+      "timeoutSec": 1800,
+      "onFailure": "rollback"
+    }
+  ],
+
+  "callbacks": [
+    {"type": "logging", "name": "console"},
+    {
+      "type": "json_file",
+      "name": "audit",
+      "options": {"path": "${TEMP}/dhb-orchestration/guardian-twin-release/events.jsonl"}
+    },
+    {
+      "type": "http_webhook",
+      "name": "ci-notify",
+      "options": {
+        "url": "${WEBHOOK_URL}",
+        "timeoutSec": 5,
+        "retries": 2,
+        "events": ["flow.started", "flow.finished"]
+      }
+    },
+    {
+      "type": "release_record",
+      "name": "release-summary",
+      "options": {"webhookUrl": "${WEBHOOK_URL}"}
+    }
+  ]
+}

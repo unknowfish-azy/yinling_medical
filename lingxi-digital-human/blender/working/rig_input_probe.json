@@ -1,0 +1,44 @@
+{
+  "file": "E:\\ICT\\Medical\\lingxi-digital-human\\blender\\working\\DH_ElderFemale_refined.blend",
+  "objects": [
+    {
+      "name": "DH_ElderFemale",
+      "type": "MESH",
+      "verts": 8128,
+      "polys": 8578,
+      "materials": [
+        "MAT_DH_Skin",
+        "MAT_DH_EyeWhite",
+        "MAT_DH_Iris",
+        "MAT_DH_Cheek",
+        "MAT_DH_Hair",
+        "MAT_DH_Accessory",
+        "MAT_DH_Cloth_Teal",
+        "MAT_DH_Cloth",
+        "MAT_DH_Shoe"
+      ],
+      "shape_keys": 37,
+      "vertex_groups": [],
+      "modifiers": [],
+      "bbox_min": [
+        -0.283,
+        -0.2098,
+        0.0
+      ],
+      "bbox_max": [
+        0.283,
+        0.2249,
+        1.65
+      ]
+    },
+    {
+      "name": "RefineCam",
+      "type": "CAMERA"
+    },
+    {
+      "name": "RefineSun",
+      "type": "LIGHT"
+    }
+  ],
+  "armatures": []
+}

@@ -1,0 +1,35 @@
+{
+  "schema": "lingxi.loaderExtension.v1",
+  "name": "guardian-twin-loader",
+  "version": "0.1.0",
+  "kind": "loader-extension-skeleton",
+  "formats": ["vrm", "glb"],
+  "runtime": {
+    "platform": "web",
+    "module": "esm",
+    "requires": ["three"]
+  },
+  "lifecycle": {
+    "contract": "register/unregister",
+    "hooks": ["beforeInit", "afterInit", "beforeDispose", "afterDispose"],
+    "loadOrder": "registration-order",
+    "unloadOrder": "reverse-registration-order"
+  },
+  "extensions": [
+    { "kind": "parser", "format": "vrm", "entry": "parsers.js#createVrmParser", "status": "placeholder" },
+    { "kind": "parser", "format": "glb", "entry": "parsers.js#createGlbParser", "status": "placeholder" },
+    { "kind": "resource", "name": "http", "entry": "resources.js#ResourceRegistry", "status": "placeholder" },
+    { "kind": "hook", "name": "vrm-plugins", "entry": "lifecycle.js#LifecycleManager", "status": "placeholder" }
+  ],
+  "events": [
+    "loader:beforeInit",
+    "loader:afterInit",
+    "loader:beforeDispose",
+    "loader:afterDispose",
+    "loader:progress",
+    "loader:formatDetected",
+    "loader:error"
+  ],
+  "config": "config/loader.config.js",
+  "notes": "骨架仅定义结构与空实现，不含真实加载逻辑；后续功能模块按 extensions 契约接入。"
+}

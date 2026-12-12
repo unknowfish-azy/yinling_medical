@@ -1,0 +1,54 @@
+{
+  "schema": "lingxi.guardianTwin.release.v1",
+  "version": "1.0.0",
+
+  "paths": {
+    "sourceModel": "${SOURCE_MODEL}",
+    "inputModel": "${MEDICAL_ROOT}/digital-human/out/solution-b-rig/guardian-b.glb",
+    "manifest": "${MEDICAL_ROOT}/digital-human/out/solution-b-rig/guardian-b.manifest.json",
+    "poseLibrary": "${TOOLS_DIR}/pose-library.template.json",
+    "outDir": "${MEDICAL_ROOT}/digital-human/out/solution-b-rig",
+    "releaseDir": "${MEDICAL_ROOT}/digital-human/out/solution-b-rig/releases",
+    "publishDir": "${WEB_ROOT}/public/digital-human/solution-b"
+  },
+
+  "export": {
+    "morphNormals": false,
+    "keepSourceMorphs": false,
+    "imageFormat": "AUTO",
+    "imageQuality": 100
+  },
+  "pngRepack": { "enabled": true },
+
+  "channelIndex": {
+    "status": "pending",
+    "resolver": "index",
+    "order": [
+      "Mouth_Open", "Mouth_Wide", "Mouth_O", "Mouth_Close", "Jaw_Open", "Smile",
+      "Cheek_Raise", "Blink_Both", "Blink_L", "Brow_Raise_L", "Brow_Raise_R", "Brow_Frown"
+    ],
+    "scope": "perMesh",
+    "strict": true,
+    "allowSparse": true,
+    "maxIndex": 255,
+    "note": "扩展点：前端通道索引逻辑确认后，把 status 改为 confirmed（或执行时加 --approve-channel-index）。resolver=name 按 morphTargetDictionary 同名反查对齐；resolver=index 按本节点 order 声明的固定下标逐网格核对 mesh.extras.targetNames，order 必须与导出产物顺序一致（不一致时门禁报「下标不符」）。map 与 order 二选一，map 为 {键:下标} 形式。新增解析方式在 release_solution_b.py 的 RESOLVERS 注册即可，主流程结构不动。requiredMorphKeys/clips 为运行时契约清单，契约变更只改本节点。"
+  },
+
+  "gates": {
+    "maxBytes": 9437184,
+    "minFreeDiskBytes": 268435456,
+    "forbidMorphNormalTargets": true
+  },
+
+  "publish": {
+    "enabled": false,
+    "mode": "local",
+    "target": "${WEB_ROOT}/public/digital-human/solution-b",
+    "prefix": "",
+    "timeoutSec": 30
+  },
+
+  "credentials": { "accessKeyEnv": "", "secretKeyEnv": "" },
+  "timeouts": { "buildSec": 1800 },
+  "git": { "tag": false, "repoRoot": "${MEDICAL_ROOT}" }
+}

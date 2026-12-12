@@ -46,6 +46,19 @@ export async function loadGuardianModel(url, mgr, options = {}) {
     })
   })
 
+  // 骨骼 / 贴图元信息：换模型后用来快速确认骨架与贴图是否还在
+  const rigInfo = { skinnedMeshes: 0, bones: 0, textures: 0 }
+  model.traverse((item) => {
+    if (item.isSkinnedMesh) {
+      rigInfo.skinnedMeshes += 1
+      rigInfo.bones = Math.max(rigInfo.bones, item.skeleton?.bones?.length || 0)
+    }
+    const list = Array.isArray(item.material) ? item.material : item.material ? [item.material] : []
+    list.forEach((material) => {
+      if (material?.map) rigInfo.textures += 1
+    })
+  })
+
   model.updateMatrixWorld(true)
   const box = new Box3().setFromObject(model)
   const center = box.getCenter(new Vector3())
@@ -59,7 +72,8 @@ export async function loadGuardianModel(url, mgr, options = {}) {
   twinLog('model', `加载完成 ${formatBytes(buffer.byteLength)} / ${Date.now() - started}ms`, {
     url,
     clips: Object.keys(clips),
-    morphs: Object.keys(morphs)
+    morphs: Object.keys(morphs),
+    rig: rigInfo
   })
 
   return {
@@ -78,6 +92,7 @@ export async function loadGuardianModel(url, mgr, options = {}) {
       bytes: buffer.byteLength,
       elapsedMs: Date.now() - started,
       clips: Object.keys(clips).length,
+      rig: rigInfo,
       manifestFound: Boolean(manifest)
     }
   }

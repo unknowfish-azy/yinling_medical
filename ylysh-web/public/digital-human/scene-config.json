@@ -7,7 +7,7 @@
       "lights": [
         { "type": "hemisphere", "name": "hemi", "skyColor": "#fff4e6", "groundColor": "#9fb3a8", "intensity": 0.75 },
         { "type": "ambient", "name": "amb", "color": "#ffffff", "intensity": 0.18 },
-        { "type": "directional", "name": "key", "color": "#ffe8c8", "intensity": 2.2, "position": [2.4, 3.2, 2.6] },
+        { "type": "directional", "name": "key", "color": "#ffe8c8", "intensity": 2.2, "position": [2.4, 3.2, 2.6], "castShadow": true },
         { "type": "point", "name": "window", "color": "#fff0d8", "intensity": 12, "distance": 6, "position": [-1.8, 1.6, -0.6] }
       ],
       "stage": [
@@ -22,7 +22,36 @@
         },
         { "kind": "stool", "name": "stool", "radius": 0.2, "segments": 24, "color": "#c8a074", "roughness": 0.85, "position": [1.0, 0.34, -0.7] }
       ],
-      "camera": { "distanceHeight": 2.1, "distanceRadius": 4.2, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.06 }
+      "camera": { "distanceHeight": 2.1, "distanceRadius": 4.2, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.06 },
+      "lighting": {
+        "exposure": 1.02,
+        "environment": { "enabled": true, "intensity": 0.45, "anisotropy": 4 },
+        "shadow": {
+          "enabled": true,
+          "mapSize": 2048,
+          "bias": -0.0006,
+          "normalBias": 0.02,
+          "radius": 3,
+          "blurSamples": 12,
+          "camera": { "left": -2.8, "right": 2.8, "top": 4, "bottom": -1, "near": 0.5, "far": 12 }
+        },
+        "fills": [
+          { "type": "directional", "name": "fill-left", "color": "#ffe9d2", "intensity": 0.5, "position": [-2.6, 1.9, 1.4] },
+          { "type": "directional", "name": "fill-top", "color": "#fff6e8", "intensity": 0.35, "position": [0, 3.2, -1.2] }
+        ]
+      },
+      "effects": {
+        "enabled": true,
+        "tier": "auto",
+        "items": [
+          { "type": "material-xray", "stage": "material", "minTier": "low", "options": { "opacity": 0.35, "color": "#7fd4ff" } },
+          { "type": "particle", "stage": "motion", "minTier": "low", "options": { "count": 200, "range": { "x": [-1.2, 1.2], "y": [0, 2], "z": [-1.2, 1.2] }, "size": 0.03, "color": "#bfe8ff", "speed": 1 } },
+          { "type": "annotation", "stage": "annotation", "minTier": "low", "options": { "annotations": [ { "id": "head", "position": [0, 1.62, 0], "text": "头部" }, { "id": "chest", "position": [0, 1.25, 0], "text": "胸腔" }, { "id": "hand", "position": [0.28, 0.95, 0.05], "text": "手部" } ] } },
+          { "type": "section", "stage": "render", "minTier": "low", "options": { "normal": [0, -1, 0], "constant": 0.9 } },
+          { "type": "timeline", "stage": "interaction", "minTier": "low", "options": { "keyboard": true } },
+          { "type": "roam", "stage": "interaction", "minTier": "medium", "options": { "speed": 0.6, "bounds": { "min": [-2.5, 0, -2.5], "max": [2.5, 2.5, 2.5] } } }
+        ]
+      }
     },
     "showcase": {
       "background": "#1d232a",
@@ -30,14 +59,43 @@
       "lights": [
         { "type": "hemisphere", "name": "hemi", "skyColor": "#dfe9ff", "groundColor": "#2a2f36", "intensity": 0.45 },
         { "type": "ambient", "name": "amb", "color": "#ffffff", "intensity": 0.1 },
-        { "type": "directional", "name": "key", "color": "#ffffff", "intensity": 2.6, "position": [1.8, 3.0, 2.4] },
+        { "type": "directional", "name": "key", "color": "#ffffff", "intensity": 2.6, "position": [1.8, 3.0, 2.4], "castShadow": true },
         { "type": "directional", "name": "rim", "color": "#9fd8ff", "intensity": 1.6, "position": [-1.6, 2.6, -2.2] }
       ],
       "stage": [
         { "kind": "disc", "name": "floor", "radius": 3.2, "segments": 48, "color": "#2b3138", "roughness": 0.95, "metalness": 0, "flat": true, "position": [0, 0, 0] },
         { "kind": "disc", "name": "pedestal", "radius": 0.62, "segments": 40, "color": "#3a424b", "roughness": 0.6, "metalness": 0.2, "flat": true, "position": [0, 0.005, 0] }
       ],
-      "camera": { "distanceHeight": 2.1, "distanceRadius": 4.2, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.06 }
+      "camera": { "distanceHeight": 2.1, "distanceRadius": 4.2, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.06 },
+      "lighting": {
+        "exposure": 1.08,
+        "environment": { "enabled": true, "intensity": 0.65, "anisotropy": 8 },
+        "shadow": {
+          "enabled": true,
+          "mapSize": 2048,
+          "bias": -0.0005,
+          "normalBias": 0.015,
+          "radius": 4,
+          "blurSamples": 16,
+          "camera": { "left": -2.8, "right": 2.8, "top": 4, "bottom": -1, "near": 0.5, "far": 12 }
+        },
+        "fills": [
+          { "type": "directional", "name": "fill-front", "color": "#bfe6ff", "intensity": 0.55, "position": [0.4, 1.5, 2.8] },
+          { "type": "directional", "name": "fill-side", "color": "#8fc4ff", "intensity": 0.4, "position": [-2.8, 1.2, 0.6] }
+        ]
+      },
+      "effects": {
+        "enabled": true,
+        "tier": "auto",
+        "items": [
+          { "type": "material-xray", "stage": "material", "minTier": "low", "options": { "opacity": 0.35, "color": "#7fd4ff" } },
+          { "type": "particle", "stage": "motion", "minTier": "low", "options": { "count": 800, "range": { "x": [-1.2, 1.2], "y": [0, 2], "z": [-1.2, 1.2] }, "size": 0.03, "color": "#bfe8ff", "speed": 1 } },
+          { "type": "annotation", "stage": "annotation", "minTier": "low", "options": { "annotations": [ { "id": "head", "position": [0, 1.62, 0], "text": "头部" }, { "id": "chest", "position": [0, 1.25, 0], "text": "胸腔" }, { "id": "hand", "position": [0.28, 0.95, 0.05], "text": "手部" } ] } },
+          { "type": "section", "stage": "render", "minTier": "low", "options": { "normal": [0, -1, 0], "constant": 0.9 } },
+          { "type": "timeline", "stage": "interaction", "minTier": "low", "options": { "keyboard": true } },
+          { "type": "roam", "stage": "interaction", "minTier": "medium", "options": { "speed": 0.6, "bounds": { "min": [-2.5, 0, -2.5], "max": [2.5, 2.5, 2.5] } } }
+        ]
+      }
     }
   }
 }

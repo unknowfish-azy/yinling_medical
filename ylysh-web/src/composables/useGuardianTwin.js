@@ -3,6 +3,7 @@ import {
   ACESFilmicToneMapping,
   Clock,
   DirectionalLight,
+  PCFSoftShadowMap,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
@@ -12,13 +13,21 @@ import {
 import { OrbitCamera } from '../three/guardianTwin/orbitControls'
 import { EnvironmentController } from '../three/guardianTwin/environmentController'
 import { AnimationController } from '../three/guardianTwin/animationController'
+import { RigController, normalizeClipTiming } from '../three/guardianTwin/rigController'
 import { ResourceManager, disposeObject } from '../three/guardianTwin/resourceManager'
 import { loadGuardianModel } from '../three/guardianTwin/modelLoader'
+import {
+  createLoaderExtension,
+  evaluateRolloutAlert,
+  LOADER_EVENTS,
+  resolveRolloutFlag
+} from '../three/guardianTwin/loader'
 import {
   DEFAULT_SCENE_CONFIG,
   DEFAULT_SCENE_CONFIG_URL,
   loadSceneConfig
 } from '../three/guardianTwin/sceneConfig'
+import { EffectRuntime, collectEnv } from '../three/guardianTwin/effects'
 import { twinError, twinLog, twinStage } from '../three/guardianTwin/twinLogger'
 import { lipLevel } from './useLipSync'
 
@@ -46,6 +55,19 @@ export function useGuardianTwin() {
     sceneConfigSource: 'default',
     character: { state: 'idle' },
     expression: 'neutral',
+    /** 播放控制快照（控制条读取）：clip / 进度 / 速度 / 循环模式 / 暂停态 */
+    playback: {
+      clip: '',
+      time: 0,
+      duration: 0,
+      progress: 0,
+      speed: 1,
+      loop: 'repeat',
+      paused: false,
+      playing: false,
+      reduced: false,
+      sequence: null
+    },
     /** 资源观测：已登记的可释放对象数，排查内存泄漏用 */
     tracked: 0
   })
@@ -56,10 +78,22 @@ export function useGuardianTwin() {
   const asset = ref(null)
   const mgr = new ResourceManager()
 
+  /** 外壳轨实例：与场景同生命周期，默认关闭（走既有 loadGuardianModel） */
+  let loader = null
+  /** 外壳轨事件退订句柄，卸载时逐一取消 */
+  let offLoaderEvents = []
+  /** 本次加载实际使用的轨道：loader / legacy，供埋点与灰度观测 */
+  let track = 'legacy'
+  /** 灰度命中原因：off / query / whitelist / percentage */
+  let rolloutReason = 'off'
+
   let renderer = null
   let env = null
   let anim = null
+  let rig = null
   let orbit = null
+  /** 效果层运行时：与渲染上下文同生命周期，未配置效果时保持 null */
+  let fx = null
   /** 场景配置（归一化后）；null 表示使用内置默认 */
   let sceneConfig = null
   let raf = 0
@@ -70,6 +104,8 @@ export function useGuardianTwin() {
   let inited = false
   // 口型埋点节流：speaking 期间 lipLevel 持续变化，只记录峰值样本，避免刷屏
   let lastLipLogAt = 0
+  /** 播放快照同步节流（毫秒） */
+  let lastPlaybackAt = 0
   const clock = new Clock()
   // 减少动效偏好：只影响动画层，不影响模型加载
   const reducedMotion = { value: detectReducedMotion() }
@@ -83,6 +119,44 @@ export function useGuardianTwin() {
   })
 
   const unsupported = computed(() => state.degraded)
+
+  /** 外壳轨下载进度：过滤 init 阶段事件，映射到与既有轨一致的 8→80 区间 */
+  function onLoaderProgress(payload) {
+    if (payload?.phase === 'init') return
+    const ratio = Number(payload?.ratio)
+    if (!Number.isFinite(ratio)) return
+    state.progress = Math.round(8 + Math.min(1, Math.max(0, ratio)) * 72)
+  }
+
+  function onLoaderFormatDetected(payload) {
+    twinLog('loader', `格式判定 ${payload?.format || 'unknown'}`, { format: payload?.format })
+  }
+
+  function onLoaderError(payload) {
+    // 外壳轨失败：错误码原样记录，供灰度告警聚合
+    twinError('loader', `外壳轨加载失败：${payload?.code || 'UNKNOWN'}`, {
+      code: payload?.code,
+      message: payload?.message
+    })
+  }
+
+  /** 退订外壳轨事件并卸载实例（dispose 不可逆，卸载后不再复用） */
+  function disposeLoader() {
+    offLoaderEvents.forEach((off) => off())
+    offLoaderEvents = []
+    if (loader) {
+      loader.dispose()
+      loader = null
+    }
+  }
+
+  /** 记录灰度轨道指标；命中告警阈值时上报 error，便于发布期观测 */
+  function reportRollout(metric) {
+    twinLog('rollout', `轨道 ${metric.track} 加载${metric.ok ? '成功' : '失败'}`, metric)
+    if (metric.track !== 'loader') return
+    const alert = evaluateRolloutAlert(metric)
+    if (alert) twinError('rollout', alert.message, { ...metric, rule: alert.rule, level: alert.level })
+  }
 
   /**
    * 初始化 3D 场景。加载失败按 MAX_ATTEMPTS 自动重试，全部失败才降级。
@@ -99,31 +173,74 @@ export function useGuardianTwin() {
     state.progress = 0
     modelUrl.value = options.modelUrl || DEFAULT_MODEL
 
+    // 灰度判定：显式开关优先，其次按规则（默认关闭）
+    const rollout = resolveRolloutFlag(options.rollout, {
+      subjectId: options.subjectId,
+      query: options.query ?? safeLocationSearch()
+    })
+    const useLoaderTrack = options.useLoaderExtension === true || rollout.enabled
+    track = useLoaderTrack ? 'loader' : 'legacy'
+    rolloutReason = useLoaderTrack && rollout.enabled ? rollout.reason : useLoaderTrack ? 'force' : 'off'
+
+    if (useLoaderTrack) {
+      loader = createLoaderExtension({
+        url: modelUrl.value,
+        config: {
+          downloadTimeout: options.timeout,
+          parseTimeout: options.timeout,
+          enableVrm: true,
+          allowFallback: true
+        },
+        fetchImpl: options.fetchImpl,
+        signal: options.signal
+      })
+      await loader.init()
+      offLoaderEvents = [
+        loader.bus.on(LOADER_EVENTS.PROGRESS, onLoaderProgress),
+        loader.bus.on(LOADER_EVENTS.FORMAT_DETECTED, onLoaderFormatDetected),
+        loader.bus.on(LOADER_EVENTS.ERROR, onLoaderError)
+      ]
+      twinLog('runtime', '外壳轨已启用', { url: modelUrl.value, reason: rolloutReason })
+    }
+
     const maxAttempts = Number(options.maxAttempts) > 0 ? Number(options.maxAttempts) : MAX_ATTEMPTS
     let lastError = null
+    const startedAt = Date.now()
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       state.attempt = attempt
       twinStage('download', attempt > 1 ? 'retry' : 'start', {
         url: modelUrl.value,
         attempt,
-        maxAttempts
+        maxAttempts,
+        track
       })
       try {
         const loaded = await boot(options)
         state.loading = false
         state.ready = true
         state.tracked = mgr.size
-        twinStage('download', 'ok', { attempt, bytes: loaded.meta.bytes, ms: loaded.meta.elapsedMs })
+        twinStage('download', 'ok', { attempt, bytes: loaded.meta.bytes, ms: loaded.meta.elapsedMs, track })
+        reportRollout({
+          track,
+          reason: rolloutReason,
+          ok: true,
+          elapsedMs: loaded.meta.elapsedMs,
+          bytes: loaded.meta.bytes,
+          format: loaded.meta.format,
+          attempt
+        })
         return loaded
       } catch (error) {
         lastError = error
-        // 本次尝试的 renderer / 模型 / 观察器全部回收，避免重试叠加显存与 canvas
-        cleanupRuntime()
+        // 本次尝试的 renderer / 模型 / 观察器全部回收，避免重试叠加显存与 canvas；
+        // 外壳轨实例保留，重试复用（其 dispose 不可逆）
+        cleanupRuntime({ keepLoader: true })
         twinStage(stageOf(error), 'fail', {
           attempt,
           code: error?.code,
-          message: error?.message
+          message: error?.message,
+          track
         })
         if (attempt < maxAttempts) {
           await delay(RETRY_BASE_DELAY * attempt)
@@ -135,6 +252,14 @@ export function useGuardianTwin() {
     state.progress = 0
     state.degraded = true
     state.error = lastError?.message || '3D 场景初始化失败'
+    reportRollout({
+      track,
+      reason: rolloutReason,
+      ok: false,
+      elapsedMs: Date.now() - startedAt,
+      code: lastError?.code,
+      attempt: maxAttempts
+    })
     twinError('runtime', `加载失败已降级（重试 ${maxAttempts} 次）`, {
       code: lastError?.code,
       message: lastError?.message
@@ -177,6 +302,9 @@ export function useGuardianTwin() {
       renderer.outputColorSpace = SRGBColorSpace
       renderer.toneMapping = ACESFilmicToneMapping
       renderer.toneMappingExposure = 1.05
+      // 软阴影：PCFSoft 在移动端也能接受，配合 scene-config 里的 mapSize / radius 使用
+      renderer.shadowMap.enabled = true
+      renderer.shadowMap.type = PCFSoftShadowMap
       // 先清掉容器里可能残留的 canvas，防止重复 init 叠加
       host.value.querySelectorAll('canvas').forEach((item) => item.remove())
       host.value.appendChild(renderer.domElement)
@@ -203,13 +331,16 @@ export function useGuardianTwin() {
     scene.add(key)
 
     state.progress = 8
-    const loaded = await loadGuardianModel(modelUrl.value, mgr, {
-      onProgress: ({ ratio }) => {
-        state.progress = Math.round(8 + Math.min(1, ratio) * 72)
-      },
-      timeout: options.timeout,
-      signal: options.signal
-    })
+    // 双轨：外壳轨走事件进度（见 onLoaderProgress），既有轨走回调进度，公式一致
+    const loaded = loader
+      ? await loader.loadModel(modelUrl.value, { resourceManager: mgr, signal: options.signal })
+      : await loadGuardianModel(modelUrl.value, mgr, {
+          onProgress: ({ ratio }) => {
+            state.progress = Math.round(8 + Math.min(1, ratio) * 72)
+          },
+          timeout: options.timeout,
+          signal: options.signal
+        })
     state.progress = 84
 
     if (options.signal?.aborted) {
@@ -223,10 +354,19 @@ export function useGuardianTwin() {
     sceneConfig = await settleSceneConfig(configTask)
     state.sceneConfigSource = sceneConfig ? 'file' : 'default'
     env.setMode(state.scene, sceneConfig)
+    // 光照参数：曝光 / PBR 环境贴图（PMREM + RoomEnvironment）在配置就位后再应用
+    if (env.lighting) {
+      renderer.toneMappingExposure = env.lighting.exposure
+      env.applyEnvironment(renderer, env.lighting.environment)
+    }
 
     asset.value = markRaw(loaded)
     env.scene.add(loaded.model)
-    anim = new AnimationController(loaded.model, loaded.clips)
+    applyModelRendering(loaded.model, renderer)
+    const clips = normalizeClips(loaded.clips)
+    rig = new RigController(loaded.model)
+    anim = new AnimationController(loaded.model, clips)
+    anim.setRig(rig)
     anim.setReduced(reducedMotion.value)
 
     const cam = pickCamera(sceneConfig, state.scene)
@@ -243,6 +383,9 @@ export function useGuardianTwin() {
       minPolar: cam.minPolar,
       maxPolar: Math.PI / 2 + cam.maxPolarExtra
     })
+
+    // 效果层：相机 / 观察器 / 渲染器就绪后按当前场景装载，失败只降级不阻断渲染
+    mountEffects()
 
     // 老浏览器/测试环境可能没有观察器，缺一个都不该阻断渲染
     if (typeof ResizeObserver !== 'undefined') {
@@ -273,8 +416,15 @@ export function useGuardianTwin() {
     env?.update(dt)
     anim?.update(dt)
     orbit?.update(dt)
-    if (anim?.currentState === 'speaking' && lipLevel.value > 0) {
-      anim.setMouthOpen(lipLevel.value)
+    // 效果层每帧驱动：内部已按效果隔离异常，这里再兜一层，避免帧循环被打断
+    try {
+      fx?.update(dt)
+    } catch (error) {
+      twinError('effects', `效果层帧更新异常：${error?.message || error}`, {})
+    }
+    syncPlayback()
+    if (state.character.state === 'speaking' && lipLevel.value > 0) {
+      anim?.setMouthOpen(lipLevel.value)
       if (Date.now() - lastLipLogAt > 1500) {
         lastLipLogAt = Date.now()
         twinLog('state', '口型跟随 lipLevel', { lipLevel: Number(lipLevel.value.toFixed(3)) })
@@ -283,9 +433,79 @@ export function useGuardianTwin() {
     renderer.render(sceneRef.value, camera)
   }
 
+  /** 播放快照节流同步到响应式状态：控制条每 120ms 刷新一次即可，不必每帧触发 Vue 更新 */
+  function syncPlayback(force = false) {
+    if (!anim) return
+    const now = Date.now()
+    if (!force && now - lastPlaybackAt < 120) return
+    lastPlaybackAt = now
+    Object.assign(state.playback, anim.getPlaybackState())
+  }
+
   /** 渲染相机由 orbit 持有，这里只做取用，避免重复持有第二份引用 */
   function currentCamera() {
     return orbit?.camera
+  }
+
+  /**
+   * 效果层上下文：相机 / 渲染器 / 场景 / 容器 / 观察器齐备后才有意义。
+   * scene 与 root 都指向渲染场景（模型与灯光都挂在里面）；
+   * annotation 需要 container 作为 HTML overlay 的挂载点，roam 需要 orbit 判断平移目标。
+   */
+  function effectsContext() {
+    return {
+      scene: sceneRef.value,
+      camera: currentCamera(),
+      renderer,
+      root: sceneRef.value,
+      container: host.value,
+      orbit
+    }
+  }
+
+  /** 卸载效果层：释放效果实例与数据通道，句柄置空；异常只记录，不影响场景回收 */
+  function disposeEffects() {
+    if (!fx) return
+    try {
+      fx.dispose()
+    } catch (error) {
+      twinError('effects', `效果层释放异常：${error?.message || error}`, {})
+    }
+    fx = null
+  }
+
+  /**
+   * 按当前场景装载效果层。
+   * 先卸载旧实例，避免切换场景时材质 / 裁剪面 / DOM overlay 跨场景残留；
+   * 场景未就绪（env / renderer / 相机缺失）时跳过，等 boot 完成后再挂。
+   * 任何异常只记录并降级为「无效果」，不阻断渲染。
+   */
+  function mountEffects() {
+    disposeEffects()
+    if (!env || !renderer || !currentCamera()) return null
+    const config = sceneConfig?.scenes?.[state.scene]?.effects
+    if (!config || config.enabled === false) return null
+    try {
+      fx = new EffectRuntime({
+        tier: config.tier || 'auto',
+        env: { ...collectEnv(), reduceMotion: reducedMotion.value },
+        context: effectsContext()
+      })
+      // timeline 通过 context.runtime 读写时刻，指向运行时自身
+      fx.registry.setContext({ runtime: fx })
+      const result = fx.load(config)
+      twinLog('effects', '场景效果装载完成', { scene: state.scene, ...result })
+      return result
+    } catch (error) {
+      fx = null
+      twinError('effects', `场景效果装载失败，已降级：${error?.message || error}`, { scene: state.scene })
+      return null
+    }
+  }
+
+  /** 效果层状态快照：供诊断与验收排查；未挂载返回 null */
+  function getEffectsStatus() {
+    return fx ? fx.status() : null
   }
 
   function resize() {
@@ -318,9 +538,14 @@ export function useGuardianTwin() {
     cancelAnimationFrame(raf)
   }
 
-  /** 回收本次启动产生的运行时（渲染器 / 模型 / 观察器 / DOM canvas） */
-  function cleanupRuntime() {
+  /**
+   * 回收本次启动产生的运行时（渲染器 / 模型 / 观察器 / DOM canvas）。
+   * @param {{keepLoader?: boolean}} [options] 重试回收时保留外壳轨实例，避免 dispose 后不可逆
+   */
+  function cleanupRuntime(options = {}) {
     stop()
+    // 效果层先释放：恢复材质 / 裁剪面、移除 HTML overlay，避免随场景一起被回收
+    disposeEffects()
     io?.disconnect()
     ro?.disconnect()
     io = null
@@ -329,6 +554,8 @@ export function useGuardianTwin() {
     orbit = null
     anim?.dispose()
     anim = null
+    rig?.dispose()
+    rig = null
     if (renderer) {
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost)
       onContextLost = null
@@ -350,10 +577,13 @@ export function useGuardianTwin() {
     }
     sceneRef.value = null
     mgr.dispose()
+    if (!options.keepLoader) disposeLoader()
   }
 
   function reset() {
     cleanupRuntime()
+    track = 'legacy'
+    rolloutReason = 'off'
     Object.assign(state, {
       ready: false,
       loading: false,
@@ -366,6 +596,18 @@ export function useGuardianTwin() {
       sceneConfigSource: 'default',
       character: { state: 'idle' },
       expression: 'neutral',
+      playback: {
+        clip: '',
+        time: 0,
+        duration: 0,
+        progress: 0,
+        speed: 1,
+        loop: 'repeat',
+        paused: false,
+        playing: false,
+        reduced: false,
+        sequence: null
+      },
       tracked: 0
     })
   }
@@ -394,6 +636,8 @@ export function useGuardianTwin() {
     state.scene = scene
     env?.setMode(scene, sceneConfig)
     if (env) sceneRef.value.background = env.scene.background
+    // 切换场景后按新场景配置重载效果，避免旧效果跨场景残留
+    mountEffects()
   }
 
   function setExpression(value) {
@@ -429,6 +673,109 @@ export function useGuardianTwin() {
     anim?.resetJoints()
   }
 
+  /* ---------------- 播放控制（展示页控制条 / 业务侧按需调用） ---------------- */
+
+  /** 播放指定 clip；未加载完成或减少动效时返回 false，不抛错 */
+  function playAnimation(name, options) {
+    const ok = anim?.play(name, options) ?? false
+    syncPlayback(true)
+    return ok
+  }
+
+  function pauseAnimation() {
+    const ok = anim?.pause() ?? false
+    syncPlayback(true)
+    return ok
+  }
+
+  function resumeAnimation() {
+    const ok = anim?.resume() ?? false
+    syncPlayback(true)
+    return ok
+  }
+
+  function toggleAnimation() {
+    const ok = anim?.toggle() ?? false
+    syncPlayback(true)
+    return ok
+  }
+
+  /** 跳转到指定秒数（暂停态也立即生效） */
+  function seekAnimation(seconds) {
+    const time = anim?.seek(seconds) ?? 0
+    syncPlayback(true)
+    return time
+  }
+
+  function seekAnimationRatio(ratio) {
+    const time = anim?.seekRatio(ratio) ?? 0
+    syncPlayback(true)
+    return time
+  }
+
+  function setAnimationSpeed(speed) {
+    const value = anim?.setSpeed(speed) ?? state.playback.speed
+    syncPlayback(true)
+    return value
+  }
+
+  function setAnimationLoopMode(mode) {
+    const value = anim?.setLoopMode(mode) ?? state.playback.loop
+    syncPlayback(true)
+    return value
+  }
+
+  /**
+   * 多段动作顺序播放，段间自动淡入淡出；播完自动回到 idle。
+   * @param {Array<string|{clip: string, fade?: number}>} list
+   */
+  function playAnimationSequence(list, options = {}) {
+    if (!anim) return false
+    const ok = anim.playSequence(list, {
+      ...options,
+      onEnd: () => {
+        // 序列结束回到常态呼吸，避免停在最后一段的定格姿势
+        anim?.setState('idle')
+        state.character.state = 'idle'
+        syncPlayback(true)
+        options.onEnd?.()
+      }
+    })
+    syncPlayback(true)
+    return ok
+  }
+
+  function getPlaybackState() {
+    if (anim) return anim.getPlaybackState()
+    return { ...state.playback }
+  }
+
+  /* ---------------- 骨骼实时驱动 ---------------- */
+
+  /** 语义姿态：headYaw / headPitch / jawOpen / leftArmForward / leftElbow …（0~1） */
+  function setRigPose(pose) {
+    rig?.pose(pose)
+  }
+
+  function resetRigPose() {
+    rig?.reset()
+  }
+
+  function setJawOpen(value) {
+    rig?.setJawOpen(value)
+  }
+
+  /** 骨架与权重体检结果（验收排查用；无骨架时为 null） */
+  function getRigInfo() {
+    if (!rig) return null
+    return {
+      available: rig.available,
+      joints: rig.jointCount,
+      missing: rig.missingBones,
+      weights: rig.weightStats
+    }
+  }
+
   onBeforeUnmount(destroy)
 
   twinLog('runtime', '组合式函数已创建', { model: DEFAULT_MODEL })
@@ -443,16 +790,77 @@ export function useGuardianTwin() {
     setExpression,
     toggleRotate,
     resetView,
+    getEffectsStatus,
     setFinger,
     setJoint,
     setHandPose,
     resetJoints,
+    // 播放控制
+    playAnimation,
+    pauseAnimation,
+    resumeAnimation,
+    toggleAnimation,
+    seekAnimation,
+    seekAnimationRatio,
+    setAnimationSpeed,
+    setAnimationLoopMode,
+    playAnimationSequence,
+    getPlaybackState,
+    // 骨骼实时驱动
+    setRigPose,
+    resetRigPose,
+    setJawOpen,
+    getRigInfo,
     destroy
   }
 }
 
+/** 模型渲染属性：投影 / 受影 / 贴图各向异性（4K 贴图斜视时不糊） */
+function applyModelRendering(model, renderer) {
+  const maxAnisotropy = renderer?.capabilities?.getMaxAnisotropy?.() || 1
+  const anisotropy = Math.min(maxAnisotropy, 8)
+  const textureKeys = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap']
+  model.traverse((item) => {
+    if (!item.isMesh) return
+    item.castShadow = true
+    item.receiveShadow = true
+    const list = Array.isArray(item.material) ? item.material : [item.material]
+    list.forEach((material) => {
+      if (!material) return
+      textureKeys.forEach((key) => {
+        const texture = material[key]
+        if (!texture) return
+        texture.anisotropy = anisotropy
+        texture.needsUpdate = true
+      })
+      material.needsUpdate = true
+    })
+  })
+}
+
+/**
+ * clip 时间轴归零：Blender 导出首帧在 1/24s，不归零会让每轮循环多停一帧。
+ * 名称保持与原 clip 一致，状态映射不受影响。
+ */
+function normalizeClips(clips) {
+  const out = {}
+  Object.entries(clips || {}).forEach(([name, clip]) => {
+    out[name] = normalizeClipTiming(clip)
+  })
+  return out
+}
+
 function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/** 读取当前 URL 查询串，供灰度规则判定；非浏览器环境返回空串 */
+function safeLocationSearch() {
+  try {
+    return typeof window !== 'undefined' && window.location ? window.location.search || '' : ''
+  } catch {
+    return ''
+  }
 }
 
 /**

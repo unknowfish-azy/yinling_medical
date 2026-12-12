@@ -1,0 +1,34 @@
+{
+  "mapping": {
+    "Hips": "hips",
+    "LeftUpLeg": "leftUpperLeg",
+    "LeftLeg": "leftLowerLeg",
+    "LeftFoot": "leftFoot",
+    "LeftToeBase": "leftToes",
+    "RightUpLeg": "rightUpperLeg",
+    "RightLeg": "rightLowerLeg",
+    "RightFoot": "rightFoot",
+    "RightToeBase": "rightToes",
+    "Spine": "spine",
+    "Spine1": "chest",
+    "Spine2": "chest",
+    "Neck": "neck",
+    "Head": "head",
+    "LeftEye": "leftEye",
+    "RightEye": "rightEye",
+    "LeftShoulder": "leftShoulder",
+    "LeftArm": "leftUpperArm",
+    "LeftForeArm": "leftLowerArm",
+    "LeftHand": "leftHand",
+    "RightShoulder": "rightShoulder",
+    "RightArm": "rightUpperArm",
+    "RightForeArm": "rightLowerArm",
+    "RightHand": "rightHand"
+  },
+  "missing": [],
+  "knownAbsent": [
+    "jaw"
+  ],
+  "fingerBones": 30,
+  "unexpected": []
+}

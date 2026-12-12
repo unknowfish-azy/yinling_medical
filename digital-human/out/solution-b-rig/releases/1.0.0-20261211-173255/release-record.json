@@ -1,0 +1,545 @@
+{
+  "schema": "lingxi.guardianTwin.release.v1",
+  "releaseId": "1.0.0-20261211-173255",
+  "version": "1.0.0",
+  "status": "running",
+  "createdAt": "2026-12-11T17:32:55",
+  "completedAt": "2026-12-11T17:32:55",
+  "operator": "33908",
+  "host": "HL",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "channelIndex": {
+    "status": "confirmed",
+    "resolver": "index",
+    "report": {
+      "resolver": "index",
+      "basis": "mesh.extras.targetNames 的数组位置 + channelIndex.order/map（固定下标契约）",
+      "scope": "perMesh",
+      "indexMap": {
+        "Mouth_Open": 0,
+        "Mouth_Wide": 1,
+        "Mouth_O": 2,
+        "Mouth_Close": 3,
+        "Jaw_Open": 4,
+        "Smile": 5,
+        "Cheek_Raise": 6,
+        "Blink_Both": 7,
+        "Blink_L": 8,
+        "Brow_Raise_L": 9,
+        "Brow_Raise_R": 10,
+        "Brow_Frown": 11
+      },
+      "required": [
+        "Mouth_Open",
+        "Mouth_Wide",
+        "Mouth_O",
+        "Mouth_Close",
+        "Jaw_Open",
+        "Smile",
+        "Cheek_Raise",
+        "Blink_Both",
+        "Blink_L",
+        "Brow_Raise_L",
+        "Brow_Raise_R",
+        "Brow_Frown"
+      ],
+      "channels": [
+        {
+          "key": "Mouth_Open",
+          "mesh": "Body_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Body_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Body_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Body_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Body_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Body_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Body_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Body_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Body_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Body_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Body_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Body_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "Eye_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Eye_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Eye_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Eye_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Eye_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Eye_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Eye_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Eye_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Eye_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Eye_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Eye_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Eye_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "EyeAO_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "EyeAO_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "EyeAO_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "EyeAO_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "EyeAO_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "EyeAO_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "EyeAO_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "EyeAO_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "EyeAO_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "EyeAO_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "EyeAO_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "EyeAO_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "Eyelash_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Eyelash_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Eyelash_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Eyelash_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Eyelash_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Eyelash_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Eyelash_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Eyelash_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Eyelash_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Eyelash_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Eyelash_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Eyelash_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "Head_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Head_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Head_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Head_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Head_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Head_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Head_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Head_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Head_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Head_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Head_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Head_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "Teeth_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Teeth_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Teeth_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Teeth_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Teeth_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Teeth_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Teeth_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Teeth_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Teeth_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Teeth_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Teeth_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Teeth_Mesh",
+          "index": 11
+        },
+        {
+          "key": "Mouth_Open",
+          "mesh": "Tongue_Mesh",
+          "index": 0
+        },
+        {
+          "key": "Mouth_Wide",
+          "mesh": "Tongue_Mesh",
+          "index": 1
+        },
+        {
+          "key": "Mouth_O",
+          "mesh": "Tongue_Mesh",
+          "index": 2
+        },
+        {
+          "key": "Mouth_Close",
+          "mesh": "Tongue_Mesh",
+          "index": 3
+        },
+        {
+          "key": "Jaw_Open",
+          "mesh": "Tongue_Mesh",
+          "index": 4
+        },
+        {
+          "key": "Smile",
+          "mesh": "Tongue_Mesh",
+          "index": 5
+        },
+        {
+          "key": "Cheek_Raise",
+          "mesh": "Tongue_Mesh",
+          "index": 6
+        },
+        {
+          "key": "Blink_Both",
+          "mesh": "Tongue_Mesh",
+          "index": 7
+        },
+        {
+          "key": "Blink_L",
+          "mesh": "Tongue_Mesh",
+          "index": 8
+        },
+        {
+          "key": "Brow_Raise_L",
+          "mesh": "Tongue_Mesh",
+          "index": 9
+        },
+        {
+          "key": "Brow_Raise_R",
+          "mesh": "Tongue_Mesh",
+          "index": 10
+        },
+        {
+          "key": "Brow_Frown",
+          "mesh": "Tongue_Mesh",
+          "index": 11
+        }
+      ],
+      "missing": [],
+      "absentOptional": [
+        "Blink_R",
+        "Eye_Look_In",
+        "Eye_Look_Out"
+      ],
+      "clips": {
+        "expected": [
+          "Idle_Breathing",
+          "Listen",
+          "Think",
+          "Speak",
+          "Greet",
+          "Gentle_Smile",
+          "Concerned",
+          "Nod",
+          "Remind",
+          "Blink"
+        ],
+        "found": [
+          "Blink",
+          "Concerned",
+          "Gentle_Smile",
+          "Greet",
+          "Idle_Breathing",
+          "Listen",
+          "Nod",
+          "Remind",
+          "Speak",
+          "Think"
+        ],
+        "missing": []
+      },
+      "meshes": {
+        "Body_Mesh": 12,
+        "Eye_Mesh": 12,
+        "EyeAO_Mesh": 12,
+        "Eyelash_Mesh": 12,
+        "Head_Mesh": 12,
+        "Teeth_Mesh": 12,
+        "Tongue_Mesh": 12
+      },
+      "morphKeyCount": 12,
+      "warnings": [
+        "可选形态键未导出：['Blink_R', 'Eye_Look_In', 'Eye_Look_Out']"
+      ],
+      "problems": [],
+      "status": "confirmed"
+    }
+  },
+  "paths": {
+    "sourceModel": "E:\\ICT\\research\\TalkingHead\\avatars\\avaturn.glb",
+    "inputModel": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.glb",
+    "manifest": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\guardian-b.manifest.json",
+    "poseLibrary": "E:\\ICT\\Medical\\digital-human\\tools\\pose-library.template.json",
+    "outDir": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig",
+    "releaseDir": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\releases",
+    "publishDir": "E:\\ICT\\Medical\\ylysh-web\\public\\digital-human\\solution-b"
+  },
+  "export": {
+    "morphNormals": false,
+    "keepSourceMorphs": false,
+    "imageFormat": "AUTO",
+    "imageQuality": 100
+  },
+  "inputs": [],
+  "outputs": [],
+  "gates": [],
+  "steps": [],
+  "previous": [],
+  "publish": {
+    "mode": "local",
+    "target": "E:\\ICT\\Medical\\ylysh-web\\public\\digital-human\\solution-b",
+    "pushed": []
+  },
+  "log": "E:\\ICT\\Medical\\digital-human\\out\\solution-b-rig\\releases\\1.0.0-20261211-173255\\release.log",
+  "problems": []
+}

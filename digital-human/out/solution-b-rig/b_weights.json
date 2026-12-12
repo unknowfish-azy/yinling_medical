@@ -1,0 +1,11 @@
+{
+  "vertices": 21839,
+  "unweighted": 0,
+  "invalidSum": 4,
+  "maxInfluences": 4,
+  "sumMin": 0.4217,
+  "sumMax": 1.0,
+  "normalized": 4,
+  "pruned": 256,
+  "residual": 0
+}
