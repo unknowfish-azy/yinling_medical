@@ -56,7 +56,7 @@ export const DEFAULT_SCENE_CONFIG = {
         },
         { kind: 'stool', name: 'stool', radius: 0.2, segments: 24, color: '#c8a074', roughness: 0.85, position: [1.0, 0.34, -0.7] }
       ],
-      camera: { distanceHeight: 2.1, distanceRadius: 4.2, minDistance: 0.7, maxDistance: 3.6, minPolar: 0.28, maxPolarExtra: 0.12, targetYOffset: 0.06 },
+      camera: { distanceHeight: 1.6, distanceRadius: 3.0, minDistance: 0.7, maxDistance: 3.6, minPolar: 0.28, maxPolarExtra: 0.12, targetYOffset: 0.1 },
       lighting: {
         exposure: 1.02,
         environment: { enabled: true, intensity: 0.45, anisotropy: 4 },
@@ -88,7 +88,7 @@ export const DEFAULT_SCENE_CONFIG = {
         { kind: 'disc', name: 'floor', radius: 3.2, segments: 48, color: '#2b3138', roughness: 0.95, metalness: 0, flat: true, position: [0, 0, 0] },
         { kind: 'disc', name: 'pedestal', radius: 0.62, segments: 40, color: '#3a424b', roughness: 0.6, metalness: 0.2, flat: true, position: [0, 0.005, 0] }
       ],
-      camera: { distanceHeight: 2.1, distanceRadius: 4.2, minDistance: 0.7, maxDistance: 3.6, minPolar: 0.28, maxPolarExtra: 0.12, targetYOffset: 0.06 },
+      camera: { distanceHeight: 1.6, distanceRadius: 3.0, minDistance: 0.7, maxDistance: 3.6, minPolar: 0.28, maxPolarExtra: 0.12, targetYOffset: 0.1 },
       lighting: {
         exposure: 1.08,
         environment: { enabled: true, intensity: 0.65, anisotropy: 8 },

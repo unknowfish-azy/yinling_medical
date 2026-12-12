@@ -600,8 +600,8 @@ function logout() {
 .guardian-page {
   --g-accent: #0f766e;
   --g-danger: #cf3f52;
-  /* ---- 双主题令牌：默认浅色（暖纸底 + 深墨字），深色外观统一在下方
-     :global(body.ios-dark) 覆盖，页面里不再出现「只有深色值」的硬编码 ---- */
+  /* ---- 双主题令牌：默认浅色（暖纸底 + 深墨字），深色外观由下方
+     body.ios-dark .guardian-page 一处覆盖，页面里不再出现「只有深色值」的硬编码 ---- */
   /* 文字三层：主文 / 次级 / 辅助 */
   --g-ink: #132a25;
   --g-ink-2: #3d5b54;
@@ -660,7 +660,7 @@ function logout() {
 }
 
 /* 深色外观：只覆盖令牌，规则本身复用同一套，避免两份样式各改各的 */
-:global(body.ios-dark) .guardian-page {
+body.ios-dark .guardian-page {
   --g-ink: #f2fffb;
   --g-ink-2: #c8efe7;
   --g-ink-3: #9fc4bc;
@@ -757,21 +757,21 @@ function logout() {
 }
 
 /* 守护模式在深色外观下的背景：恢复原深色渐变，避免浅色底在深色壳里突兀 */
-:global(body.ios-dark) .guardian-page.mode-child {
+body.ios-dark .guardian-page.mode-child {
   --g-accent: #d9772f;
   --g-page-bg:
     radial-gradient(90% 46% at 50% -12%, rgba(255, 178, 102, 0.34), transparent 62%),
     linear-gradient(172deg, #3a2414 0%, #2a1a0f 62%, #1d120a 100%);
 }
 
-:global(body.ios-dark) .guardian-page.mode-youth {
+body.ios-dark .guardian-page.mode-youth {
   --g-accent: #5b6bd6;
   --g-page-bg:
     radial-gradient(90% 46% at 50% -12%, rgba(129, 140, 248, 0.32), transparent 62%),
     linear-gradient(172deg, #171a3a 0%, #11132a 62%, #0b0d1d 100%);
 }
 
-:global(body.ios-dark) .guardian-page.mode-support {
+body.ios-dark .guardian-page.mode-support {
   --g-accent: #9a5cd6;
   --g-page-bg:
     radial-gradient(90% 46% at 50% -12%, rgba(196, 155, 255, 0.3), transparent 62%),
@@ -1081,11 +1081,11 @@ function logout() {
 }
 
 /* 深色外观：警示文案回到深色底上的提亮配色 */
-:global(body.ios-dark) .confirm-error {
+body.ios-dark .confirm-error {
   color: #ffb4a3;
 }
 
-:global(body.ios-dark) .g-mode-note {
+body.ios-dark .g-mode-note {
   border-color: rgba(255, 211, 133, 0.4);
   background: rgba(255, 211, 133, 0.14);
   color: #ffe6b8;
@@ -1172,26 +1172,27 @@ function logout() {
 .g-key-sub {
   font-size: 16px;
   line-height: 1.5;
-  color: rgba(230, 252, 247, 0.94);
+  color: var(--g-key-ink-2);
   /* 折行时均衡分配，避免尾字（如「属」）独占一行的孤字 */
   text-wrap: balance;
   overflow-wrap: break-word;
 }
 
+/* 三键配色：浅色默认是「浅色主色块」，深色外观再换回玻璃夜光块 */
 .g-key-med {
-  --k-bg-a: rgba(20, 116, 104, 0.58);
-  --k-bg-b: rgba(5, 32, 29, 0.8);
-  --k-orb: rgba(88, 255, 224, 0.55);
-  --k-sheen: rgba(120, 255, 230, 0.24);
-  --k-line: rgba(150, 255, 235, 0.34);
+  --k-bg-a: #e6f8f3;
+  --k-bg-b: #f7fffd;
+  --k-orb: rgba(13, 148, 136, 0.24);
+  --k-sheen: rgba(45, 212, 191, 0.2);
+  --k-line: rgba(13, 148, 136, 0.28);
 }
 
 .g-key-sos {
-  --k-bg-a: rgba(164, 42, 60, 0.58);
-  --k-bg-b: rgba(44, 8, 16, 0.84);
-  --k-orb: rgba(255, 120, 140, 0.6);
-  --k-sheen: rgba(255, 140, 158, 0.24);
-  --k-line: rgba(255, 190, 200, 0.36);
+  --k-bg-a: #fdeef0;
+  --k-bg-b: #fff8f9;
+  --k-orb: rgba(207, 63, 82, 0.22);
+  --k-sheen: rgba(255, 120, 140, 0.16);
+  --k-line: rgba(207, 63, 82, 0.32);
 }
 
 .g-key-sos.armed {
@@ -1199,6 +1200,45 @@ function logout() {
 }
 
 .g-key-voice {
+  --k-bg-a: #eaf4fd;
+  --k-bg-b: #f7fbff;
+  --k-orb: rgba(37, 120, 190, 0.22);
+  --k-sheen: rgba(120, 200, 255, 0.2);
+  --k-line: rgba(37, 120, 190, 0.26);
+}
+
+.g-key-voice.listening {
+  --k-bg-a: #dceeff;
+  --k-orb: rgba(37, 120, 190, 0.32);
+  --k-line: rgba(37, 120, 190, 0.42);
+}
+
+/* 深色外观：恢复夜光玻璃质感（原值），并统一提亮悬停外的默认描边 */
+body.ios-dark .g-key {
+  --k-bg-a: rgba(255, 255, 255, 0.1);
+  --k-bg-b: rgba(255, 255, 255, 0.03);
+  --k-orb: rgba(150, 255, 235, 0.5);
+  --k-sheen: rgba(150, 255, 235, 0.2);
+  --k-line: rgba(190, 255, 240, 0.22);
+}
+
+body.ios-dark .g-key-med {
+  --k-bg-a: rgba(20, 116, 104, 0.58);
+  --k-bg-b: rgba(5, 32, 29, 0.8);
+  --k-orb: rgba(88, 255, 224, 0.55);
+  --k-sheen: rgba(120, 255, 230, 0.24);
+  --k-line: rgba(150, 255, 235, 0.34);
+}
+
+body.ios-dark .g-key-sos {
+  --k-bg-a: rgba(164, 42, 60, 0.58);
+  --k-bg-b: rgba(44, 8, 16, 0.84);
+  --k-orb: rgba(255, 120, 140, 0.6);
+  --k-sheen: rgba(255, 140, 158, 0.24);
+  --k-line: rgba(255, 190, 200, 0.36);
+}
+
+body.ios-dark .g-key-voice {
   --k-bg-a: rgba(30, 92, 148, 0.5);
   --k-bg-b: rgba(6, 22, 42, 0.82);
   --k-orb: rgba(120, 200, 255, 0.55);
@@ -1206,10 +1246,18 @@ function logout() {
   --k-line: rgba(180, 225, 255, 0.3);
 }
 
-.g-key-voice.listening {
+body.ios-dark .g-key-voice.listening {
   --k-bg-a: rgba(38, 126, 190, 0.62);
   --k-orb: rgba(150, 225, 255, 0.7);
   --k-line: rgba(200, 240, 255, 0.48);
+}
+
+body.ios-dark .g-key:hover {
+  border-color: rgba(255, 255, 255, 0.42);
+  box-shadow:
+    0 34px 64px -28px rgba(0, 0, 0, 0.95),
+    0 0 34px -8px var(--k-orb, rgba(150, 255, 235, 0.5)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 /* 语音条（图二底部条）：左声波频谱、中间提示、右麦克风按钮 */
@@ -1226,8 +1274,8 @@ function logout() {
   width: 3px;
   height: 7px;
   border-radius: 2px;
-  background: linear-gradient(180deg, #d8f4ff, #7fd0ff);
-  box-shadow: 0 0 8px rgba(140, 215, 255, 0.6);
+  background: linear-gradient(180deg, #3aa5dd, #1f7fb8);
+  box-shadow: 0 0 8px rgba(31, 127, 184, 0.35);
   opacity: 0.9;
 }
 
@@ -1251,7 +1299,7 @@ function logout() {
   font-size: 16px;
   line-height: 1.4;
   text-align: left;
-  color: rgba(232, 248, 255, 0.92);
+  color: var(--g-key-ink-2);
   overflow-wrap: break-word;
 }
 
@@ -1263,16 +1311,39 @@ function logout() {
   flex: 0 0 auto;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.55), transparent 62%),
-    linear-gradient(160deg, rgba(150, 225, 255, 0.5), rgba(40, 110, 170, 0.55));
-  border: 1px solid rgba(255, 255, 255, 0.38);
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.72), transparent 62%),
+    linear-gradient(160deg, rgba(120, 200, 255, 0.92), rgba(40, 110, 170, 0.85));
+  border: 1px solid rgba(255, 255, 255, 0.66);
   box-shadow:
-    0 0 20px -2px rgba(130, 210, 255, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    0 0 20px -2px rgba(58, 146, 202, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
   transition: box-shadow 0.24s ease, transform 0.24s ease;
 }
 
 .listening .g-mic {
+  box-shadow:
+    0 0 0 6px rgba(58, 146, 202, 0.16),
+    0 0 26px 2px rgba(58, 146, 202, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+/* 深色外观：声波与麦克风回到冷光提亮版本 */
+body.ios-dark .g-wave i {
+  background: linear-gradient(180deg, #d8f4ff, #7fd0ff);
+  box-shadow: 0 0 8px rgba(140, 215, 255, 0.6);
+}
+
+body.ios-dark .g-mic {
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.55), transparent 62%),
+    linear-gradient(160deg, rgba(150, 225, 255, 0.5), rgba(40, 110, 170, 0.55));
+  border-color: rgba(255, 255, 255, 0.38);
+  box-shadow:
+    0 0 20px -2px rgba(130, 210, 255, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+body.ios-dark .listening .g-mic {
   box-shadow:
     0 0 0 6px rgba(130, 210, 255, 0.16),
     0 0 26px 2px rgba(130, 210, 255, 0.7),
@@ -1323,16 +1394,16 @@ function logout() {
   min-width: 44px;
   padding: var(--g-space-sm) var(--g-space-lg);
   border-radius: var(--app-radius-md);
-  border: 1px solid rgba(233, 255, 249, 0.24);
-  background: rgba(255, 255, 255, 0.06);
-  color: #e6fff8;
+  border: 1px solid var(--g-line-2);
+  background: var(--g-glass);
+  color: var(--g-ink);
   font-family: inherit;
   font-size: 16px;
   cursor: pointer;
 }
 
 .g-tools button:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--g-glass-2);
 }
 
 .g-tools-link {
@@ -1343,15 +1414,15 @@ function logout() {
   min-width: 44px;
   padding: var(--g-space-sm) var(--g-space-lg);
   border-radius: var(--app-radius-md);
-  border: 1px solid rgba(233, 255, 249, 0.24);
-  background: rgba(255, 255, 255, 0.06);
-  color: #e6fff8;
+  border: 1px solid var(--g-line-2);
+  background: var(--g-glass);
+  color: var(--g-ink);
   font-size: 16px;
   text-decoration: none;
 }
 
 .g-tools-link:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--g-glass-2);
 }
 
 .g-logout {
@@ -1389,7 +1460,7 @@ function logout() {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: rgba(3, 21, 18, 0.82);
+  background: var(--g-scrim);
 }
 
 .g-layer-card {

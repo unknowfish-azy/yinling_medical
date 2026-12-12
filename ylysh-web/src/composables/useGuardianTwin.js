@@ -390,9 +390,11 @@ export function useGuardianTwin() {
     const frame = loaded.frame
     const camera = new PerspectiveCamera(42, host.value.clientWidth / host.value.clientHeight, 0.1, 50)
     // 取景以「全身入画」为准：脚底在 y=0，目标放在躯干中段，距离按身高推算，
-    // 否则 3/4 侧机位会把脚裁掉（验收页需要看清完整比例）
+    // 否则 3/4 侧机位会把脚裁掉（验收页需要看清完整比例）。
+    // 横向偏移只保留很轻的 3/4 角度：偏移越大，人物越会因透视被推到画面一侧，
+    // 在只有 340px 宽的舞台里就会显得「偏右、偏小」。
     const distance = Math.max(frame.height * cam.distanceHeight, frame.radius * cam.distanceRadius)
-    camera.position.set(frame.center.x + distance * 0.58, frame.center.y + frame.height * 0.3, frame.center.z + distance)
+    camera.position.set(frame.center.x + distance * 0.32, frame.center.y + frame.height * 0.26, frame.center.z + distance)
     orbit = new OrbitCamera(camera, renderer.domElement, {
       target: new Vector3(frame.center.x, frame.center.y + frame.height * cam.targetYOffset, frame.center.z),
       minDistance: Math.max(frame.height * cam.minDistance, 0.8),

@@ -368,7 +368,8 @@ describe('场景配置 home 模式（真实 scene-config.json）', () => {
       'plant',
       'stool'
     ])
-    expect(config.scenes.home.camera).toMatchObject({ distanceHeight: 2.1, maxDistance: 3.6 })
+    // 取景参数：全身入画且人物占画面高度约 3/4（原 2.1 会让 340px 舞台里的人物偏小）
+    expect(config.scenes.home.camera).toMatchObject({ distanceHeight: 1.6, maxDistance: 3.6 })
   })
 
   it('loadSceneConfig 用真实文件内容加载成功，404 / 非法配置降级为 null', async () => {
