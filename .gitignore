@@ -72,3 +72,10 @@ Thumbs.db
 
 # 评测优化临时脚本与中间产物（含本机绝对路径，不入库）
 docs/agent-evaluation/_build/
+
+# RAG 测试与门禁的运行时产物（报告与日志由脚本生成，不入库）
+scripts/rag/reports/
+
+# Compose 编排文件纳入版本管理（部署与本地编排需可追溯；仅放行 compose 文件本身）
+# 注意：本节为追加例外，不改动上方任何既有忽略规则
+!.deploy/server/docker-compose.yml
