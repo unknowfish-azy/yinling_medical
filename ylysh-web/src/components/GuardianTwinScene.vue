@@ -41,6 +41,9 @@ async function mount() {
     subjectId: props.subjectId
   })
   if (result) {
+    // 场景可能在 boot 前就被改动（如外观模式切换），此时 env 尚未创建会丢失；
+    // 加载完成后按当前 prop 再对齐一次，保证主题与页面一致
+    twin.setScene(props.scene)
     emit('ready', {
       clips: Object.keys(result.clips),
       morphs: result.morphs,

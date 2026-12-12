@@ -88,6 +88,7 @@ public class AcceptanceNotifyService {
      *
      * @return 本次触发的逾期通知数量
      */
+    @Transactional
     public int scanOverdue() {
         LocalDateTime now = LocalDateTime.now();
         List<AcceptanceNotify> pending = mapper.selectList(
@@ -104,6 +105,8 @@ public class AcceptanceNotifyService {
             entity.setEventType(AcceptanceNotify.EVENT_OVERDUE);
             entity.setLastOverdueNotifyAt(now);
             entity.setUpdatedAt(now);
+            // 持久化逾期事件与提醒时间，否则后续 deliver 的回写不会带上这两个字段
+            mapper.updateById(entity);
             audit("acceptance.notify.overdue", entity.getId(),
                     "验收逾期提醒：" + entity.getItemName());
             deliver(entity, null);

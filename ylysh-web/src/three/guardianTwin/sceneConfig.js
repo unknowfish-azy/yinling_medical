@@ -288,7 +288,12 @@ export async function loadSceneConfig(url = DEFAULT_SCENE_CONFIG_URL, options = 
   const timer = setTimeout(() => controller.abort(), timeout)
 
   try {
-    const res = await fetchImpl(url, { signal: controller.signal, headers: { Accept: 'application/json' } })
+    // no-store：场景配置不带指纹，避免浏览器用旧缓存覆盖新配置（部署后配置改动需立即生效）
+    const res = await fetchImpl(url, {
+      signal: controller.signal,
+      headers: { Accept: 'application/json' },
+      cache: 'no-store'
+    })
     if (!res.ok) {
       twinError('scene-config', `配置请求失败 HTTP ${res.status}，降级到内置默认`, { url })
       return null

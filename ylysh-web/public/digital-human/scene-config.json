@@ -44,32 +44,84 @@
         "enabled": true,
         "tier": "auto",
         "items": [
-          { "type": "material-xray", "stage": "material", "minTier": "low", "options": { "opacity": 0.35, "color": "#7fd4ff" } },
+          { "type": "material-xray", "stage": "material", "minTier": "low", "enabled": false, "options": { "opacity": 0.35, "color": "#7fd4ff" } },
+          { "type": "particle", "stage": "motion", "minTier": "low", "enabled": false, "options": { "count": 200, "range": { "x": [-1.2, 1.2], "y": [0, 2], "z": [-1.2, 1.2] }, "size": 0.03, "color": "#bfe8ff", "speed": 1 } },
+          { "type": "annotation", "stage": "annotation", "minTier": "low", "enabled": false, "options": { "annotations": [ { "id": "head", "position": [0, 1.62, 0], "text": "头部" }, { "id": "chest", "position": [0, 1.25, 0], "text": "胸腔" }, { "id": "hand", "position": [0.28, 0.95, 0.05], "text": "手部" } ] } },
+          { "type": "section", "stage": "render", "minTier": "low", "enabled": false, "options": { "normal": [0, -1, 0], "constant": 1.9 } },
+          { "type": "timeline", "stage": "interaction", "minTier": "low", "enabled": false, "options": { "keyboard": true } },
+          { "type": "roam", "stage": "interaction", "minTier": "medium", "enabled": false, "options": { "speed": 0.6, "bounds": { "min": [-2.5, 0, -2.5], "max": [2.5, 2.5, 2.5] } } }
+        ]
+      }
+    },
+    "homeTech": {
+      "background": "#070d1a",
+      "fog": null,
+      "lights": [
+        { "type": "hemisphere", "name": "hemi", "skyColor": "#8fd8ff", "groundColor": "#0a1424", "intensity": 0.7 },
+        { "type": "ambient", "name": "amb", "color": "#ffffff", "intensity": 0.16 },
+        { "type": "directional", "name": "key", "color": "#e6f7ff", "intensity": 2.4, "position": [2.4, 3.2, 2.6], "castShadow": true },
+        { "type": "point", "name": "window", "color": "#5fd8ff", "intensity": 14, "distance": 6, "position": [-1.8, 1.6, -0.6] }
+      ],
+      "stage": [
+        { "kind": "disc", "name": "floor", "radius": 3.2, "segments": 48, "color": "#10203a", "roughness": 0.9, "metalness": 0.15, "flat": true, "position": [0, 0, 0] },
+        { "kind": "disc", "name": "backdrop", "radius": 2.6, "segments": 40, "color": "#0a1526", "roughness": 0.95, "metalness": 0.1, "side": 2, "flat": false, "position": [0, 1.1, -1.9] },
+        {
+          "kind": "plant",
+          "name": "plant",
+          "position": [-1.15, 0, -0.9],
+          "pot": { "radius": 0.12, "color": "#3b5a72", "roughness": 0.9, "y": 0.001 },
+          "crown": { "radius": 0.22, "color": "#2f9c8a", "roughness": 0.95, "y": 0.42 }
+        },
+        { "kind": "stool", "name": "stool", "radius": 0.2, "segments": 24, "color": "#1c3550", "roughness": 0.8, "metalness": 0.2, "position": [1.0, 0.34, -0.7] }
+      ],
+      "camera": { "distanceHeight": 2.1, "distanceRadius": 4.2, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.06 },
+      "lighting": {
+        "exposure": 1.06,
+        "environment": { "enabled": true, "intensity": 0.6, "anisotropy": 4 },
+        "shadow": {
+          "enabled": true,
+          "mapSize": 2048,
+          "bias": -0.0006,
+          "normalBias": 0.02,
+          "radius": 3,
+          "blurSamples": 12,
+          "camera": { "left": -2.8, "right": 2.8, "top": 4, "bottom": -1, "near": 0.5, "far": 12 }
+        },
+        "fills": [
+          { "type": "directional", "name": "fill-left", "color": "#ffe9d2", "intensity": 0.5, "position": [-2.6, 1.9, 1.4] },
+          { "type": "directional", "name": "fill-top", "color": "#fff6e8", "intensity": 0.35, "position": [0, 3.2, -1.2] }
+        ]
+      },
+      "effects": {
+        "enabled": true,
+        "tier": "auto",
+        "items": [
+          { "type": "material-xray", "stage": "material", "minTier": "low", "enabled": false, "options": { "opacity": 0.35, "color": "#7fd4ff" } },
           { "type": "particle", "stage": "motion", "minTier": "low", "options": { "count": 200, "range": { "x": [-1.2, 1.2], "y": [0, 2], "z": [-1.2, 1.2] }, "size": 0.03, "color": "#bfe8ff", "speed": 1 } },
-          { "type": "annotation", "stage": "annotation", "minTier": "low", "options": { "annotations": [ { "id": "head", "position": [0, 1.62, 0], "text": "头部" }, { "id": "chest", "position": [0, 1.25, 0], "text": "胸腔" }, { "id": "hand", "position": [0.28, 0.95, 0.05], "text": "手部" } ] } },
-          { "type": "section", "stage": "render", "minTier": "low", "options": { "normal": [0, -1, 0], "constant": 0.9 } },
-          { "type": "timeline", "stage": "interaction", "minTier": "low", "options": { "keyboard": true } },
-          { "type": "roam", "stage": "interaction", "minTier": "medium", "options": { "speed": 0.6, "bounds": { "min": [-2.5, 0, -2.5], "max": [2.5, 2.5, 2.5] } } }
+          { "type": "annotation", "stage": "annotation", "minTier": "low", "enabled": false, "options": { "annotations": [ { "id": "head", "position": [0, 1.62, 0], "text": "头部" }, { "id": "chest", "position": [0, 1.25, 0], "text": "胸腔" }, { "id": "hand", "position": [0.28, 0.95, 0.05], "text": "手部" } ] } },
+          { "type": "section", "stage": "render", "minTier": "low", "enabled": false, "options": { "normal": [0, -1, 0], "constant": 1.9 } },
+          { "type": "timeline", "stage": "interaction", "minTier": "low", "enabled": false, "options": { "keyboard": true } },
+          { "type": "roam", "stage": "interaction", "minTier": "medium", "enabled": false, "options": { "speed": 0.6, "bounds": { "min": [-2.5, 0, -2.5], "max": [2.5, 2.5, 2.5] } } }
         ]
       }
     },
     "showcase": {
-      "background": "#1d232a",
+      "background": "#050a14",
       "fog": null,
       "lights": [
-        { "type": "hemisphere", "name": "hemi", "skyColor": "#dfe9ff", "groundColor": "#2a2f36", "intensity": 0.45 },
+        { "type": "hemisphere", "name": "hemi", "skyColor": "#a6e4ff", "groundColor": "#071019", "intensity": 0.5 },
         { "type": "ambient", "name": "amb", "color": "#ffffff", "intensity": 0.1 },
-        { "type": "directional", "name": "key", "color": "#ffffff", "intensity": 2.6, "position": [1.8, 3.0, 2.4], "castShadow": true },
-        { "type": "directional", "name": "rim", "color": "#9fd8ff", "intensity": 1.6, "position": [-1.6, 2.6, -2.2] }
+        { "type": "directional", "name": "key", "color": "#f2fbff", "intensity": 2.8, "position": [1.8, 3.0, 2.4], "castShadow": true },
+        { "type": "directional", "name": "rim", "color": "#5fd8ff", "intensity": 1.9, "position": [-1.6, 2.6, -2.2] }
       ],
       "stage": [
-        { "kind": "disc", "name": "floor", "radius": 3.2, "segments": 48, "color": "#2b3138", "roughness": 0.95, "metalness": 0, "flat": true, "position": [0, 0, 0] },
-        { "kind": "disc", "name": "pedestal", "radius": 0.62, "segments": 40, "color": "#3a424b", "roughness": 0.6, "metalness": 0.2, "flat": true, "position": [0, 0.005, 0] }
+        { "kind": "disc", "name": "floor", "radius": 3.2, "segments": 48, "color": "#0b1520", "roughness": 0.7, "metalness": 0.35, "flat": true, "position": [0, 0, 0] },
+        { "kind": "disc", "name": "pedestal", "radius": 0.62, "segments": 40, "color": "#16324a", "roughness": 0.4, "metalness": 0.6, "flat": true, "position": [0, 0.005, 0] }
       ],
       "camera": { "distanceHeight": 2.1, "distanceRadius": 4.2, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.06 },
       "lighting": {
-        "exposure": 1.08,
-        "environment": { "enabled": true, "intensity": 0.65, "anisotropy": 8 },
+        "exposure": 1.14,
+        "environment": { "enabled": true, "intensity": 0.8, "anisotropy": 8 },
         "shadow": {
           "enabled": true,
           "mapSize": 2048,
@@ -88,10 +140,10 @@
         "enabled": true,
         "tier": "auto",
         "items": [
-          { "type": "material-xray", "stage": "material", "minTier": "low", "options": { "opacity": 0.35, "color": "#7fd4ff" } },
+          { "type": "material-xray", "stage": "material", "minTier": "low", "enabled": false, "options": { "opacity": 0.35, "color": "#7fd4ff" } },
           { "type": "particle", "stage": "motion", "minTier": "low", "options": { "count": 800, "range": { "x": [-1.2, 1.2], "y": [0, 2], "z": [-1.2, 1.2] }, "size": 0.03, "color": "#bfe8ff", "speed": 1 } },
           { "type": "annotation", "stage": "annotation", "minTier": "low", "options": { "annotations": [ { "id": "head", "position": [0, 1.62, 0], "text": "头部" }, { "id": "chest", "position": [0, 1.25, 0], "text": "胸腔" }, { "id": "hand", "position": [0.28, 0.95, 0.05], "text": "手部" } ] } },
-          { "type": "section", "stage": "render", "minTier": "low", "options": { "normal": [0, -1, 0], "constant": 0.9 } },
+          { "type": "section", "stage": "render", "minTier": "low", "enabled": false, "options": { "normal": [0, -1, 0], "constant": 1.9 } },
           { "type": "timeline", "stage": "interaction", "minTier": "low", "options": { "keyboard": true } },
           { "type": "roam", "stage": "interaction", "minTier": "medium", "options": { "speed": 0.6, "bounds": { "min": [-2.5, 0, -2.5], "max": [2.5, 2.5, 2.5] } } }
         ]

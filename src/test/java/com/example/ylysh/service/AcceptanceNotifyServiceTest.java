@@ -110,6 +110,13 @@ class AcceptanceNotifyServiceTest {
         verify(sender, times(2)).send(captor.capture());
         assertTrue(captor.getAllValues().stream()
                 .allMatch(message -> AcceptanceNotify.EVENT_OVERDUE.equals(message.eventType())));
+
+        // 逾期事件与提醒时间必须显式持久化，而不仅依赖投递回写
+        ArgumentCaptor<AcceptanceNotify> entityCaptor = ArgumentCaptor.forClass(AcceptanceNotify.class);
+        verify(mapper, atLeast(2)).updateById(entityCaptor.capture());
+        assertTrue(entityCaptor.getAllValues().stream().allMatch(entity ->
+                AcceptanceNotify.EVENT_OVERDUE.equals(entity.getEventType())
+                        && entity.getLastOverdueNotifyAt() != null));
     }
 
     @Test

@@ -1243,6 +1243,19 @@ body.ios-family.ios-dark .el-dropdown-menu__item {
   color: #f2f2f7;
 }
 
+/* 没有 ios-family 的独立深色页（老人端登录、老人端完整页、B 端后台等）兜底：
+   这些页面不带液态玻璃皮肤，但仍可能出现纯白 Toast 浮在深色页面上。
+   统一收口在这里，页面组件与 App.vue 不再各自维护一份深色补丁。 */
+body.ios-dark .el-message {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(16, 32, 29, 0.94);
+  box-shadow: 0 18px 44px -26px rgba(0, 0, 0, 0.9);
+}
+
+body.ios-dark .el-message .el-message__content {
+  color: #eafffb;
+}
+
 body.ios-family.ios-dark .el-message {
   border-color: rgba(255, 255, 255, 0.12);
   background: rgba(36, 36, 40, 0.92);

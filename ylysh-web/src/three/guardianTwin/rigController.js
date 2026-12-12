@@ -238,7 +238,18 @@ const POSE_AXES = {
   leftElbow: { bone: 'leftLowerArm', axis: 'x', scale: 1.3 },
   rightElbow: { bone: 'rightLowerArm', axis: 'x', scale: 1.3 },
   leftHandWave: { bone: 'leftHand', axis: 'z', scale: 0.5 },
-  rightHandWave: { bone: 'rightHand', axis: 'z', scale: 0.5 }
+  rightHandWave: { bone: 'rightHand', axis: 'z', scale: 0.5 },
+  // 基础站姿修正：guardian-b 静置为 T-pose，且多数 clip 不驱动上臂。
+  // 实测（解析 GLB 骨架）：上臂/前臂的 local X 才是「正面平面内上下摆动」，
+  // local Y 为沿骨扭转（无位移），local Z 为前后摆动；两侧同号 +X 均向下。
+  // 角度按人体放松站姿取：上臂下垂约 71°（保留 19° 外展避免贴胯穿模），
+  // 前臂屈肘约 9°~13°，锁骨轻微下沉 4.6°~5.7°，左右留 1°~2° 不对称避免生硬。
+  leftArmDown: { bone: 'leftUpperArm', axis: 'x', scale: 1.24 },
+  rightArmDown: { bone: 'rightUpperArm', axis: 'x', scale: 1.22 },
+  leftElbowRelax: { bone: 'leftLowerArm', axis: 'x', scale: 0.16 },
+  rightElbowRelax: { bone: 'rightLowerArm', axis: 'x', scale: 0.22 },
+  leftShoulderDrop: { bone: 'leftShoulder', axis: 'x', scale: 0.1 },
+  rightShoulderDrop: { bone: 'rightShoulder', axis: 'x', scale: 0.08 }
 }
 
 /** 指数平滑系数：与帧率无关，tau 越大越慢 */
@@ -274,6 +285,17 @@ export class RigController {
     this.applied = new Map()
     /** 本帧需要写的骨骼（语义参数 → 骨骼集合） */
     this.activeBones = new Set()
+
+    // 基础站姿：常驻语义姿态（如 T-pose 模型的双臂放下），每帧叠加在 clip 之上
+    const basePose = options.basePose && typeof options.basePose === 'object' ? options.basePose : null
+    if (basePose) {
+      for (const [key, value] of Object.entries(basePose)) {
+        if (!POSE_AXES[key]) continue
+        const numeric = Math.max(-1, Math.min(1, Number(value) || 0))
+        this.targets[key] = numeric
+        this.values[key] = numeric
+      }
+    }
 
     this.bones.forEach((bone) => {
       this.rest.set(bone, new Quaternion().copy(bone.quaternion))

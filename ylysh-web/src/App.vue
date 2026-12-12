@@ -70,10 +70,15 @@ const activeMenu = computed(() => route.path)
 
 /* ---------------------------------------------------------------------------
    家属端 iOS 主题开关
-   独立页（登录、老人端、管理端、社区端）不加载液态玻璃皮肤，
+   独立页（登录、老人端、管理端、社区端）默认不加载液态玻璃皮肤，
    避免把 H5 老人端与 B 端后台一起改掉。
+   例外：路由 meta.familySkin 的页面（老人端守护空间）虽然是独立布局，
+   仍需要 body.ios-family —— 深浅色令牌集中在 ios-family.css，
+   缺类名会只剩 ios-dark 的半套样式，路由切换时就会露回深色外壳。
    ------------------------------------------------------------------------- */
-const iosThemeEnabled = computed(() => !route.meta.standalone && !route.meta.requiresAdmin)
+const iosThemeEnabled = computed(
+  () => !route.meta.requiresAdmin && (route.meta.familySkin === true || !route.meta.standalone)
+)
 
 watch(
   iosThemeEnabled,
@@ -3766,7 +3771,7 @@ body.ios-dark .ios-pull {
 }
 
 /* ---------------------------------------------------------------------------
-   深色模式：外壳部分（页面组件由 ios-family.css 统一覆盖）
+   深色模式：外壳部分（页面组件与全局 Toast 由 ios-family.css 统一覆盖）
    ------------------------------------------------------------------------- */
 body.ios-dark .sidebar {
   border-color: rgba(255, 255, 255, 0.1);

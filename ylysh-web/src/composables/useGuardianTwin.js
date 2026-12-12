@@ -3,7 +3,7 @@ import {
   ACESFilmicToneMapping,
   Clock,
   DirectionalLight,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
@@ -31,8 +31,22 @@ import { EffectRuntime, collectEnv } from '../three/guardianTwin/effects'
 import { twinError, twinLog, twinStage } from '../three/guardianTwin/twinLogger'
 import { lipLevel } from './useLipSync'
 
-/** 模型地址：当前用 elder-female.glb 代跑阶段二，正式伙伴模型待建模后替换 */
-const DEFAULT_MODEL = '/digital-human/elder-female.glb'
+/** 模型地址：统一指向带骨架的正式伙伴模型 guardian-b（54 骨骼 / 10 动画 / 12 形态键） */
+const DEFAULT_MODEL = '/digital-human/guardian-b/guardian-b.min.glb'
+/**
+ * guardian-b 的静置姿态是 T-pose，且多数 clip 只驱动躯干与头，
+ * 装载时用常驻语义姿态还原「放松站姿」：上臂下垂 + 轻微屈肘 + 锁骨下沉，
+ * 左右保留很小的不对称量，避免左右镜像导致的生硬感。
+ */
+const GUARDIAN_B_MODEL = 'guardian-b'
+const GUARDIAN_B_BASE_POSE = {
+  leftArmDown: 1,
+  rightArmDown: 1,
+  leftElbowRelax: 1,
+  rightElbowRelax: 1,
+  leftShoulderDrop: 1,
+  rightShoulderDrop: 1
+}
 /** 加载失败自动重试次数（不含首次），移动端弱网也能自愈 */
 const MAX_ATTEMPTS = 3
 /** 每次重试前的退避基数（毫秒），按次数线性增长 */
@@ -302,9 +316,9 @@ export function useGuardianTwin() {
       renderer.outputColorSpace = SRGBColorSpace
       renderer.toneMapping = ACESFilmicToneMapping
       renderer.toneMappingExposure = 1.05
-      // 软阴影：PCFSoft 在移动端也能接受，配合 scene-config 里的 mapSize / radius 使用
+      // 软阴影：three r187 已移除 PCFSoft，改用 PCF + scene-config 的 radius/mapSize 控制柔和度
       renderer.shadowMap.enabled = true
-      renderer.shadowMap.type = PCFSoftShadowMap
+      renderer.shadowMap.type = PCFShadowMap
       // 先清掉容器里可能残留的 canvas，防止重复 init 叠加
       host.value.querySelectorAll('canvas').forEach((item) => item.remove())
       host.value.appendChild(renderer.domElement)
@@ -364,7 +378,10 @@ export function useGuardianTwin() {
     env.scene.add(loaded.model)
     applyModelRendering(loaded.model, renderer)
     const clips = normalizeClips(loaded.clips)
-    rig = new RigController(loaded.model)
+    rig = new RigController(
+      loaded.model,
+      modelUrl.value.includes(GUARDIAN_B_MODEL) ? { basePose: GUARDIAN_B_BASE_POSE } : {}
+    )
     anim = new AnimationController(loaded.model, clips)
     anim.setRig(rig)
     anim.setReduced(reducedMotion.value)

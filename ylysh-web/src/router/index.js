@@ -289,7 +289,9 @@ const routes = [
     name: 'GuardianSpace',
     component: () => import('../views/GuardianSpace.vue'),
     // requiresSubject 是主体语义（当前仅长者）；requiresElder 保留兼容旧读取方
-    meta: { title: '数字守护空间', standalone: true, requiresSubject: ROLE.ELDER, requiresElder: true }
+    // familySkin：虽然是独立页（不套家属端外壳），但仍需要 body.ios-family，
+    // 由 ios-family.css 统一接管深浅色令牌，避免老人端深色样式散落在各页面里
+    meta: { title: '数字守护空间', standalone: true, familySkin: true, requiresSubject: ROLE.ELDER, requiresElder: true }
   },
   {
     // 旧版完整功能页保留，作为守护空间里「用药确认完整页」的落地页

@@ -2,14 +2,14 @@
 /**
  * 数字人独立预览页（先验收，不接入老人端）。
  *
- * 用途：把 `public/digital-human/elder-female.glb` 单独渲染出来，
+ * 用途：把 `public/digital-human/guardian-b/guardian-b.min.glb` 单独渲染出来，
  * 逐状态核对造型与动作，供老年评审看「亲切、不吓人」。
  * 验收通过后再按《老年端口数字人专项设计与落地指引》§6.2 第 6 步替换老人端主形象。
  */
 import { ref } from 'vue'
 import DigitalHumanGLB from '../components/DigitalHumanGLB.vue'
 
-const MODEL = '/digital-human/elder-female.glb'
+const MODEL = '/digital-human/guardian-b/guardian-b.min.glb'
 
 const STATES = [
   { key: 'idle', label: '待命' },

@@ -9,15 +9,14 @@
  * 数据全部来自既有接口（待确认记录、今日计划、数字健康助手情境），不新增后端、不动数据库；
  * 没有待确认记录时不展示任何「已服药」结论，数据来源与更新时间常驻可见。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import StateBlock from '../components/StateBlock.vue'
 
-// 数字伙伴：全息舞台 + 伪 3D 形象（SVG + CSS），不依赖 WebGL / GLB
-import HoloStage from '../components/HoloStage.vue'
-import DigitalHumanFigure from '../components/DigitalHumanFigure.vue'
-import DigitalHumanSwitcher from '../components/DigitalHumanSwitcher.vue'
+// 数字人：3D 优先（GLB 数字人），WebGL / 模型不可用时整体回退到 2D 形象
+import GuardianTwinScene from '../components/GuardianTwinScene.vue'
+import GuardianAvatar from '../components/GuardianAvatar.vue'
 import {
   DEFAULT_CARE_MODE,
   getCareMode,
@@ -35,6 +34,13 @@ import { useCareSubject } from '../composables/useCareSubject'
 
 const router = useRouter()
 const route = useRoute()
+/**
+ * 舞台主题：默认「温暖客厅」（符合 DESIGN-SPEC 暖米白规范）；
+ * 深色外观或地址栏带 theme=tech 时切到深色科技风场景，保证整页明暗一致。
+ */
+const darkMode = ref(false)
+const techTheme = computed(() => route.query?.theme === 'tech')
+const stageScene = computed(() => (techTheme.value || darkMode.value ? 'homeTech' : 'home'))
 const { subjectId, subjectLabel } = useCareSubject()
 const elderId = subjectId
 const elderName = computed(() => subjectLabel.value || '老人')
@@ -120,6 +126,30 @@ const effectiveAvatarState = computed(() => {
   if (confirmBusy.value) return 'thinking'
   return 'idle'
 })
+
+// 3D 不可用标记：GuardianTwinScene 在 WebGL / 模型不可用时 emit unsupported
+const avatar3dOk = ref(true)
+const twinRef = ref(null)
+// 降级后重试：递增 key 强制重建 GuardianTwinScene，避免整页刷新打断老人操作
+const twinRemountKey = ref(0)
+function onTwinUnsupported(reason) {
+  // 记录降级原因，便于验收与诊断（不阻塞业务）
+  if (reason) console.warn('[guardian] 3D 不可用，回退 2D 形象：', reason)
+  avatar3dOk.value = false
+}
+
+// L2 状态映射：把真实业务状态映射为数字人状态
+// 离线 → idle（不做主动动作）；呼救 → speaking + 告警环；其余沿用语音流程状态
+const avatarState = computed(() => {
+  if (!online.value) return 'idle'
+  if (sosArmed.value) return 'speaking'
+  return effectiveAvatarState.value
+})
+
+// 状态联动：就绪后首帧即对齐，后续变化持续注入（watch 在 sosArmed 之后创建，见下）
+function onTwinReady() {
+  twinRef.value?.setState({ character: { state: avatarState.value } })
+}
 
 /* ---------------- 用药确认 ---------------- */
 const pending = ref(null)
@@ -218,6 +248,11 @@ async function loadToday() {
 /* ---------------- 紧急呼救：二次确认防误触 ---------------- */
 const sosArmed = ref(false)
 
+// 状态联动：把真实业务状态同步给 3D 数字人（依赖 sosArmed，故在其后创建）
+watch(avatarState, (state) => {
+  twinRef.value?.setState({ character: { state } })
+})
+
 const sosBusy = ref(false)
 let sosTimer = null
 let confirmedTextTimer = null
@@ -263,19 +298,6 @@ async function sendSos() {
 
 /* ---------------- 语音问答 ---------------- */
 const chatBusy = ref(false)
-
-// 表情映射（图一 8 种）：把业务情境映射到模型形态键，优先级从高到低。
-// 依赖 chatBusy，故放在其后，避免 setup 阶段 TDZ。
-const avatarExpression = computed(() => {
-  if (!online.value) return 'resting'
-  if (sosArmed.value) return 'alert'
-  if (listening.value) return 'neutral'
-  if (speaking.value) return 'smile'
-  if (confirmBusy.value || chatBusy.value) return 'concerned'
-  if (confirmedText.value) return 'smileTeeth'
-  if (confirmError.value) return 'frown'
-  return 'resting'
-})
 
 const sessionId = ref(`guardian-${elderId.value || 'unknown'}-${Date.now()}`)
 // 「我吃药了」优先按打卡处理，避免居民反馈被当成普通问答
@@ -353,11 +375,24 @@ async function refreshAll() {
   dataSource.value = '用药提醒 · 今日计划 · 数字健康助手'
   markUpdated()
   loading.value = false
+  // 3D 曾降级时，顺带重试 3D（仅重建组件，不整页刷新，保留老人当前状态）
+  if (!avatar3dOk.value) {
+    avatar3dOk.value = true
+    twinRemountKey.value += 1
+  }
 }
 
 let pollTimer = null
+/** 外观模式监听：body 的 ios-dark 类变化时同步切换舞台主题 */
+let classObserver = null
 
 onMounted(async () => {
+  // 跟随外观模式：深色下舞台同步切深色场景，避免深色页面里出现米白大色块
+  darkMode.value = document.body.classList.contains('ios-dark')
+  classObserver = new MutationObserver(() => {
+    darkMode.value = document.body.classList.contains('ios-dark')
+  })
+  classObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] })
   await refreshAll()
   // 老人端常开：待确认记录轮询更新，弱网下比长连接稳
   pollTimer = window.setInterval(async () => {
@@ -372,6 +407,8 @@ onBeforeUnmount(() => {
   if (pollTimer) window.clearInterval(pollTimer)
   if (sosTimer) window.clearTimeout(sosTimer)
   if (confirmedTextTimer) window.clearTimeout(confirmedTextTimer)
+  classObserver?.disconnect()
+  classObserver = null
   stopVoiceInput()
   stopSpeak()
 })
@@ -421,18 +458,24 @@ function logout() {
     <main class="g-main">
       <div class="g-hero">
         <section class="g-stage" :class="{ 'is-alert': sosArmed, 'is-offline': !online }">
-          <!-- 数字伙伴：全息舞台上站着的数字人；形象可在方案 A（AI 生成）/ 方案 B（Blender 渲染）之间一键切换 -->
-          <HoloStage class="g-stage-holo" :status="sosArmed ? 'alert' : effectiveAvatarState" tone="dark">
-            <DigitalHumanFigure
-              class="g-stage-avatar"
-              :expression="avatarExpression"
-              :status="sosArmed ? 'speaking' : effectiveAvatarState"
-              :speaking="speaking"
-              label="灵犀守护照护助手"
+          <!-- 数字伙伴：3D 优先（GLB 数字人），WebGL / 模型不可用时回退 2D；状态随语音流程、呼救与网络状态切换 -->
+          <div v-if="avatar3dOk" class="g-stage-3d">
+            <GuardianTwinScene
+              :key="twinRemountKey"
+              ref="twinRef"
+              :subject-id="elderId"
+              :scene="stageScene"
+              @ready="onTwinReady"
+              @unsupported="onTwinUnsupported"
             />
-          </HoloStage>
+          </div>
+          <GuardianAvatar
+            v-else
+            :size="216"
+            :status="sosArmed ? 'alert' : effectiveAvatarState"
+            label="灵犀守护照护助手"
+          />
           <p class="g-state">{{ listening ? '正在聆听您说话' : speaking ? '正在为您播报' : '随时为您服务' }}</p>
-          <DigitalHumanSwitcher class="g-stage-switch" />
         </section>
 
         <div class="g-actions">
@@ -557,6 +600,42 @@ function logout() {
 .guardian-page {
   --g-accent: #0f766e;
   --g-danger: #cf3f52;
+  /* ---- 双主题令牌：默认浅色（暖纸底 + 深墨字），深色外观统一在下方
+     :global(body.ios-dark) 覆盖，页面里不再出现「只有深色值」的硬编码 ---- */
+  /* 文字三层：主文 / 次级 / 辅助 */
+  --g-ink: #132a25;
+  --g-ink-2: #3d5b54;
+  --g-ink-3: #58736c;
+  /* 表面三层：玻璃卡 / 强玻璃 / 弱玻璃 */
+  --g-glass: rgba(255, 255, 255, 0.74);
+  --g-glass-2: rgba(255, 255, 255, 0.92);
+  --g-glass-3: rgba(255, 255, 255, 0.5);
+  /* 描边与阴影 */
+  --g-line: rgba(16, 88, 78, 0.16);
+  --g-line-2: rgba(16, 88, 78, 0.26);
+  --g-shadow: 0 24px 54px -32px rgba(23, 57, 50, 0.38);
+  --g-shadow-strong: 0 26px 52px -28px rgba(23, 57, 50, 0.42);
+  /* 背景装饰：网格线与暗角 */
+  --g-grid: rgba(16, 88, 78, 0.06);
+  --g-vignette: rgba(20, 60, 52, 0.12);
+  --g-page-bg:
+    radial-gradient(78% 44% at 50% -6%, rgba(45, 212, 191, 0.18), transparent 62%),
+    radial-gradient(52% 40% at 8% 22%, rgba(56, 189, 248, 0.12), transparent 66%),
+    radial-gradient(52% 40% at 94% 16%, rgba(129, 140, 248, 0.12), transparent 66%),
+    radial-gradient(70% 42% at 50% 108%, rgba(13, 148, 136, 0.12), transparent 70%),
+    linear-gradient(178deg, #f8f3ea 0%, #f5efe4 46%, #f1ebdf 100%);
+  /* 语音气泡 */
+  --g-bubble-a: rgba(255, 255, 255, 0.96);
+  --g-bubble-b: rgba(255, 255, 255, 0.88);
+  --g-bubble-line: rgba(16, 88, 78, 0.16);
+  --g-bubble-ink: #10261f;
+  --g-bubble-tail: #ffffff;
+  /* 主键文字与图标块 */
+  --g-key-ink: #132a25;
+  --g-key-ink-2: rgba(19, 42, 37, 0.86);
+  --g-icon-bg: rgba(255, 255, 255, 0.72);
+  --g-icon-line: rgba(16, 88, 78, 0.14);
+  --g-scrim: rgba(23, 57, 50, 0.42);
   /* 间距令牌：4px 基准，与全局圆角令牌（--app-radius-*）同一套设计系统 */
   --g-space-2xs: 4px;
   --g-space-xs: 8px;
@@ -574,16 +653,45 @@ function logout() {
   gap: var(--g-space-lg);
   position: relative;
   overflow: hidden;
-  background:
+  /* 阻断滚动链：避免 iOS/触控板过度滚动时露出 body 底色（深色残留） */
+  overscroll-behavior-y: none;
+  background: var(--g-page-bg);
+  color: var(--g-ink);
+}
+
+/* 深色外观：只覆盖令牌，规则本身复用同一套，避免两份样式各改各的 */
+:global(body.ios-dark) .guardian-page {
+  --g-ink: #f2fffb;
+  --g-ink-2: #c8efe7;
+  --g-ink-3: #9fc4bc;
+  --g-glass: rgba(255, 255, 255, 0.06);
+  --g-glass-2: rgba(255, 255, 255, 0.14);
+  --g-glass-3: rgba(255, 255, 255, 0.04);
+  --g-line: rgba(233, 255, 249, 0.18);
+  --g-line-2: rgba(233, 255, 249, 0.24);
+  --g-shadow: 0 30px 64px -34px rgba(0, 0, 0, 0.92);
+  --g-shadow-strong: 0 26px 52px -28px rgba(0, 0, 0, 0.9);
+  --g-grid: rgba(148, 255, 235, 0.05);
+  --g-vignette: rgba(0, 0, 0, 0.55);
+  --g-page-bg:
     radial-gradient(78% 44% at 50% -6%, rgba(45, 212, 191, 0.22), transparent 62%),
     radial-gradient(52% 40% at 8% 22%, rgba(56, 189, 248, 0.14), transparent 66%),
     radial-gradient(52% 40% at 94% 16%, rgba(129, 140, 248, 0.16), transparent 66%),
     radial-gradient(70% 42% at 50% 108%, rgba(13, 148, 136, 0.16), transparent 70%),
     linear-gradient(178deg, #04120f 0%, #03100d 46%, #020a08 100%);
-  color: #f2fffb;
+  --g-bubble-a: rgba(255, 255, 255, 0.14);
+  --g-bubble-b: rgba(255, 255, 255, 0.05);
+  --g-bubble-line: rgba(180, 255, 238, 0.22);
+  --g-bubble-ink: #eafffb;
+  --g-bubble-tail: rgba(24, 66, 58, 0.72);
+  --g-key-ink: #f2fffb;
+  --g-key-ink-2: rgba(230, 252, 247, 0.94);
+  --g-icon-bg: rgba(255, 255, 255, 0.08);
+  --g-icon-line: rgba(255, 255, 255, 0.26);
+  --g-scrim: rgba(3, 21, 18, 0.82);
 }
 
-/* 细网格 + 暗角：给纯色背景一点空间纵深，不抢内容 */
+/* 细网格 + 暗角：给纯色背景一点空间纵深，不抢内容（颜色随主题令牌走） */
 .guardian-page::before {
   content: '';
   position: fixed;
@@ -591,8 +699,8 @@ function logout() {
   z-index: 0;
   pointer-events: none;
   background-image:
-    linear-gradient(rgba(148, 255, 235, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 255, 235, 0.05) 1px, transparent 1px);
+    linear-gradient(var(--g-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--g-grid) 1px, transparent 1px);
   background-size: 56px 56px;
   mask: radial-gradient(circle at 50% 34%, #000 0 34%, transparent 74%);
   -webkit-mask: radial-gradient(circle at 50% 34%, #000 0 34%, transparent 74%);
@@ -604,7 +712,7 @@ function logout() {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: radial-gradient(120% 90% at 50% 40%, transparent 52%, rgba(0, 0, 0, 0.55) 100%);
+  background: radial-gradient(120% 90% at 50% 40%, transparent 52%, var(--g-vignette) 100%);
 }
 
 .guardian-page > * {
@@ -613,10 +721,10 @@ function logout() {
 }
 
 .guardian-page.mode-child {
-  --g-accent: #d9772f;
-  background:
-    radial-gradient(90% 46% at 50% -12%, rgba(255, 178, 102, 0.34), transparent 62%),
-    linear-gradient(172deg, #3a2414 0%, #2a1a0f 62%, #1d120a 100%);
+  --g-accent: #b45f18;
+  --g-page-bg:
+    radial-gradient(90% 46% at 50% -12%, rgba(255, 178, 102, 0.28), transparent 62%),
+    linear-gradient(172deg, #fdf2e4 0%, #f9e9d6 62%, #f4dfc6 100%);
 }
 
 .guardian-page.mode-child .g-logo {
@@ -625,10 +733,10 @@ function logout() {
 }
 
 .guardian-page.mode-youth {
-  --g-accent: #5b6bd6;
-  background:
-    radial-gradient(90% 46% at 50% -12%, rgba(129, 140, 248, 0.32), transparent 62%),
-    linear-gradient(172deg, #171a3a 0%, #11132a 62%, #0b0d1d 100%);
+  --g-accent: #4453c0;
+  --g-page-bg:
+    radial-gradient(90% 46% at 50% -12%, rgba(129, 140, 248, 0.24), transparent 62%),
+    linear-gradient(172deg, #eff1ff 0%, #e9ecfd 62%, #e3e7fb 100%);
 }
 
 .guardian-page.mode-youth .g-logo {
@@ -637,10 +745,10 @@ function logout() {
 }
 
 .guardian-page.mode-support {
-  --g-accent: #9a5cd6;
-  background:
-    radial-gradient(90% 46% at 50% -12%, rgba(196, 155, 255, 0.3), transparent 62%),
-    linear-gradient(172deg, #2a1836 0%, #1f1129 62%, #140b1c 100%);
+  --g-accent: #7a3fbb;
+  --g-page-bg:
+    radial-gradient(90% 46% at 50% -12%, rgba(196, 155, 255, 0.24), transparent 62%),
+    linear-gradient(172deg, #f5eefd 0%, #efe6fb 62%, #e9dff9 100%);
 }
 
 .guardian-page.mode-support .g-logo {
@@ -648,7 +756,31 @@ function logout() {
   background: linear-gradient(145deg, #eadcff 0%, #c9a6ff 52%, #a974f0 100%);
 }
 
+/* 守护模式在深色外观下的背景：恢复原深色渐变，避免浅色底在深色壳里突兀 */
+:global(body.ios-dark) .guardian-page.mode-child {
+  --g-accent: #d9772f;
+  --g-page-bg:
+    radial-gradient(90% 46% at 50% -12%, rgba(255, 178, 102, 0.34), transparent 62%),
+    linear-gradient(172deg, #3a2414 0%, #2a1a0f 62%, #1d120a 100%);
+}
+
+:global(body.ios-dark) .guardian-page.mode-youth {
+  --g-accent: #5b6bd6;
+  --g-page-bg:
+    radial-gradient(90% 46% at 50% -12%, rgba(129, 140, 248, 0.32), transparent 62%),
+    linear-gradient(172deg, #171a3a 0%, #11132a 62%, #0b0d1d 100%);
+}
+
+:global(body.ios-dark) .guardian-page.mode-support {
+  --g-accent: #9a5cd6;
+  --g-page-bg:
+    radial-gradient(90% 46% at 50% -12%, rgba(196, 155, 255, 0.3), transparent 62%),
+    linear-gradient(172deg, #2a1836 0%, #1f1129 62%, #140b1c 100%);
+}
+
+/* 高对比模式：无障碍优先，两种外观都保持纯黑底白字 */
 .guardian-page.contrast {
+  --g-page-bg: none;
   background: #000000;
   color: #ffffff;
 }
@@ -691,7 +823,7 @@ function logout() {
 .g-brand p {
   margin: var(--g-space-2xs) 0 0;
   font-size: 14px;
-  color: #9fc4bc;
+  color: var(--g-ink-3);
 }
 
 .g-status {
@@ -700,7 +832,7 @@ function logout() {
   flex-wrap: wrap;
   gap: var(--g-space-2xs) var(--g-space-sm);
   font-size: 15px;
-  color: #c8efe7;
+  color: var(--g-ink-2);
 }
 
 .g-status strong {
@@ -722,14 +854,14 @@ function logout() {
 
 .g-meta {
   font-size: 13px;
-  color: #8fb3aa;
+  color: var(--g-ink-3);
 }
 
 .g-summary {
   width: 100%;
   font-size: 17px;
   line-height: 1.5;
-  color: #e6fff8;
+  color: var(--g-ink);
 }
 
 .g-main {
@@ -746,6 +878,18 @@ function logout() {
   align-items: center;
   gap: 14px;
   margin-top: var(--g-space-xs);
+}
+
+/* 3D 舞台：固定宽高比，保证 canvas 不变形 */
+.g-stage-3d {
+  width: min(340px, 82vw);
+  aspect-ratio: 1 / 1;
+  min-height: 240px;
+}
+
+/* 呼救红色告警环、离线降饱和（不新增动画，遵守 prefers-reduced-motion） */
+.g-stage.is-alert :deep(canvas) {
+  filter: drop-shadow(0 0 16px rgba(207, 63, 82, 0.8));
 }
 
 /* 全息舞台：固定宽高比，保证任何断点下光环不变成椭圆 */
@@ -790,10 +934,10 @@ function logout() {
   border-radius: 999px;
   font-size: 15px;
   letter-spacing: 0.05em;
-  color: #cdfff2;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(180, 255, 238, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  color: var(--g-ink-2);
+  background: var(--g-glass);
+  border: 1px solid var(--g-line);
+  box-shadow: inset 0 1px 0 var(--g-glass-2);
   backdrop-filter: blur(8px);
 }
 
@@ -806,18 +950,18 @@ function logout() {
   margin: 0;
   padding: 18px 28px;
   border-radius: 22px;
-  border: 1px solid rgba(180, 255, 238, 0.22);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--g-bubble-line);
+  background: linear-gradient(180deg, var(--g-bubble-a), var(--g-bubble-b));
   backdrop-filter: blur(18px) saturate(1.15);
-  color: #eafffb;
+  color: var(--g-bubble-ink);
   font-size: 26px;
   line-height: 1.55;
   letter-spacing: 0.01em;
   text-align: center;
   text-wrap: pretty;
   box-shadow:
-    0 30px 64px -34px rgba(0, 0, 0, 0.92),
-    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    var(--g-shadow),
+    inset 0 1px 0 var(--g-glass-2);
 }
 
 .g-bubble::before {
@@ -828,9 +972,9 @@ function logout() {
   width: 15px;
   height: 15px;
   transform: translateX(-50%) rotate(45deg);
-  border-left: 1px solid rgba(180, 255, 238, 0.26);
-  border-top: 1px solid rgba(180, 255, 238, 0.26);
-  background: rgba(24, 66, 58, 0.72);
+  border-left: 1px solid var(--g-bubble-line);
+  border-top: 1px solid var(--g-bubble-line);
+  background: var(--g-bubble-tail);
 }
 
 .guardian-page.contrast .g-bubble {
@@ -860,8 +1004,8 @@ function logout() {
 .g-twin-card {
   padding: var(--g-space-md) var(--g-space-lg);
   border-radius: var(--app-radius-lg);
-  border: 1px solid rgba(233, 255, 249, 0.18);
-  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--g-line);
+  background: var(--g-glass);
 }
 
 .g-twin-card h2 {
@@ -869,14 +1013,14 @@ function logout() {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.04em;
-  color: #9fc4bc;
+  color: var(--g-ink-3);
 }
 
 .g-twin-card p {
   margin: 0;
   font-size: 16px;
   line-height: 1.5;
-  color: #e6fff8;
+  color: var(--g-ink);
   /* 与 .g-key-sub 一致：折行均衡，避免尾字独占一行 */
   text-wrap: balance;
   overflow-wrap: break-word;
@@ -896,7 +1040,7 @@ function logout() {
   margin-top: var(--g-space-2xs);
   font-size: 12px;
   line-height: 1.5;
-  color: #9fc4bc;
+  color: var(--g-ink-3);
 }
 
 .g-twin-meta {
@@ -904,7 +1048,7 @@ function logout() {
   margin-top: var(--g-space-2xs);
   font-size: 12px;
   line-height: 1.5;
-  color: #9fc4bc;
+  color: var(--g-ink-3);
 }
 
 .g-twin-note {
@@ -913,14 +1057,14 @@ function logout() {
   margin: var(--g-space-sm) 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: #9fc4bc;
+  color: var(--g-ink-3);
 }
 
 .confirm-error {
   margin: 0 0 var(--g-space-sm);
   font-size: 13px;
   line-height: 1.5;
-  color: #ffb4a3;
+  color: #b3261e;
 }
 
 .g-mode-note {
@@ -929,11 +1073,22 @@ function logout() {
   margin: 0;
   padding: var(--g-space-sm) var(--g-space-md);
   border-radius: var(--app-radius-md);
-  border: 1px solid rgba(255, 211, 133, 0.4);
-  background: rgba(255, 211, 133, 0.14);
-  color: #ffe6b8;
+  border: 1px solid rgba(176, 118, 26, 0.36);
+  background: rgba(255, 211, 133, 0.3);
+  color: #7a4a06;
   font-size: 15px;
   line-height: 1.5;
+}
+
+/* 深色外观：警示文案回到深色底上的提亮配色 */
+:global(body.ios-dark) .confirm-error {
+  color: #ffb4a3;
+}
+
+:global(body.ios-dark) .g-mode-note {
+  border-color: rgba(255, 211, 133, 0.4);
+  background: rgba(255, 211, 133, 0.14);
+  color: #ffe6b8;
 }
 
 .g-key {
@@ -947,18 +1102,18 @@ function logout() {
   min-width: 44px;
   padding: 18px 16px;
   border-radius: 26px;
-  border: 1px solid var(--k-line, rgba(190, 255, 240, 0.22));
+  border: 1px solid var(--k-line, var(--g-line-2));
   background:
-    radial-gradient(120% 92% at 16% 0%, var(--k-sheen, rgba(150, 255, 235, 0.2)), transparent 60%),
-    linear-gradient(168deg, var(--k-bg-a, rgba(255, 255, 255, 0.1)), var(--k-bg-b, rgba(255, 255, 255, 0.03)));
-  color: #f2fffb;
+    radial-gradient(120% 92% at 16% 0%, var(--k-sheen, rgba(45, 212, 191, 0.16)), transparent 60%),
+    linear-gradient(168deg, var(--k-bg-a, var(--g-glass-2)), var(--k-bg-b, var(--g-glass)));
+  color: var(--g-key-ink);
   font-family: inherit;
   text-align: center;
   cursor: pointer;
   backdrop-filter: blur(16px) saturate(1.2);
   box-shadow:
-    0 26px 52px -28px rgba(0, 0, 0, 0.9),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    var(--g-shadow-strong),
+    inset 0 1px 0 var(--g-glass-2);
   transition: transform 0.24s ease, box-shadow 0.24s ease, border-color 0.24s ease;
 }
 
@@ -971,12 +1126,12 @@ function logout() {
   margin-bottom: 6px;
   border-radius: 20px;
   background:
-    radial-gradient(circle at 32% 26%, var(--k-orb, rgba(150, 255, 235, 0.5)), transparent 64%),
-    rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.26);
+    radial-gradient(circle at 32% 26%, var(--k-orb, rgba(13, 148, 136, 0.26)), transparent 64%),
+    var(--g-icon-bg);
+  border: 1px solid var(--g-icon-line);
   box-shadow:
-    0 0 24px -4px var(--k-orb, rgba(150, 255, 235, 0.5)),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    0 0 24px -4px var(--k-orb, rgba(13, 148, 136, 0.26)),
+    inset 0 1px 0 var(--g-glass-2);
 }
 
 .g-key-icon svg {
@@ -991,11 +1146,11 @@ function logout() {
 /* 悬停：轻微上浮 + 主色外发光，鼠标与触屏都能感知可点 */
 @media (hover: hover) {
   .g-key:hover {
-    border-color: rgba(255, 255, 255, 0.42);
+    border-color: var(--g-line-2);
     box-shadow:
-      0 34px 64px -28px rgba(0, 0, 0, 0.95),
-      0 0 34px -8px var(--k-orb, rgba(150, 255, 235, 0.5)),
-      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      0 34px 64px -28px rgba(23, 57, 50, 0.45),
+      0 0 34px -8px var(--k-orb, rgba(13, 148, 136, 0.26)),
+      inset 0 1px 0 var(--g-glass-2);
   }
 }
 

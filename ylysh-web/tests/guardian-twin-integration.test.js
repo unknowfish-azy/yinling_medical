@@ -132,7 +132,7 @@ vi.mock('../src/composables/useSpeech', () => ({
 
 const GuardianTwinScene = (await import('../src/components/GuardianTwinScene.vue')).default
 const GuardianSpace = (await import('../src/views/GuardianSpace.vue')).default
-const LuxoAvatar = (await import('../src/components/LuxoAvatar.vue')).default
+const GuardianAvatar = (await import('../src/components/GuardianAvatar.vue')).default
 
 const router = createRouter({
   history: createMemoryHistory(),
@@ -252,7 +252,7 @@ describe('GuardianTwinScene ↔ useGuardianTwin 契约', () => {
   })
 })
 
-/* ================= B. GuardianSpace ↔ LuxoAvatar 接入链 ================= */
+/* ================= B. GuardianSpace ↔ 3D/2D 形象接入链 ================= */
 async function mountSpace() {
   await router.push('/guardian')
   await router.isReady()
@@ -261,32 +261,28 @@ async function mountSpace() {
   return wrapper
 }
 
-describe('GuardianSpace ↔ LuxoAvatar 接入链', () => {
-  it('渲染数字伙伴，状态随聆听 / 播报切换', async () => {
+describe('GuardianSpace ↔ 3D 数字人接入链', () => {
+  it('老人端默认渲染 3D 场景，并传入老人主体与家庭场景', async () => {
     const wrapper = await mountSpace()
     await nextTick()
 
-    expect(wrapper.findComponent(LuxoAvatar).exists()).toBe(true)
-    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('idle')
-
-    speechMock.listening.value = true
-    await nextTick()
-    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('listening')
-
-    speechMock.listening.value = false
-    speechMock.speaking.value = true
-    await nextTick()
-    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('speaking')
+    const scene = wrapper.findComponent(GuardianTwinScene)
+    expect(scene.exists()).toBe(true)
+    expect(scene.props('scene')).toBe('home')
+    expect(scene.props('subjectId')).toBe(1)
+    expect(wrapper.find('.g-stage-3d').exists()).toBe(true)
     wrapper.unmount()
   })
 
-  it('呼救布防时进入告警态', async () => {
+  it('3D 抛 unsupported 时回退 2D 形象，页面不白屏', async () => {
     const wrapper = await mountSpace()
-    await wrapper.find('.g-key-sos').trigger('click')
     await nextTick()
 
-    expect(wrapper.findComponent(LuxoAvatar).props('status')).toBe('speaking')
-    expect(wrapper.findComponent(LuxoAvatar).props('expression')).toBe('alert')
+    wrapper.findComponent(GuardianTwinScene).vm.$emit('unsupported', 'WebGL 不可用')
+    await nextTick()
+
+    expect(wrapper.findComponent(GuardianTwinScene).exists()).toBe(false)
+    expect(wrapper.findComponent(GuardianAvatar).exists()).toBe(true)
     wrapper.unmount()
   })
 })
@@ -363,6 +359,8 @@ describe('场景配置 home 模式（真实 scene-config.json）', () => {
     const config = normalizeSceneConfig(raw)
     expect(config.scenes.home).toBeTruthy()
     expect(config.scenes.home.background).toBe('#f3ece2')
+    // 深色科技风作为演示主题独立成场景，默认不启用
+    expect(config.scenes.homeTech.background).toBe('#070d1a')
     expect(config.scenes.home.lights).toHaveLength(4)
     expect(config.scenes.home.stage.map((item) => item.kind)).toEqual([
       'disc',
@@ -380,6 +378,7 @@ describe('场景配置 home 模式（真实 scene-config.json）', () => {
       fetchImpl: async () => okRes
     })
     expect(loaded?.scenes?.home?.background).toBe('#f3ece2')
+    expect(loaded?.scenes?.homeTech?.background).toBe('#070d1a')
 
     const notFound = await loadSceneConfig('/x.json', {
       fetchImpl: async () => ({ ok: false, status: 404, json: async () => ({}) })

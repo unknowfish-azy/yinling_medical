@@ -152,6 +152,30 @@ describe('RigController 实时驱动', () => {
     expect(arm.quaternion.angleTo(rest)).toBeLessThan(0.02)
   })
 
+  it('basePose 常驻姿态把 T-pose 双臂放下，且逐帧不累积', () => {
+    const { mesh } = buildSkinned(['leftUpperArm', 'rightUpperArm'])
+    const model = new Group()
+    model.add(mesh)
+    const rig = new RigController(model, {
+      basePose: { leftArmDown: 1, rightArmDown: 1 }
+    })
+    const left = rig.getBone('leftUpperArm')
+    const right = rig.getBone('rightUpperArm')
+    const restLeft = left.quaternion.clone()
+    const restRight = right.quaternion.clone()
+
+    rig.update(0.1)
+    const firstLeft = left.quaternion.angleTo(restLeft)
+    const firstRight = right.quaternion.angleTo(restRight)
+    expect(firstLeft).toBeGreaterThan(0.5)
+    expect(firstRight).toBeGreaterThan(0.5)
+
+    // 连续多帧应稳定在同一姿态，不叠加偏移
+    for (let i = 0; i < 5; i++) rig.update(0.1)
+    expect(left.quaternion.angleTo(restLeft)).toBeCloseTo(firstLeft, 3)
+    expect(right.quaternion.angleTo(restRight)).toBeCloseTo(firstRight, 3)
+  })
+
   it('多次叠加不会累积偏移（每帧先回静止位再叠加）', () => {
     const { rig } = buildRig()
     const arm = rig.getBone('leftUpperArm')

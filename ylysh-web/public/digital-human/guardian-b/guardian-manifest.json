@@ -1,0 +1,91 @@
+{
+  "schema": "lingxi.guardianTwin.asset.v1",
+  "model": "guardian-b.glb",
+  "version": "1.0.0",
+  "stats": {
+    "bones": 54,
+    "clips": 10,
+    "morphKeys": 12,
+    "bytes": 7209756
+  },
+  "rig": {
+    "type": "mixamo"
+  },
+  "clips": [
+    {
+      "name": "Idle_Breathing",
+      "duration": 5.0,
+      "loop": true
+    },
+    {
+      "name": "Listen",
+      "duration": 3.75,
+      "loop": true
+    },
+    {
+      "name": "Think",
+      "duration": 5.0,
+      "loop": true
+    },
+    {
+      "name": "Speak",
+      "duration": 3.75,
+      "loop": true
+    },
+    {
+      "name": "Greet",
+      "duration": 2.5,
+      "loop": false
+    },
+    {
+      "name": "Gentle_Smile",
+      "duration": 5.0,
+      "loop": true
+    },
+    {
+      "name": "Concerned",
+      "duration": 3.75,
+      "loop": true
+    },
+    {
+      "name": "Nod",
+      "duration": 1.875,
+      "loop": false
+    },
+    {
+      "name": "Remind",
+      "duration": 3.75,
+      "loop": false
+    },
+    {
+      "name": "Blink",
+      "duration": 0.625,
+      "loop": false
+    }
+  ],
+  "stateClip": {
+    "idle": "Idle_Breathing",
+    "listening": "Listen",
+    "thinking": "Think",
+    "speaking": "Speak",
+    "alert": "Concerned",
+    "reminding": "Nod",
+    "confirmed": "Gentle_Smile",
+    "concerned": "Concerned",
+    "emergency": "Concerned"
+  },
+  "morphKeys": [
+    "Blink_Both",
+    "Blink_L",
+    "Brow_Frown",
+    "Brow_Raise_L",
+    "Brow_Raise_R",
+    "Cheek_Raise",
+    "Jaw_Open",
+    "Mouth_Close",
+    "Mouth_O",
+    "Mouth_Open",
+    "Mouth_Wide",
+    "Smile"
+  ]
+}
