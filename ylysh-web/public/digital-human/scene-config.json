@@ -22,7 +22,7 @@
         },
         { "kind": "stool", "name": "stool", "radius": 0.2, "segments": 24, "color": "#c8a074", "roughness": 0.85, "position": [1.0, 0.34, -0.7] }
       ],
-      "camera": { "distanceHeight": 1.6, "distanceRadius": 3.0, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.1 },
+      "camera": { "distanceHeight": 1.75, "distanceRadius": 3.0, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.1 },
       "lighting": {
         "exposure": 1.02,
         "environment": { "enabled": true, "intensity": 0.45, "anisotropy": 4 },
@@ -74,7 +74,7 @@
         },
         { "kind": "stool", "name": "stool", "radius": 0.2, "segments": 24, "color": "#1c3550", "roughness": 0.8, "metalness": 0.2, "position": [1.0, 0.34, -0.7] }
       ],
-      "camera": { "distanceHeight": 1.6, "distanceRadius": 3.0, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.1 },
+      "camera": { "distanceHeight": 1.75, "distanceRadius": 3.0, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.1 },
       "lighting": {
         "exposure": 1.06,
         "environment": { "enabled": true, "intensity": 0.6, "anisotropy": 4 },
@@ -118,7 +118,7 @@
         { "kind": "disc", "name": "floor", "radius": 3.2, "segments": 48, "color": "#0b1520", "roughness": 0.7, "metalness": 0.35, "flat": true, "position": [0, 0, 0] },
         { "kind": "disc", "name": "pedestal", "radius": 0.62, "segments": 40, "color": "#16324a", "roughness": 0.4, "metalness": 0.6, "flat": true, "position": [0, 0.005, 0] }
       ],
-      "camera": { "distanceHeight": 1.6, "distanceRadius": 3.0, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.1 },
+      "camera": { "distanceHeight": 1.75, "distanceRadius": 3.0, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.1 },
       "lighting": {
         "exposure": 1.14,
         "environment": { "enabled": true, "intensity": 0.8, "anisotropy": 8 },
