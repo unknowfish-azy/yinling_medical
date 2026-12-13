@@ -36,9 +36,9 @@
 
 > 本节面向「读取本仓库继续推进项目」的 AI 或工程人员，集中说明项目是什么、怎么跑、3D 数字人做到哪一步、下一步做什么。
 
-![老人端 `/guardian` 3D 数字人形象（家庭陪伴场景）](docs/digital-human/assets/guardian-3d-elder-female.png)
+![3D 数字人 guardian-b 舞台形象（科技风深色舞台）](docs/digital-human/assets/digital-human-stage-16x9-20261212.png)
 
-*图为 `/guardian` 实际渲染：浅色舞台上的老年女性 3D 数字伙伴（`elder-female.glb`）。WebGL / 模型不可用时无感回退 2D 形象 `GuardianAvatar`。*
+*图为 3D 数字人 guardian-b 舞台渲染：深空蓝科技风舞台上的数字伙伴（`guardian-b.min.glb`，6.4MB，10 段动画 / 12 形态键，自然站姿修正）。WebGL / 模型不可用时无感回退 2D 形象 `GuardianAvatar`。*
 
 ### 1. 项目是什么
 
