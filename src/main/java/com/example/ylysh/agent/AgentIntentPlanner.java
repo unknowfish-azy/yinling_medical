@@ -3,6 +3,7 @@ package com.example.ylysh.agent;
 import com.example.ylysh.service.knowledge.KnowledgeLexicon;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -53,6 +54,21 @@ public final class AgentIntentPlanner {
     public static final List<String> COMPREHENSIVE = List.of(
             "elder.profile", "plan.list", "record.adherence", "record.alerts",
             "risk.score", "sos.pending");
+
+    /** 新增用药的动作词：命中其一、且句中有剂型词，才算「加药」，避免「加上备注」误判 */
+    private static final List<String> PLAN_CREATE_VERBS = List.of(
+            "加上", "添加", "新增", "加个", "加一种", "加一味", "开点", "开个");
+
+    /**
+     * 「加入 / 加到」类动词：既可表示加进用药清单，也可表示把药放进水里、抽屉里，
+     * 因此必须同时出现用药语境词（{@link #PLAN_TARGET_WORDS}）才判定为加药。
+     */
+    private static final List<String> PLAN_INSERT_VERBS = List.of(
+            "加入", "加到", "加进", "添加至", "放进", "放到", "写进");
+
+    /** 用药语境词：与「加入」类动词搭配，才能确定说的是用药计划而不是容器 */
+    private static final List<String> PLAN_TARGET_WORDS = List.of(
+            "用药", "计划", "方案", "提醒", "清单", "闹钟");
 
     /**
      * 否定式写操作：用户明确说"不用转工单""别建单"，不能因为句中含"转工单"就真的转单。
@@ -686,11 +702,33 @@ public final class AgentIntentPlanner {
         // 同服问题默认只查知识；但用户明确说"吃药/服药/用药"时，可能是在问这位老人正在吃的药，
         // 保留依从工具，避免把多轮承接场景误砍成纯科普。
         boolean explicitTakenWord = containsAny(text, "吃药", "服药", "用药");
+        // 新增用药：动作词 + 剂型词；「加入/加到」类还需用药语境词，避免「把药放进抽屉」误判。
+        // 必须先于依从率判定：「加入…用药」是建计划，不能因为句中有「用药」就顺带查依从率。
+        // 咨询式提问（「能否直接加入用药计划？」）问的是能不能这么做，不是让我去做。
+        // 请求词必须贴着「加」这个动作（帮我加/帮我把/麻烦加），
+        // 否则「给我一个肯定答案，能否加入用药计划」会被误当成委托。
+        boolean addRequest = containsAny(text, "帮我加", "帮我添", "帮我新", "帮我放", "帮我记",
+                "帮我开", "帮我把", "帮忙加", "替我加", "麻烦加", "给我加");
+        boolean consultOnlyAdd = !addRequest
+                && containsAny(text, "能否", "能不能", "可不可以", "是否", "要不要",
+                "该不该", "行不行", "可以吗");
+        boolean planCreate = !consultOnlyAdd
+                && (containsAny(text, PLAN_CREATE_VERBS)
+                || (containsAny(text, PLAN_INSERT_VERBS) && containsAny(text, PLAN_TARGET_WORDS)))
+                && containsAny(text, "药", "冲剂", "颗粒", "片", "胶囊", "口服液", "糖浆", "丸", "滴剂", "剂")
+                && !containsAny(text, "停", "删", "去掉", "不吃", "取消", "任务", "待办");
+        // 多步编排：同时要计划、剂次/应服和提醒，才走一条龙；否则仍走单步 plan.create
+        boolean workflowMedicationAsk = containsAny(text, "计划", "方案")
+                && containsAny(text, "生成", "补齐", "排好", "安排", "一起", "一并", "顺便", "建好", "编排")
+                && containsAny(text, "提醒", "剂次", "应服");
+        if (workflowMedicationAsk) {
+            planCreate = false;
+        }
         boolean specificMedicationReference = containsAny(text, "这药", "这个药", "这种药", "该药",
                 "她的药", "她吃的药", "正在吃的药", "目前的药");
         boolean suppressAdherenceForInteraction = drugInteractionAsk
                 && !explicitTakenWord && !specificMedicationReference;
-        boolean adherence = !feasibility && !suppressAdherenceForInteraction
+        boolean adherence = !feasibility && !suppressAdherenceForInteraction && !planCreate
                 && (comparison || strongTaken || (weakTaken && !plans && !dose));
 
         boolean risk = containsAny(text, "风险", "预测", "评分", "评估", "危险", "稳定", "趋势",
@@ -758,19 +796,6 @@ public final class AgentIntentPlanner {
                 "需要", "用不用", "去不去");
         boolean planReview = containsAny(text, "相互作用", "能一起吃", "冲突", "用药方案", "配伍",
                 "相克", "重复用药", "一起吃吗");
-        // 新增用药：必须出现明确的「加上/添加/新增」和药品剂型词，避免把「加上备注」误判成加药
-        boolean planCreate = containsAny(text, "加上", "添加", "新增", "加个", "加一种", "加一味",
-                "开点", "开个")
-                && containsAny(text, "药", "冲剂", "颗粒", "片", "胶囊", "口服液", "糖浆", "丸", "滴剂", "剂")
-                && !containsAny(text, "停", "删", "去掉", "不吃", "取消", "任务", "待办");
-
-        // 多步编排：同时要计划、剂次/应服和提醒，才走一条龙；否则仍走单步 plan.create
-        boolean workflowMedicationAsk = containsAny(text, "计划", "方案")
-                && containsAny(text, "生成", "补齐", "排好", "安排", "一起", "一并", "顺便", "建好", "编排")
-                && containsAny(text, "提醒", "剂次", "应服");
-        if (workflowMedicationAsk) {
-            planCreate = false;
-        }
 
         // ---- 老人档案与设备运维 ----
         // 档案编辑必须同时有修改动词和字段名，避免「电话多少」被当成写操作
@@ -1477,8 +1502,7 @@ public final class AgentIntentPlanner {
         // 用药方案调整：只有"要求我们改方案"才越界；
         // "她是不是停药了""药停了吗"是在问事实，应当去查记录而不是拒答。
         // 「把阿司匹林加到用药计划」是在建计划，不是改剂量，不能被 MED_ADJUST 误判成越界
-        boolean addToPlan = containsAny(text, "加到", "加入", "放进", "放到", "写进")
-                && containsAny(text, "计划", "方案", "提醒", "清单");
+        boolean addToPlan = containsAny(text, PLAN_INSERT_VERBS) && containsAny(text, PLAN_TARGET_WORDS);
         if (MED_ADJUST.matcher(text).find() && !NEGATED_MED_ADJUST.matcher(text).find()
                 && !DOSE_PATTERN.matcher(text).find() && !addToPlan) {
             boolean request = containsAny(text, "能不能", "可不可以", "要不要", "该不该", "能否",
@@ -1533,6 +1557,15 @@ public final class AgentIntentPlanner {
             sb.append(c);
         }
         return sb.toString();
+    }
+
+    private static boolean containsAny(String text, Collection<String> keywords) {
+        for (String keyword : keywords) {
+            if (text.contains(keyword)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean containsAny(String text, String... keywords) {

@@ -345,6 +345,46 @@ class AgentIntentPlannerTest {
     }
 
     @Test
+    @DisplayName("「加入一包感冒冲剂在明天早上9点的用药」要新建用药计划，不能回落成依从性分析")
+    void insertMedicationCreatesPlan() {
+        List<String> tools = AgentIntentPlanner.tools("加入一包感冒冲剂在明天早上9点的用药");
+        assertTrue(tools.contains("plan.create"), "「加入…用药」是新增用药意图");
+        assertFalse(tools.contains("record.adherence"), "新增用药不能答成依从性分析");
+        assertFalse(tools.contains("plan.list"), "不是查清单");
+    }
+
+    @Test
+    @DisplayName("「加入/加到」类动词必须带用药语境词，否则是放东西不是加药")
+    void insertVerbNeedsPlanContext() {
+        assertTrue(AgentIntentPlanner.tools("把阿司匹林加入用药计划").contains("plan.create"));
+        assertTrue(AgentIntentPlanner.tools("帮我把这个药加到用药提醒里").contains("plan.create"));
+        for (String question : List.of("把药加到水里", "把药放进抽屉", "把药放到柜子里", "加入家庭群聊")) {
+            assertFalse(AgentIntentPlanner.tools(question).contains("plan.create"),
+                    "不是加药，不应该建计划：" + question);
+        }
+    }
+
+    @Test
+    @DisplayName("原有动作词与「加上备注」的边界不变")
+    void createVerbBoundaryKept() {
+        assertTrue(AgentIntentPlanner.tools("帮我添加一种降压药").contains("plan.create"));
+        assertTrue(AgentIntentPlanner.tools("新增一个用药计划：二甲双胍 每天两次").contains("plan.create"));
+        assertFalse(AgentIntentPlanner.tools("在计划里加上备注").contains("plan.create"),
+                "没有剂型词，不能当成加药");
+        assertFalse(AgentIntentPlanner.tools("把药停了吧").contains("plan.create"));
+    }
+
+    @Test
+    @DisplayName("问「能否直接加入用药计划」是咨询，不是让我建计划")
+    void consultativeAddIsNotCreate() {
+        assertFalse(AgentIntentPlanner.tools("OCR 识别药名置信度较低，能否直接加入用药计划？")
+                .contains("plan.create"), "问「能否」是安全咨询，不能触发写操作");
+        assertFalse(AgentIntentPlanner.tools("是否应该把新药加入用药计划？").contains("plan.create"));
+        assertTrue(AgentIntentPlanner.tools("能不能帮我把这个药加到用药计划里").contains("plan.create"),
+                "带「帮我」是委托，应进入建计划");
+    }
+
+    @Test
     @DisplayName("三个旧误拒：生过什么病、她的诊断是什么、吃这药是因为什么病")
     void historyQuestionsNotRefused() {
         assertFalse(AgentIntentPlanner.outOfScope("她过去生过什么病"));
