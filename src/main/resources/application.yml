@@ -345,6 +345,36 @@ care:
       tts-speed: ${CARE_AGENT_PERSONA_TTS_SPEED:50}
       tts-pitch: ${CARE_AGENT_PERSONA_TTS_PITCH:50}
       tts-volume: ${CARE_AGENT_PERSONA_TTS_VOLUME:50}
+    # SAG2（Embedding-Free Multi-Hop Retrieval with BM25 and Decision Models）
+    # 默认关闭：channel=vector 保持现有向量通道；enabled=true 或 channel=sag2 时启用本地 BM25 通道
+    sag2:
+      enabled: ${CARE_SAG2_ENABLED:false}
+      channel: ${CARE_SAG2_CHANNEL:vector}   # vector / sag2 / auto
+      index-path: ${CARE_SAG2_INDEX_PATH:${user.dir}/src/main/resources/sag2/sag2.db}
+      top-n: ${CARE_SAG2_TOP_N:20}
+      max-rounds: ${CARE_SAG2_MAX_ROUNDS:3}
+      coverage-threshold: ${CARE_SAG2_COVERAGE_THRESHOLD:0.6}
+      top-k: ${CARE_SAG2_TOP_K:4}
+      jev:
+        model: ${CARE_SAG2_JEV_MODEL:${agent.llm.light-model}}
+        timeout-ms: ${CARE_SAG2_JEV_TIMEOUT_MS:1500}
+        degrade-on-failure: ${CARE_SAG2_JEV_DEGRADE_ON_FAILURE:true}
+      rank:
+        bm25-weight: ${CARE_SAG2_RANK_BM25_WEIGHT:1.0}
+        jev-weight: ${CARE_SAG2_RANK_JEV_WEIGHT:0.6}
+        lexicon-weight: ${CARE_SAG2_RANK_LEXICON_WEIGHT:0.3}
+        round-decay: ${CARE_SAG2_RANK_ROUND_DECAY:0.8}
+      # 自适应调优：按索引段落规模自动选择召回配额与跳数
+      adaptive:
+        enabled: ${CARE_SAG2_ADAPTIVE_ENABLED:true}
+        small-max-chunks: ${CARE_SAG2_ADAPTIVE_SMALL_MAX_CHUNKS:200}
+        medium-max-chunks: ${CARE_SAG2_ADAPTIVE_MEDIUM_MAX_CHUNKS:1000}
+        small-top-n: ${CARE_SAG2_ADAPTIVE_SMALL_TOP_N:10}
+        small-max-rounds: ${CARE_SAG2_ADAPTIVE_SMALL_MAX_ROUNDS:2}
+        medium-top-n: ${CARE_SAG2_ADAPTIVE_MEDIUM_TOP_N:20}
+        medium-max-rounds: ${CARE_SAG2_ADAPTIVE_MEDIUM_MAX_ROUNDS:3}
+        large-top-n: ${CARE_SAG2_ADAPTIVE_LARGE_TOP_N:30}
+        large-max-rounds: ${CARE_SAG2_ADAPTIVE_LARGE_MAX_ROUNDS:4}
 
 # 用药风险模型：离线训练产物路径（首次训练后自动生成，可随包发布）
 # 未训练或文件损坏时自动回退规则评分，不影响演示
