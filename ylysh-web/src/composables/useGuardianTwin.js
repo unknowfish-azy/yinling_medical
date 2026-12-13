@@ -15,6 +15,7 @@ import { EnvironmentController } from '../three/guardianTwin/environmentControll
 import { AnimationController } from '../three/guardianTwin/animationController'
 import { RigController, normalizeClipTiming } from '../three/guardianTwin/rigController'
 import { ResourceManager, disposeObject } from '../three/guardianTwin/resourceManager'
+import { AppearanceController } from '../three/guardianTwin/appearanceController'
 import { loadGuardianModel } from '../three/guardianTwin/modelLoader'
 import {
   createLoaderExtension,
@@ -82,6 +83,15 @@ export function useGuardianTwin() {
       reduced: false,
       sequence: null
     },
+    /** 外观定制（肤色 / 发色 / 服装配色 / 发型 / 身高体型），由 AppearanceController 落地 */
+    appearance: {
+      skin: '#ffffff',
+      hair: '#ffffff',
+      outfit: '#ffffff',
+      hairStyle: 'full',
+      height: 1,
+      build: 1
+    },
     /** 资源观测：已登记的可释放对象数，排查内存泄漏用 */
     tracked: 0
   })
@@ -105,6 +115,8 @@ export function useGuardianTwin() {
   let env = null
   let anim = null
   let rig = null
+  /** 外观控制器：肤色 / 发色 / 服装 / 发型 / 身高体型 */
+  let look = null
   let orbit = null
   /** 效果层运行时：与渲染上下文同生命周期，未配置效果时保持 null */
   let fx = null
@@ -187,6 +199,8 @@ export function useGuardianTwin() {
     state.degraded = false
     state.error = ''
     state.progress = 0
+    // 初始场景必须在 boot 前确定：机位与道具都在 boot 里按 state.scene 构建
+    if (options.scene) state.scene = options.scene
     modelUrl.value = options.modelUrl || DEFAULT_MODEL
 
     // 灰度判定：显式开关优先，其次按规则（默认关闭）
@@ -377,8 +391,17 @@ export function useGuardianTwin() {
     }
 
     asset.value = markRaw(loaded)
+    // 记录模型原始变换：场景配置里的 character 位移 / 转向以它为基准叠加，
+    // 避免切换「坐姿对话」等场景后回不到原位
+    asset.value.baseTransform = {
+      position: loaded.model.position.clone(),
+      rotationY: loaded.model.rotation.y
+    }
     env.scene.add(loaded.model)
     applyModelRendering(loaded.model, renderer)
+    applyCharacterTransform(state.scene)
+    look = new AppearanceController(loaded.model)
+    look.apply(state.appearance)
     const clips = normalizeClips(loaded.clips)
     rig = new RigController(
       loaded.model,
@@ -388,21 +411,15 @@ export function useGuardianTwin() {
     anim.setRig(rig)
     anim.setReduced(reducedMotion.value)
 
-    const cam = pickCamera(sceneConfig, state.scene)
-    const frame = loaded.frame
     const camera = new PerspectiveCamera(42, host.value.clientWidth / host.value.clientHeight, 0.1, 50)
-    // 取景以「全身入画」为准：脚底在 y=0，目标放在躯干中段，距离按身高推算，
-    // 否则 3/4 侧机位会把脚裁掉（验收页需要看清完整比例）。
-    // 横向偏移只保留很轻的 3/4 角度：偏移越大，人物越会因透视被推到画面一侧，
-    // 在只有 340px 宽的舞台里就会显得「偏右、偏小」。
-    const distance = Math.max(frame.height * cam.distanceHeight, frame.radius * cam.distanceRadius)
-    camera.position.set(frame.center.x + distance * 0.32, frame.center.y + frame.height * 0.26, frame.center.z + distance)
+    const framing = cameraFraming()
+    camera.position.copy(framing.position)
     orbit = new OrbitCamera(camera, renderer.domElement, {
-      target: new Vector3(frame.center.x, frame.center.y + frame.height * cam.targetYOffset, frame.center.z),
-      minDistance: Math.max(frame.height * cam.minDistance, 0.8),
-      maxDistance: Math.max(frame.height * cam.maxDistance, 4.5),
-      minPolar: cam.minPolar,
-      maxPolar: Math.PI / 2 + cam.maxPolarExtra
+      target: framing.target,
+      minDistance: framing.minDistance,
+      maxDistance: framing.maxDistance,
+      minPolar: framing.minPolar,
+      maxPolar: framing.maxPolar
     })
 
     // 效果层：相机 / 观察器 / 渲染器就绪后按当前场景装载，失败只降级不阻断渲染
@@ -585,6 +602,9 @@ export function useGuardianTwin() {
     orbit = null
     anim?.dispose()
     anim = null
+    // 外观控制器只持有材质引用，先于模型释放，避免后续 apply 写到已释放材质
+    look?.dispose()
+    look = null
     // 场景回收后口型接管标志必须复位，否则重建后会误判为「仍由口型驱动」
     lipDriven = false
     rig?.dispose()
@@ -669,8 +689,136 @@ export function useGuardianTwin() {
     state.scene = scene
     env?.setMode(scene, sceneConfig)
     if (env) sceneRef.value.background = env.scene.background
+    applyCharacterTransform(scene)
+    reframeCamera()
     // 切换场景后按新场景配置重载效果，避免旧效果跨场景残留
     mountEffects()
+  }
+
+  /**
+   * 按场景配置的 character 块摆放人物：
+   * 坐姿对话等场景会把整体下沉，靠桌面遮住下半身来还原「坐着对话」的构图。
+   * @param {string} mode
+   */
+  function applyCharacterTransform(mode) {
+    const model = asset.value?.model
+    if (!model) return
+    const base = asset.value?.baseTransform
+    const cfg = sceneConfig?.scenes?.[mode]?.character
+    const pos = Array.isArray(cfg?.position) ? cfg.position : [0, 0, 0]
+    const rotY = Number.isFinite(cfg?.rotationY) ? cfg.rotationY : 0
+    model.position.set(
+      (base?.position.x || 0) + (Number.isFinite(pos[0]) ? pos[0] : 0),
+      (base?.position.y || 0) + (Number.isFinite(pos[1]) ? pos[1] : 0),
+      (base?.position.z || 0) + (Number.isFinite(pos[2]) ? pos[2] : 0)
+    )
+    model.rotation.y = (base?.rotationY || 0) + (rotY * Math.PI) / 180
+  }
+
+  /**
+   * 按当前场景配置计算机位。
+   * 常规场景：全身取景（脚底 y=0，目标在躯干中段，距离按身高推算）；
+   * 配置了 camera.target + camera.distance 时改用绝对机位（坐姿近景）。
+   */
+  function cameraFraming() {
+    const cam = pickCamera(sceneConfig, state.scene)
+    const frame = asset.value.frame
+    const distance = Number.isFinite(cam.distance)
+      ? cam.distance
+      : Math.max(frame.height * cam.distanceHeight, frame.radius * cam.distanceRadius)
+    const hasTarget = Array.isArray(cam.target) && cam.target.length === 3
+    const target = hasTarget
+      ? new Vector3(cam.target[0], cam.target[1], cam.target[2])
+      : new Vector3(frame.center.x, frame.center.y + frame.height * cam.targetYOffset, frame.center.z)
+    const position = hasTarget
+      ? new Vector3(
+          target.x + distance * 0.28,
+          target.y + (Number.isFinite(cam.lift) ? cam.lift : 0),
+          target.z + distance
+        )
+      : new Vector3(
+          frame.center.x + distance * 0.32,
+          frame.center.y + frame.height * 0.26,
+          frame.center.z + distance
+        )
+    return {
+      position,
+      target,
+      minDistance: Math.max(frame.height * cam.minDistance, 0.8),
+      maxDistance: Math.max(frame.height * cam.maxDistance, 4.5),
+      minPolar: cam.minPolar,
+      maxPolar: Math.PI / 2 + cam.maxPolarExtra
+    }
+  }
+
+  /** 切场景后重新取景：坐姿近景与全身场景机位不同，不能沿用旧机位 */
+  function reframeCamera() {
+    const camera = currentCamera()
+    if (!camera || !orbit || !asset.value?.frame) return
+    const framing = cameraFraming()
+    camera.position.copy(framing.position)
+    orbit.target.copy(framing.target)
+    orbit.minDistance = framing.minDistance
+    orbit.maxDistance = framing.maxDistance
+    orbit.minPolar = framing.minPolar
+    orbit.maxPolar = framing.maxPolar
+    const offset = framing.position.clone().sub(framing.target)
+    orbit.radius = offset.length()
+    orbit.theta = Math.atan2(offset.x, offset.z)
+    orbit.phi = Math.acos(Math.min(1, Math.max(-1, offset.y / orbit.radius)))
+    // 复位基准同步到新场景，否则「复位镜头」会把画面拉回上一个场景的机位
+    orbit.home = {
+      radius: orbit.radius,
+      theta: orbit.theta,
+      phi: orbit.phi,
+      target: framing.target.clone()
+    }
+  }
+
+  /* ---------------- 外观定制（肤色 / 发色 / 服装 / 发型 / 身高体型） ---------------- */
+
+  /**
+   * 应用外观参数（部分更新）。未加载完成时只记录状态，下次就绪后自动生效。
+   * @param {Record<string, any>} patch
+   */
+  function setAppearance(patch = {}) {
+    Object.assign(state.appearance, patch)
+    look?.apply(patch)
+    return getAppearance()
+  }
+
+  /** 外观快照（含模型实际具备的分组，供页面只渲染可用项） */
+  function getAppearance() {
+    if (look) return look.getState()
+    return { ...state.appearance, available: [] }
+  }
+
+  /** 恢复默认外观 */
+  function resetAppearance() {
+    Object.assign(state.appearance, {
+      skin: '#ffffff',
+      hair: '#ffffff',
+      outfit: '#ffffff',
+      hairStyle: 'full',
+      height: 1,
+      build: 1
+    })
+    return look?.reset() || getAppearance()
+  }
+
+  /** 截取当前画面（PNG data URL）；渲染器未就绪时返回空串 */
+  function captureFrame() {
+    if (!renderer || !sceneRef.value) return ''
+    const camera = currentCamera()
+    if (!camera) return ''
+    try {
+      // 立即重绘一帧再取像素：避免把上一帧或空缓冲导出去
+      renderer.render(sceneRef.value, camera)
+      return renderer.domElement.toDataURL('image/png')
+    } catch (error) {
+      twinError('runtime', `截图失败：${error?.message || error}`, {})
+      return ''
+    }
   }
 
   function setExpression(value) {
@@ -873,6 +1021,11 @@ export function useGuardianTwin() {
     setAutoBlink,
     getFaceController,
     getFaceState,
+    // 外观定制
+    setAppearance,
+    getAppearance,
+    resetAppearance,
+    captureFrame,
     // 播放控制
     playAnimation,
     pauseAnimation,

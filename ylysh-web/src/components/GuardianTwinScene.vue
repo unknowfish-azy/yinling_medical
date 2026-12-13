@@ -38,7 +38,9 @@ async function mount() {
   const result = await twin.init(host.value, {
     modelUrl,
     maxAttempts: 3,
-    subjectId: props.subjectId
+    subjectId: props.subjectId,
+    // 初始场景必须随 init 一起传入，否则相机与道具会先按 home 建好再切换
+    scene: props.scene
   })
   if (result) {
     // 场景可能在 boot 前就被改动（如外观模式切换），此时 env 尚未创建会丢失；
@@ -99,6 +101,11 @@ defineExpose({
   setAutoBlink: (value) => twin.setAutoBlink?.(value),
   getFaceController: () => twin.getFaceController?.(),
   getFaceState: () => twin.getFaceState?.(),
+  // 外观定制（肤色 / 发色 / 服装 / 发型 / 身高体型）与画面截图
+  setAppearance: (patch) => twin.setAppearance?.(patch),
+  getAppearance: () => twin.getAppearance?.(),
+  resetAppearance: () => twin.resetAppearance?.(),
+  captureFrame: () => twin.captureFrame?.(),
   // 播放控制：播放 / 暂停 / 进度 / 速度 / 循环模式 / 多动作序列
   playAnimation: (...args) => twin.playAnimation?.(...args),
   pauseAnimation: () => twin.pauseAnimation?.(),

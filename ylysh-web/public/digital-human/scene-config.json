@@ -105,6 +105,130 @@
         ]
       }
     },
+    "studioTech": {
+      "background": "#050b16",
+      "fog": { "color": "#050b16", "near": 5, "far": 13 },
+      "lights": [
+        { "type": "hemisphere", "name": "hemi", "skyColor": "#8fe6ff", "groundColor": "#050d18", "intensity": 0.62 },
+        { "type": "ambient", "name": "amb", "color": "#ffffff", "intensity": 0.14 },
+        { "type": "directional", "name": "key", "color": "#eafcff", "intensity": 2.6, "position": [2.2, 3.2, 2.6], "castShadow": true },
+        { "type": "directional", "name": "rim", "color": "#37d6ff", "intensity": 2.0, "position": [-1.8, 2.6, -2.2] },
+        { "type": "point", "name": "halo", "color": "#2de1ff", "intensity": 16, "distance": 7, "position": [0, 1.1, -1.5] }
+      ],
+      "stage": [
+        { "kind": "grid", "name": "grid", "size": 14, "divisions": 28, "color": "#1d6f8a", "opacity": 0.22, "position": [0, 0.004, 0] },
+        { "kind": "disc", "name": "floor", "radius": 3.4, "segments": 56, "color": "#071320", "roughness": 0.48, "metalness": 0.42, "flat": true, "position": [0, 0, 0] },
+        { "kind": "ring", "name": "ring-outer", "radius": 2.1, "thickness": 0.015, "color": "#7cf0c8", "opacity": 0.26, "rotation": [-90, 0, 0], "position": [0, 0.012, 0] },
+        { "kind": "ring", "name": "ring-inner", "radius": 1.5, "thickness": 0.03, "color": "#2de1ff", "opacity": 0.5, "rotation": [-90, 0, 0], "position": [0, 0.014, 0] },
+        { "kind": "ring", "name": "halo-back", "radius": 0.95, "thickness": 0.025, "color": "#63d7ff", "opacity": 0.4, "position": [0, 1.15, -1.55] },
+        { "kind": "panel", "name": "panel-left", "size": [1.1, 2.0], "color": "#0e3247", "opacity": 0.42, "position": [-1.75, 1.25, -1.85], "rotation": [0, 28, 0] },
+        { "kind": "panel", "name": "panel-right", "size": [1.1, 2.0], "color": "#0e3247", "opacity": 0.42, "position": [1.75, 1.25, -1.85], "rotation": [0, -28, 0] },
+        { "kind": "panel", "name": "screen-left", "size": [0.5, 0.34], "color": "#63d7ff", "opacity": 0.18, "position": [-1.62, 0.95, -1.66], "rotation": [0, 28, 0] },
+        { "kind": "panel", "name": "screen-right", "size": [0.5, 0.34], "color": "#7cf0c8", "opacity": 0.16, "position": [1.62, 1.45, -1.66], "rotation": [0, -28, 0] },
+        { "kind": "stool", "name": "stool", "radius": 0.2, "segments": 24, "color": "#123049", "roughness": 0.7, "metalness": 0.3, "position": [1.15, 0.34, -0.95] }
+      ],
+      "camera": { "distanceHeight": 1.75, "distanceRadius": 3.0, "minDistance": 0.7, "maxDistance": 3.6, "minPolar": 0.28, "maxPolarExtra": 0.12, "targetYOffset": 0.1 },
+      "lighting": {
+        "exposure": 1.12,
+        "environment": { "enabled": true, "intensity": 0.55, "anisotropy": 8 },
+        "shadow": {
+          "enabled": true,
+          "mapSize": 2048,
+          "bias": -0.0005,
+          "normalBias": 0.015,
+          "radius": 4,
+          "blurSamples": 16,
+          "camera": { "left": -2.8, "right": 2.8, "top": 4, "bottom": -1, "near": 0.5, "far": 12 }
+        },
+        "fills": [
+          { "type": "directional", "name": "fill-front", "color": "#bfe6ff", "intensity": 0.55, "position": [0.4, 1.5, 2.8] },
+          { "type": "directional", "name": "fill-side", "color": "#8fc4ff", "intensity": 0.4, "position": [-2.8, 1.2, 0.6] }
+        ]
+      },
+      "effects": {
+        "enabled": true,
+        "tier": "auto",
+        "items": [
+          { "type": "particle", "stage": "motion", "minTier": "low", "enabled": true, "options": { "count": 260, "range": { "x": [-1.6, 1.6], "y": [0, 2.4], "z": [-1.6, 0.6] }, "size": 0.028, "color": "#8ff0ff", "speed": 0.7 } },
+          { "type": "material-xray", "stage": "material", "minTier": "low", "enabled": false, "options": { "opacity": 0.35, "color": "#7fd4ff" } },
+          { "type": "annotation", "stage": "annotation", "minTier": "low", "enabled": false, "options": { "annotations": [] } },
+          { "type": "section", "stage": "render", "minTier": "low", "enabled": false, "options": { "normal": [0, -1, 0], "constant": 1.9 } },
+          { "type": "roam", "stage": "interaction", "minTier": "medium", "enabled": false, "options": { "speed": 0.6, "bounds": { "min": [-2.5, 0, -2.5], "max": [2.5, 2.5, 2.5] } } }
+        ]
+      }
+    },
+    "studioRoom": {
+      "background": "#e9dfd0",
+      "fog": null,
+      "lights": [
+        { "type": "hemisphere", "name": "hemi", "skyColor": "#fff2dd", "groundColor": "#8b7458", "intensity": 0.8 },
+        { "type": "ambient", "name": "amb", "color": "#ffffff", "intensity": 0.26 },
+        { "type": "directional", "name": "key", "color": "#ffe3bb", "intensity": 2.5, "position": [2.6, 3.2, 2.2], "castShadow": true },
+        { "type": "point", "name": "window", "color": "#fff0d2", "intensity": 18, "distance": 8, "position": [-2.2, 1.8, -1.0] }
+      ],
+      "stage": [
+        { "kind": "disc", "name": "floor", "radius": 3.6, "segments": 56, "color": "#c49a6c", "roughness": 0.9, "metalness": 0, "flat": true, "position": [0, 0, 0] },
+        { "kind": "shelf", "name": "shelf", "size": [1.3, 2.0, 0.32], "shelves": 4, "color": "#b79c7d", "backColor": "#a08a66", "position": [-1.95, 0, -1.45], "rotation": [0, 18, 0] },
+        { "kind": "sofa", "name": "sofa", "size": [1.5, 0.78, 0.78], "color": "#4f5d66", "cushionColor": "#e7e0d2", "position": [0.35, 0, -1.35], "rotation": [0, -8, 0] },
+        { "kind": "window", "name": "window", "size": [1.15, 1.75], "color": "#f7e6c8", "opacity": 0.95, "frameColor": "#e6dccd", "position": [2.35, 0.15, -1.3], "rotation": [0, -62, 0] },
+        { "kind": "disc", "name": "rug", "radius": 1.4, "segments": 48, "color": "#c2a179", "roughness": 1, "metalness": 0, "flat": true, "position": [0.5, 0.006, -0.5] },
+        { "kind": "desk", "name": "coffee-table", "size": [0.9, 0.38, 0.5], "color": "#8a6647", "legColor": "#6f5039", "top": 0.05, "leg": 0.05, "position": [0.85, 0, -0.25] }
+      ],
+      "camera": { "distanceHeight": 1.8, "distanceRadius": 3.1, "minDistance": 0.7, "maxDistance": 3.8, "minPolar": 0.3, "maxPolarExtra": 0.1, "targetYOffset": 0.12 },
+      "lighting": {
+        "exposure": 1.05,
+        "environment": { "enabled": true, "intensity": 0.5, "anisotropy": 4 },
+        "shadow": {
+          "enabled": true,
+          "mapSize": 2048,
+          "bias": -0.0006,
+          "normalBias": 0.02,
+          "radius": 3,
+          "blurSamples": 12,
+          "camera": { "left": -3, "right": 3, "top": 4, "bottom": -1, "near": 0.5, "far": 12 }
+        },
+        "fills": [
+          { "type": "directional", "name": "fill-left", "color": "#ffe9d2", "intensity": 0.55, "position": [-2.6, 1.9, 1.4] },
+          { "type": "directional", "name": "fill-top", "color": "#fff6e8", "intensity": 0.4, "position": [0, 3.2, -1.2] }
+        ]
+      }
+    },
+    "studioSeat": {
+      "background": "#1b1410",
+      "fog": null,
+      "character": { "position": [0, -0.42, 0], "rotationY": 0 },
+      "lights": [
+        { "type": "hemisphere", "name": "hemi", "skyColor": "#ffe8c8", "groundColor": "#241a12", "intensity": 0.55 },
+        { "type": "ambient", "name": "amb", "color": "#ffffff", "intensity": 0.18 },
+        { "type": "directional", "name": "key", "color": "#ffe0b8", "intensity": 2.3, "position": [1.6, 2.6, 2.2], "castShadow": true },
+        { "type": "directional", "name": "rim", "color": "#5fd8ff", "intensity": 1.1, "position": [-1.4, 2.2, -1.8] },
+        { "type": "point", "name": "lamp", "color": "#ffcf8a", "intensity": 10, "distance": 5, "position": [-1.1, 1.5, 0.2] }
+      ],
+      "stage": [
+        { "kind": "disc", "name": "floor", "radius": 3.2, "segments": 48, "color": "#241a12", "roughness": 0.92, "metalness": 0, "flat": true, "position": [0, 0, 0] },
+        { "kind": "disc", "name": "backdrop", "radius": 2.4, "segments": 40, "color": "#2b2018", "roughness": 1, "metalness": 0, "side": 2, "flat": false, "position": [0, 1.05, -1.7] },
+        { "kind": "ring", "name": "ring-back", "radius": 0.92, "thickness": 0.018, "color": "#7ce8ff", "opacity": 0.26, "position": [0, 1.06, -1.62] },
+        { "kind": "desk", "name": "desk", "size": [1.9, 0.74, 0.72], "color": "#6b4a33", "legColor": "#553a28", "top": 0.07, "leg": 0.07, "position": [0, 0, 0.52] }
+      ],
+      "camera": { "target": [0, 1.06, 0], "distance": 1.7, "minDistance": 0.42, "maxDistance": 1.5, "minPolar": 0.55, "maxPolarExtra": 0.06, "targetYOffset": 0.1, "distanceHeight": 1.1, "distanceRadius": 2.2 },
+      "lighting": {
+        "exposure": 1.0,
+        "environment": { "enabled": true, "intensity": 0.45, "anisotropy": 4 },
+        "shadow": {
+          "enabled": true,
+          "mapSize": 2048,
+          "bias": -0.0006,
+          "normalBias": 0.02,
+          "radius": 3,
+          "blurSamples": 12,
+          "camera": { "left": -2.2, "right": 2.2, "top": 3, "bottom": -1, "near": 0.5, "far": 10 }
+        },
+        "fills": [
+          { "type": "directional", "name": "fill-front", "color": "#ffd9b0", "intensity": 0.42, "position": [0.6, 1.6, 2.4] },
+          { "type": "directional", "name": "fill-cyan", "color": "#8fd8ff", "intensity": 0.35, "position": [-2.0, 1.4, -0.8] }
+        ]
+      }
+    },
     "showcase": {
       "background": "#050a14",
       "fog": null,

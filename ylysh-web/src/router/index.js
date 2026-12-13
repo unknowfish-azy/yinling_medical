@@ -320,6 +320,13 @@ const routes = [
     name: 'DigitalHumanFaceLab',
     component: () => import('../views/DigitalHumanFaceLab.vue'),
     meta: { title: '面部调试 Face Lab', standalone: true }
+  },
+  {
+    // 数字人工作室：科技风场景 / 坐姿对话 / 动作与表情 / 外观参数，独立验收，不接入业务流程
+    path: '/digital-human/studio',
+    name: 'DigitalHumanStudio',
+    component: () => import('../views/DigitalHumanStudio.vue'),
+    meta: { title: '数字人工作室', standalone: true }
   }
 ]
 

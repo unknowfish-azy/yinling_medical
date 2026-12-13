@@ -23,7 +23,24 @@ export const SCENE_CONFIG_TIMEOUT = 8000
 export const SCENE_MODES = ['home', 'showcase']
 
 const LIGHT_TYPES = ['hemisphere', 'ambient', 'directional', 'point']
-const STAGE_KINDS = ['disc', 'plant', 'stool']
+/**
+ * 舞台道具类型：
+ * - 基础：disc 圆板 / plant 绿植 / stool 圆凳
+ * - 工作台扩展：grid 科技网格 / ring 全息环 / panel 悬浮屏 / desk 桌台 /
+ *   shelf 书架 / sofa 沙发 / window 窗
+ */
+const STAGE_KINDS = [
+  'disc',
+  'plant',
+  'stool',
+  'grid',
+  'ring',
+  'panel',
+  'desk',
+  'shelf',
+  'sofa',
+  'window'
+]
 
 /**
  * 内置默认场景配置。

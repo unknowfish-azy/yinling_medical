@@ -1,17 +1,23 @@
 import {
+  AdditiveBlending,
   AmbientLight,
+  BoxGeometry,
   CircleGeometry,
   Color,
   DirectionalLight,
   DoubleSide,
   FrontSide,
   Fog,
+  GridHelper,
   Group,
   HemisphereLight,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PMREMGenerator,
+  PlaneGeometry,
   PointLight,
+  RingGeometry,
   Scene
 } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -134,27 +140,65 @@ export class EnvironmentController {
     }
   }
 
-  /** 舞台道具：disc（圆板）/ plant（绿植：盆 + 冠）/ stool（圆凳） */
+  /**
+   * 舞台道具。
+   * 基础：disc（圆板）/ plant（绿植：盆 + 冠）/ stool（圆凳）。
+   * 工作台扩展：grid（科技网格地面）/ ring（全息环）/ panel（悬浮屏）/
+   * desk（桌台）/ shelf（书架）/ sofa（沙发）/ window（窗）。
+   * 扩展道具全部由基础几何体拼装，不引入外部美术资源，场景可随镜头自由旋转。
+   */
   buildStageItem(item) {
     const pos = Array.isArray(item.position) ? item.position : [0, 0, 0]
-    if (item.kind === 'plant') {
-      this.group.add(
-        makeDisc(item.pot, { position: [pos[0], pos[1] + (item.pot?.y ?? 0), pos[2]] })
-      )
-      this.group.add(
-        makeDisc(item.crown, { position: [pos[0], pos[1] + (item.crown?.y ?? 0), pos[2]] })
-      )
-      return
+    const rot = Array.isArray(item.rotation) ? item.rotation : [0, 0, 0]
+    switch (item.kind) {
+      case 'plant':
+        this.group.add(
+          makeDisc(item.pot, { position: [pos[0], pos[1] + (item.pot?.y ?? 0), pos[2]] })
+        )
+        this.group.add(
+          makeDisc(item.crown, { position: [pos[0], pos[1] + (item.crown?.y ?? 0), pos[2]] })
+        )
+        return
+      case 'stool':
+        this.group.add(makeDisc(item, { position: pos }))
+        return
+      case 'disc':
+        this.group.add(makeDisc(item, { position: item.position, flat: item.flat !== false }))
+        return
+      case 'grid': {
+        const grid = new GridHelper(
+          Math.max(1, num(item.size, 10)),
+          Math.max(1, Math.round(num(item.divisions, 20))),
+          color(item.color),
+          color(item.color)
+        )
+        grid.material.transparent = true
+        grid.material.opacity = num(item.opacity, 0.25)
+        grid.position.set(pos[0], pos[1], pos[2])
+        this.group.add(grid)
+        return
+      }
+      case 'ring':
+        this.group.add(makeRing(item, pos, rot))
+        return
+      case 'panel':
+        this.group.add(makePanel(item, pos, rot))
+        return
+      case 'desk':
+        this.group.add(makeDesk(item, pos, rot))
+        return
+      case 'shelf':
+        this.group.add(makeShelf(item, pos, rot))
+        return
+      case 'sofa':
+        this.group.add(makeSofa(item, pos, rot))
+        return
+      case 'window':
+        this.group.add(makeWindow(item, pos, rot))
+        return
+      default:
+        twinError('scene', `未知舞台道具类型：${JSON.stringify(item.kind)}`, { item })
     }
-    if (item.kind === 'stool') {
-      this.group.add(makeDisc(item, { position: pos }))
-      return
-    }
-    if (item.kind === 'disc') {
-      this.group.add(makeDisc(item, { position: item.position, flat: item.flat !== false }))
-      return
-    }
-    twinError('scene', `未知舞台道具类型：${JSON.stringify(item.kind)}`, { item })
   }
 
   update(dt) {
@@ -295,6 +339,225 @@ function makeDisc(item, options) {
   if (options.flat) mesh.rotation.x = -Math.PI / 2
   if (Array.isArray(options.position)) mesh.position.set(options.position[0], options.position[1], options.position[2])
   return mesh
+}
+
+/**
+ * 通用方块：扩展道具（桌台 / 书架 / 沙发 / 窗框）的最小拼装单元。
+ * 与圆板道具一致：接收阴影但不投影，避免自阴影噪点。
+ * @param {number[]} size [宽, 高, 深]
+ * @param {Record<string, any>} spec 颜色 / 粗糙度 / 金属度 / 自发光 / 透明度
+ * @param {{position?: number[], castShadow?: boolean}} [options]
+ */
+function makeBox(size, spec, options = {}) {
+  const opacity = num(spec.opacity, 1)
+  const geometry = new BoxGeometry(num(size[0], 0.1), num(size[1], 0.1), num(size[2], 0.1))
+  const material = new MeshStandardMaterial({
+    color: color(spec.color),
+    roughness: num(spec.roughness, 0.82),
+    metalness: num(spec.metalness, 0.04),
+    emissive: color(spec.emissive ?? 0x000000),
+    emissiveIntensity: num(spec.emissiveIntensity, 1),
+    transparent: opacity < 1,
+    opacity
+  })
+  const mesh = new Mesh(geometry, material)
+  mesh.castShadow = options.castShadow !== false
+  mesh.receiveShadow = true
+  const position = options.position || [0, 0, 0]
+  mesh.position.set(position[0], position[1], position[2])
+  return mesh
+}
+
+/** 把道具组摆到指定位置与角度（rotation 以角度为单位，便于配置书写） */
+function place(group, pos, rot) {
+  group.position.set(pos[0], pos[1], pos[2])
+  group.rotation.set(rad(rot[0]), rad(rot[1]), rad(rot[2]))
+  return group
+}
+
+/** 桌台：桌面 + 两侧板；back=true 时补一块挡板（默认不补，避免遮挡人物下半身） */
+function makeDesk(item, pos, rot) {
+  const group = new Group()
+  const [w, h, d] = sizeOf(item.size, [1.8, 0.74, 0.7])
+  const top = num(item.top, 0.06)
+  const leg = num(item.leg, 0.06)
+  group.add(makeBox([w, top, d], item, { position: [0, h, 0] }))
+  ;[-1, 1].forEach((side) => {
+    group.add(makeBox([leg, h, d * 0.92], item, { position: [side * (w / 2 - leg / 2), h / 2, 0] }))
+  })
+  if (item.back === true) {
+    group.add(
+      makeBox([w - leg * 2, h * num(item.backHeight, 0.5), leg], item, {
+        position: [0, h * 0.75, -d / 2 + leg / 2]
+      })
+    )
+  }
+  return place(group, pos, rot)
+}
+
+/** 书架：背板 + 两侧板 + 若干层板 + 程序化书本（books=false 可关闭） */
+function makeShelf(item, pos, rot) {
+  const group = new Group()
+  const [w, h, d] = sizeOf(item.size, [1.2, 2, 0.34])
+  const t = num(item.thickness, 0.045)
+  const sideSpec = { ...item }
+  group.add(
+    makeBox([w, h, t], { ...item, color: item.backColor ?? item.color }, {
+      position: [0, h / 2, -d / 2 + t / 2]
+    })
+  )
+  ;[-1, 1].forEach((side) => {
+    group.add(makeBox([t, h, d], sideSpec, { position: [side * (w / 2 - t / 2), h / 2, 0] }))
+  })
+  const levels = Math.max(1, Math.round(num(item.shelves, 4)))
+  const gap = h / (levels + 1)
+  const boardYs = []
+  for (let i = 1; i <= levels; i += 1) {
+    const y = gap * i
+    boardYs.push(y)
+    group.add(makeBox([w - t * 2, t, d], item, { position: [0, y, 0] }))
+  }
+  if (item.books !== false) addBooks(group, item, w, d, t, [0, ...boardYs], gap)
+  return place(group, pos, rot)
+}
+
+/** 书本：每层随机宽高与配色，纯装饰，不投影（数量多，投影会拖慢移动端） */
+function addBooks(group, item, w, d, t, rows, gap) {
+  const palette = Array.isArray(item.bookColors) && item.bookColors.length
+    ? item.bookColors
+    : ['#c9b7a0', '#8fa3b8', '#a9715b', '#6f8f7a', '#d9c27a']
+  let seed = 7
+  const rand = () => {
+    seed = (seed * 9301 + 49297) % 233280
+    return seed / 233280
+  }
+  rows.forEach((rowY) => {
+    const count = 4 + Math.round(rand() * 4)
+    let x = -w / 2 + 0.06
+    const limit = w / 2 - 0.06
+    for (let i = 0; i < count && x < limit; i += 1) {
+      const width = 0.035 + rand() * 0.03
+      const height = Math.min(gap * 0.72, 0.16 + rand() * 0.12)
+      group.add(
+        makeBox(
+          [width, height, d * 0.6],
+          { color: palette[Math.floor(rand() * palette.length)], roughness: 0.92, metalness: 0 },
+          { position: [x + width / 2, rowY + t / 2 + height / 2, -0.01], castShadow: false }
+        )
+      )
+      x += width + 0.008
+    }
+  })
+}
+
+/** 沙发：坐垫 + 靠背 + 两侧扶手 + 三个抱枕 */
+function makeSofa(item, pos, rot) {
+  const group = new Group()
+  const [w, h, d] = sizeOf(item.size, [1.7, 0.8, 0.8])
+  const arm = d * 0.16
+  group.add(makeBox([w, h * 0.42, d], item, { position: [0, h * 0.21, 0] }))
+  group.add(makeBox([w, h * 0.62, arm], item, { position: [0, h * 0.45, -d / 2 + arm / 2] }))
+  ;[-1, 1].forEach((side) => {
+    group.add(makeBox([arm, h * 0.55, d], item, { position: [side * (w / 2 - arm / 2), h * 0.275, 0] }))
+  })
+  const cushion = item.cushionColor ?? item.color
+  const innerW = w - arm * 2
+  const seatW = innerW / 3 - 0.04
+  for (let i = 0; i < 3; i += 1) {
+    group.add(
+      makeBox([seatW, 0.11, d * 0.82], { color: cushion, roughness: 0.95, metalness: 0 }, {
+        position: [-innerW / 2 + (i + 0.5) * (seatW + 0.04), h * 0.42 + 0.055, 0]
+      })
+    )
+  }
+  return place(group, pos, rot)
+}
+
+/** 窗：发光窗面 + 四边窗框 + 中梃；夜间场景用低透明度，白天用高亮度 */
+function makeWindow(item, pos, rot) {
+  const group = new Group()
+  const [w, h] = sizeOf(item.size, [1.2, 1.8])
+  const pane = new Mesh(
+    new PlaneGeometry(w, h),
+    new MeshBasicMaterial({
+      color: color(item.color),
+      transparent: true,
+      opacity: num(item.opacity, 0.9),
+      side: DoubleSide,
+      depthWrite: false
+    })
+  )
+  pane.position.set(0, h / 2, 0)
+  group.add(pane)
+  const frame = num(item.frame, 0.06)
+  const frameSpec = { color: item.frameColor ?? '#e6dccd', roughness: 0.7, metalness: 0.05 }
+  group.add(makeBox([w + frame * 2, frame, frame * 1.4], frameSpec, { position: [0, h + frame / 2, 0] }))
+  group.add(makeBox([w + frame * 2, frame, frame * 1.4], frameSpec, { position: [0, -frame / 2, 0] }))
+  ;[-1, 1].forEach((side) => {
+    group.add(
+      makeBox([frame, h + frame * 2, frame * 1.4], frameSpec, {
+        position: [side * (w / 2 + frame / 2), h / 2, 0]
+      })
+    )
+  })
+  group.add(makeBox([frame * 0.7, h, frame * 1.2], frameSpec, { position: [0, h / 2, 0] }))
+  return place(group, pos, rot)
+}
+
+/** 全息环：圆环面片 + 叠加混合，用来做科技风的地面环与背景环 */
+function makeRing(item, pos, rot) {
+  const radius = num(item.radius, 1)
+  const thickness = num(item.thickness, 0.04)
+  const geometry = new RingGeometry(
+    Math.max(0.01, radius - thickness),
+    radius + thickness,
+    Math.max(8, Math.round(num(item.segments, 96)))
+  )
+  const material = new MeshBasicMaterial({
+    color: color(item.color),
+    transparent: true,
+    opacity: num(item.opacity, 0.5),
+    side: DoubleSide,
+    depthWrite: false,
+    blending: item.additive === false ? undefined : AdditiveBlending
+  })
+  const mesh = new Mesh(geometry, material)
+  mesh.position.set(pos[0], pos[1], pos[2])
+  mesh.rotation.set(rad(rot[0]), rad(rot[1]), rad(rot[2]))
+  return mesh
+}
+
+/** 悬浮屏：半透明发光面片，作为科技风背景里的信息板 */
+function makePanel(item, pos, rot) {
+  const [w, h] = sizeOf(item.size, [1.2, 0.8])
+  const mesh = new Mesh(
+    new PlaneGeometry(w, h),
+    new MeshBasicMaterial({
+      color: color(item.color),
+      transparent: true,
+      opacity: num(item.opacity, 0.4),
+      side: DoubleSide,
+      depthWrite: false
+    })
+  )
+  mesh.position.set(pos[0], pos[1], pos[2])
+  mesh.rotation.set(rad(rot[0]), rad(rot[1]), rad(rot[2]))
+  return mesh
+}
+
+/** 尺寸归一化：配置缺项时回落到道具默认值 */
+function sizeOf(value, fallback) {
+  if (!Array.isArray(value) || value.length < 2) return fallback
+  return [
+    num(value[0], fallback[0]),
+    num(value[1], fallback[1]),
+    num(value[2] ?? fallback[2], fallback[2])
+  ]
+}
+
+/** 角度 → 弧度 */
+function rad(deg) {
+  return (num(deg, 0) * Math.PI) / 180
 }
 
 function color(value) {

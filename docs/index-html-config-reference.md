@@ -143,6 +143,102 @@
 | `stylesheet.crossorigin` | CORS 枚举 | 同上 | 产物注入 `anonymous` | 样式 CORS 模式 | 由 Vite 生成 |
 | `stylesheet.href` | URL | 构建生成的样式路径 | `/assets/element-plus-*.css`、`/assets/index-*.css` | 加载框架与业务样式 | 顺序错误可能样式覆盖异常；哈希错误样式丢失 |
 
+### 3.10 参数使用示例（按模块）
+
+#### 文档与语言 / 字符编码
+
+```html
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+```
+
+#### 视口与响应式
+
+```html
+<!-- 默认：宽度自适应、初始缩放 1、延伸到刘海区 -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+```
+
+#### 主题与配色
+
+```html
+<meta name="theme-color" content="#f2f2f7" />
+<meta name="color-scheme" content="light dark" />
+```
+
+#### SEO 与描述
+
+```html
+<meta name="description" content="灵犀守护：面向全人群、全场景的多模态 AI 健康照护与用药安全平台" />
+<title>灵犀守护 · 家属看板</title>
+```
+
+#### PWA 与移动 Web App
+
+```html
+<link rel="manifest" href="/assets/manifest.webmanifest" />
+<link rel="icon" type="image/png" href="/assets/icons/icon-192.png" />
+<link rel="apple-touch-icon" href="/assets/icons/icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="灵犀守护" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+```
+
+#### 资源加载（源码态）
+
+```html
+<script type="module" src="/src/main.js"></script>
+```
+
+#### 资源加载（构建产物态，自动生成，勿手改）
+
+```html
+<script type="module" crossorigin src="/assets/index-CONeIr1D.js"></script>
+<link rel="modulepreload" crossorigin href="/assets/vue-Q-IvORPk.js">
+<link rel="modulepreload" crossorigin href="/assets/element-plus-CrNAFmSw.js">
+<link rel="stylesheet" crossorigin href="/assets/element-plus-CM6NoYC6.css">
+<link rel="stylesheet" crossorigin href="/assets/index-CspeuyS8.css">
+```
+
+#### 应用挂载
+
+```html
+<body>
+  <div id="app"></div>
+</body>
+```
+
+#### 完整 `<head>` 参考（源码模板）
+
+```html
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2f2f7" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="灵犀守护：面向全人群、全场景的多模态 AI 健康照护与用药安全平台" />
+    <link rel="manifest" href="/assets/manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/assets/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/assets/icons/icon-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="灵犀守护" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>灵犀守护 · 家属看板</title>
+    <script type="module" src="/src/main.js"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+  </body>
+</html>
+```
+
+> 示例中产物态哈希仅为当前构建值，实际以构建结果为准。
+
 ---
 
 ## 4. 特殊参数使用说明

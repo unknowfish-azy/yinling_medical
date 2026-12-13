@@ -75,18 +75,21 @@ cd ylysh-web && npm test     # 前端 Vitest（含 guardian 3D 接入与集成�
 
 | 项 | 位置 |
 | --- | --- |
-| 模型 | `ylysh-web/public/digital-human/elder-female.glb`（5,599,656 B，36 形态键 / 9 段动画 / 0 骨架） |
-| 场景配置 | `ylysh-web/public/digital-human/scene-config.json`（`home` 家庭陪伴 / `showcase` 独立展示） |
+| 模型 | `ylysh-web/public/digital-human/guardian-b/guardian-b.min.glb`（6,721,724 B ≈ 6.4MB，含骨架：54 bones / 23 joints / 11 skinned meshes / 21,842 顶点，10 段动画 / 12 形态键） |
+| 模型清单 | `ylysh-web/public/digital-human/guardian-b/guardian-manifest.json`（骨架 / 动画清单，供加载器读取） |
+| 场景配置 | `ylysh-web/public/digital-human/scene-config.json`（`home` 老人端 / `showcase` 独立展示；科技风深空蓝） |
 | Blender 生产管线 | `lingxi-digital-human/blender/`（`scripts/` 脚本、`source/` 参数、`working/` 中间产物、`renders/` 验收渲染） |
-| 2D 兜底形象 | `ylysh-web/src/assets/digital-human/elder-female-3d.png`（由 Blender 中性姿态导出） |
+| 2D 兜底形象 | `ylysh-web/src/assets/digital-human/elder-female-3d.png`（3D 不可用时降级，非 3D 模型） |
+| 回滚资产 | `ylysh-web/public/digital-human/elder-female.glb`、`guardian-manifest.json`（旧模型，仅保留回滚，无运行时引用） |
 
 **前端封装**
 
 | 项 | 位置 |
 | --- | --- |
 | 场景组件 | `ylysh-web/src/components/GuardianTwinScene.vue`（进度 / 降级 / 重试 / 状态注入） |
-| 组合式函数 | `ylysh-web/src/composables/useGuardianTwin.js`（模型加载、口型、动画、降级） |
+| 组合式函数 | `ylysh-web/src/composables/useGuardianTwin.js`（模型加载、口型、动画、降级；装载 guardian-b 时注入自然站姿 `basePose`） |
 | 动画映射 | `ylysh-web/src/three/guardianTwin/animationController.js`（`STATE_CLIP`） |
+| 姿态控制 | `ylysh-web/src/three/guardianTwin/rigController.js`（`leftArmDown` / `rightArmDown` 自然站姿修正，逐帧不累积） |
 | 场景配置加载 | `ylysh-web/src/three/guardianTwin/sceneConfig.js`（异常回落内置默认） |
 | 环境控制 | `ylysh-web/src/three/guardianTwin/environmentController.js` |
 | 老人端入口 | `ylysh-web/src/views/GuardianSpace.vue`（`/guardian`） |
@@ -96,16 +99,17 @@ cd ylysh-web && npm test     # 前端 Vitest（含 guardian 3D 接入与集成�
 
 **降级链**：WebGL 初始化失败 / 模型下载失败（含 3 次重试）/ 上下文丢失 → `GuardianTwinScene` `emit('unsupported')` → `avatar3dOk=false` → 渲染 2D `GuardianAvatar`；降级后「刷新」会重建 3D 组件重试（不整页刷新）。
 
-### 5. 当前进度（截至 2026-12-10）
+### 5. 当前进度（截至 2026-12-13）
 
 - 数字人二部曲 W4 已闭环（评审 PASS）：体型比例 6.13（口径 5.5–6.5）、待机动画循环连续、四视图验收通过。
 - **第三阶段 `/guardian` 接入 3D**：
   - **S1 接入 + S2 状态联动：已完成**（`GuardianSpace.vue` 用 `GuardianTwinScene` 替换原程序化 3D，状态链接入）。
   - **S3 布局精细化微调：已完成**（4px 间距令牌、圆角对齐设计系统、断点 1024/900/720/480/1600、热区 ≥44px、孤字折行修复）。
   - **S4 降级链与配置降级：已完成**（A4 降级兜底 / A5 配置降级真实浏览器实测通过，Chrome 全场景 + Firefox 抽测，含「刷新重试 3D」方案外增补）。
-  - **S5 构建产物同步：已完成**（四处 `elder-female.glb` 与 `scene-config.json` 字节一致）。
+  - **S5 构建产物同步：已完成**（`guardian-b.min.glb` 与 `scene-config.json` 同步两处 static，字节一致）。
   - **S6 浏览器实测与 A1–A8 汇总：已完成**（12 个状态节点 + 减少动效共 37 个场景，1440×900 / 820×1180 / 390×664 三档设备仿真逐状态出图，A1–A8 全部通过）。
-- 质量证据：前端 529 用例通过；`npm run build` 通过并同步两处 static；Chrome / Edge / Firefox / WebKit(Safari 同源) × 1440×900、820×1180、390×844 全部 PASS（无溢出 / 无重叠 / 无孤字）；S6 真实 Chrome 设备仿真 37 场景零 pageerror、横向溢出恒为 0、交互响应 ≤50ms。
+- **guardian-b 模型切换（2026-12-12）**：`/guardian` 与展示页模型引用 100% 统一为 `guardian-b/guardian-b.min.glb`（6.4MB，含骨架，10 段动画 / 12 形态键）；场景改为深空蓝科技风；新增 `rigController` 自然站姿修正（T-pose → 双臂垂下）；`PCFSoftShadowMap` 改用 `PCFShadowMap`（three r187）。线上 `/guardian` 加载 730ms、console error 0。
+- 质量证据：前端 748 例通过（59 文件）；`npm run build` 通过（87 个 JS chunk，无旧模型引用）并同步两处 static；Chrome / Edge / Firefox / WebKit(Safari 同源) × 1440×900、820×1180、390×844 全部 PASS（无溢出 / 无重叠 / 无孤字）；S6 真实 Chrome 设备仿真 37 场景零 pageerror、横向溢出恒为 0、交互响应 ≤50ms。
 
 ### 6. 下一步建议
 
@@ -118,7 +122,7 @@ cd ylysh-web && npm test     # 前端 Vitest（含 guardian 3D 接入与集成�
 - 第三阶段**不新增后端、不动数据库、不重写渲染器**（JS-only，复用 `guardianTwin/*`）。
 - 适老化优先：字号 / 对比度 / 文字优先 / 颜色非唯一风险区分 / `prefers-reduced-motion`；3D 仅占 `.g-stage`，不得遮挡 `.g-bubble` 与 `.g-actions`。
 - 仓库不含真实密钥；`.env`、`scripts/env`、`config/application-dev.yml` 已忽略。
-- 改动数字人模型或场景配置需重跑字节一致性核对（四处 `elder-female.glb` 应一致）。
+- 改动数字人模型或场景配置需重跑字节一致性核对（`guardian-b.min.glb` 与 `scene-config.json` 在 `public/` 与两处 static 应一致；旧 `elder-female.glb` 仅作回滚资产，无运行时引用）。
 
 ### 8. 相关文档
 
@@ -133,6 +137,9 @@ cd ylysh-web && npm test     # 前端 Vitest（含 guardian 3D 接入与集成�
 | [`docs/digital-human/第三阶段_S6浏览器实测与真机仿真复核报告.md`](docs/digital-human/第三阶段_S6浏览器实测与真机仿真复核报告.md) | S6 逐状态实测与设备仿真复核（37 张效果图、A1–A8 汇总） |
 | [`docs/digital-human/W4执行日志.md`](docs/digital-human/W4执行日志.md) | 二部曲 W4 执行与评审闭环 |
 | [`docs/digital-human/W4验收归档执行计划.md`](docs/digital-human/W4验收归档执行计划.md) | W4 验收归档计划 |
+| [`docs/digital-human/数字人guardian-b实测报告_2026-12-12.md`](docs/digital-human/数字人guardian-b实测报告_2026-12-12.md) | guardian-b 模型切换实测（模型统一、科技风场景、自然站姿、线上数据） |
+| [`docs/digital-human/舞台背景深色评估与结论_V1.0.md`](docs/digital-human/舞台背景深色评估与结论_V1.0.md) | 舞台深色科技风背景评估与结论 |
+| [`docs/digital-human/数字人放松站姿调整方案_V1.0.md`](docs/digital-human/数字人放松站姿调整方案_V1.0.md) | 自然站姿（T-pose 修正）调整方案 |
 
 ---
 
@@ -305,6 +312,173 @@ flowchart LR
 | `/api/model`、`/api/report`、`/api/statistics` | 模型、报表与统计 |
 | `/api/audit`、`/api/iot`、`/api/location`、`/api/voice-*`、`/api/ocr`、`/api/ocr/structured` | 审计、IoT、定位、语音、OCR 与 OCR 结构化 |
 | `/api/admin*`、`/api/cloud-capability` | 管理与云服务 |
+
+### 3.9 新工作台页面使用说明
+
+数字人工作室（Studio）是 3D 数字人的「制作台」，与老人端 `/guardian` 完全隔离：这里改的是预览实例，不影响老人端的用药确认、紧急呼救与语音问答。技术栈仍是 Vue 3 + Three.js，没有引入新渲染框架。
+
+**页面入口**
+
+| 项 | 值 |
+| --- | --- |
+| 路由路径 | `/digital-human/studio` |
+| 路由名称 | `DigitalHumanStudio` |
+| 本地地址 | `http://localhost:5173/digital-human/studio`（先执行 `cd ylysh-web && npm run dev`） |
+| 页面文件 | `ylysh-web/src/views/DigitalHumanStudio.vue` |
+| 3D 容器 | `ylysh-web/src/components/GuardianTwinScene.vue` |
+| 场景配置 | `ylysh-web/public/digital-human/scene-config.json` |
+| 访问边界 | 独立验收页，未接入老人端业务流程，不需要登录态 |
+
+**功能模块拆解**
+
+| 区域 | 模块 | 能力 |
+| --- | --- | --- |
+| 左栏 · 角色 | 人物信息 | 展示模型文件、骨骼数、形态键数、动画数、场景配置来源 |
+| 左栏 · 角色 | 外观切换 / 服装 / 发型 | 切换右侧材质页签，进入对应外观参数 |
+| 左栏 · 动作 | 待机 / 挥手 / 聆听 / 点头 / 播报 / 思考 / 关切 | 对应模型自带 clip：`Idle_Breathing`、`Greet`、`Listen`、`Nod`、`Speak`、`Think`、`Concerned` |
+| 左栏 · 场景 | 科技舞台 / 暖光客厅 / 对话坐姿 | 三套程序化场景，切换时重建灯光、道具与机位 |
+| 中部 · 预览 | 3D 角色预览区 | 拖拽旋转、滚轮缩放、表情与动作实时生效 |
+| 右栏 · 表情 | 自然 / 微笑 / 惊讶 / 倾听 / 关切 / 开心 | 经 `FaceController` 统一合成，不与口型互相覆盖 |
+| 右栏 · 材质 | 皮肤 / 头发 / 服装 | 配色预设 + 发型显隐（完整 / 轻盈发丝 / 无头发） |
+| 底部 · 控制栏 | 播放控制 / 语音测试 / 截图 / 镜头 / 设置 | 播放暂停与进度、浏览器 TTS 口型联调、PNG 截图、自动旋转与复位、身高体型调节 |
+
+**从进入页面到完成基础操作**
+
+1. 启动后端（可选）与前端：`cd ylysh-web && npm run dev`，浏览器打开 `http://localhost:5173/digital-human/studio`。
+2. 等待右上角状态标签从「加载中 xx%」变为「场景就绪」，中部出现 3D 角色（首次需下载约 6.4 MB 模型，弱网会自动重试 3 次）。
+3. 在左栏「场景」选择一套布景：默认「科技舞台」，可切到「暖光客厅」或「对话坐姿」；切换后机位、灯光与道具会一起更新，镜头复位基准同步刷新。
+4. 在左栏「动作」点选动作：一次性动作（挥手 / 点头）播完自动回到待机，循环状态（聆听 / 播报 / 思考 / 关切）保持到再次切换。
+5. 在右栏「表情」点选表情；「倾听」会同时把状态切到 listening，便于观察头部与眼神变化。
+6. 在右栏「材质」选择皮肤 / 头发 / 服装页签，点击色块即时预览；切到「头发」页签可再选发型显隐。
+7. 点击底部「设置」，用滑杆微调身高与体型（0.90×–1.10×），或点「恢复默认外观」还原。
+8. 点击底部「语音测试」，输入播报文本后点「开始播报」，可观察口型跟随与静音回落；点「停止」立即收口。
+9. 点击底部「截图」保存当前画面为 PNG；点「镜头」开启自动旋转，点「设置 → 复位镜头」回到该场景的默认机位。
+
+**验收截图**（1440×900 实测）
+
+| 场景 | 截图 |
+| --- | --- |
+| 科技舞台 | [studio-tech.png](docs/digital-human/studio/studio-tech.png) |
+| 暖光客厅 | [studio-room.png](docs/digital-human/studio/studio-room.png) |
+| 对话坐姿 | [studio-seat.png](docs/digital-human/studio/studio-seat.png) |
+| 表情 + 动作 | [studio-action.png](docs/digital-human/studio/studio-action.png) |
+
+> 能力边界：guardian-b 只有 12 个表情形态键，没有脸型、五官与服装的独立网格，因此本页提供的是「外观参数」（肤色 / 发色 / 服装配色 / 发型显隐 / 身高体型），不是真正的捏脸。脸型捏合需要 VRM 资产 + `three-vrm` 的 blendshape，属于后续独立迭代。
+
+### 3.10 工作台参数配置文档
+
+工作台的可配置项分三层：场景配置（JSON 文件，改完刷新即生效）、外观参数（页面交互或组件方法）、页面枚举（动作 / 表情 / 场景取值）。配置文件地址固定为 `/digital-human/scene-config.json`，请求带 `no-store`，校验不通过时整体降级到内置默认场景，不阻断渲染。
+
+**① 场景配置：顶层结构**
+
+| 参数名 | 数据类型 | 默认值 | 取值范围 | 说明与使用场景 |
+| --- | --- | --- | --- | --- |
+| `version` | number | `1` | 仅 `1` | 配置版本号，非 1 时整份配置判为非法并降级 |
+| `scenes` | object | 内置三套场景 | 至少 1 个键 | 场景字典，键即场景名；工作台使用 `studioTech`、`studioRoom`、`studioSeat`，另有 `home`、`homeTech`、`showcase` |
+| `scenes.<mode>.background` | string | 各场景不同 | `#rrggbb` / `0xrrggbb` | 画布背景色，需与页面主题明暗一致 |
+| `scenes.<mode>.fog` | object \| null | `null` | `{ color, near, far }` | 线性雾，用于拉开科技场景纵深；`null` 表示关闭 |
+| `scenes.<mode>.lights` | array | 见各场景 | 至少 1 项 | 主灯光列表，逐项见下表 |
+| `scenes.<mode>.stage` | array | 见各场景 | 可为空数组 | 舞台道具列表，逐项见下表 |
+| `scenes.<mode>.camera` | object | 全身取景参数 | 见相机参数表 | 机位与缩放范围 |
+| `scenes.<mode>.lighting` | object | 见光照参数表 | — | 曝光、环境贴图、阴影与补光 |
+| `scenes.<mode>.character` | object | 不配置（原点站立） | `{ position, rotationY }` | 人物整体位移与转向；坐姿场景用 `position: [0, -0.42, 0]` 下沉，靠桌面遮住下半身 |
+| `scenes.<mode>.effects` | object | 未配置即无效果 | `{ enabled, tier, items }` | 效果层，`tier` 为 `auto`/`low`/`medium`/`high`，`items[]` 逐项含 `type`、`stage`、`minTier`、`enabled`、`options` |
+
+**② 灯光项 `lights[]`**
+
+| 参数名 | 数据类型 | 默认值 | 取值范围 | 说明与使用场景 |
+| --- | --- | --- | --- | --- |
+| `type` | string | 必填 | `hemisphere` / `ambient` / `directional` / `point` | 灯光类型，写错该灯被跳过并记录错误日志 |
+| `name` | string | `''` | 任意字符串 | 灯光名，便于排查与截图标注 |
+| `color` | string | `#ffffff` | `#rrggbb` | 非半球光的颜色 |
+| `skyColor` / `groundColor` | string | `#ffffff` | `#rrggbb` | 仅 `hemisphere` 使用，天空色与地面反射色 |
+| `intensity` | number | 必填 | ≥ 0 | 光强；主光常用 2.0–2.8，点光常用 10–18 |
+| `position` | number[3] | `[0,0,0]` | 三个有限数字 | 光源位置 `[x, y, z]`，单位米 |
+| `distance` | number | `0` | ≥ 0 | 仅 `point` 使用，光照衰减距离，0 表示不衰减 |
+| `castShadow` | boolean | `false` | `true` / `false` | 是否投影；建议每个场景只开一盏，控制移动端开销 |
+
+**③ 舞台道具 `stage[]`**
+
+| 参数名 | 数据类型 | 默认值 | 取值范围 | 说明与使用场景 |
+| --- | --- | --- | --- | --- |
+| `kind` | string | 必填 | `disc` / `plant` / `stool` / `grid` / `ring` / `panel` / `desk` / `shelf` / `sofa` / `window` | 道具类型；非法类型被跳过 |
+| `name` | string | `''` | 任意字符串 | 道具名 |
+| `position` | number[3] | `[0,0,0]` | 三个有限数字 | 摆放位置，单位米 |
+| `rotation` | number[3] | `[0,0,0]` | 三个数字（角度制） | 绕 X/Y/Z 旋转，内部转弧度 |
+| `size` | number[2] \| number[3] | 随类型 | 正数数组 | 宽度/高度/深度，`desk`、`shelf`、`sofa` 用三元组 |
+| `color` | string | 随类型 | `#rrggbb` | 主色；`backColor`、`legColor`、`cushionColor`、`frameColor` 分别覆盖背板 / 桌腿 / 抱枕 / 窗框 |
+| `roughness` / `metalness` | number | `0.82` / `0.04` | 0–1 | PBR 材质参数，科技场景提高金属度、降低粗糙度 |
+| `opacity` | number | `1` | 0–1 | 透明度；`< 1` 时自动开启透明渲染 |
+| `emissive` / `emissiveIntensity` | string / number | `#000000` / `1` | 颜色 / ≥ 0 | 自发光，用于发光台面与屏幕 |
+| `radius` / `thickness` / `segments` | number | 随类型 | 正数 / 正数 / 整数 | `disc`、`stool`、`ring` 的半径、环宽与分段数 |
+| `size`（grid） | number | `10` | 正数 | 科技网格边长 |
+| `divisions`（grid） | number | `20` | 正整数 | 网格分割数，越大越密 |
+| `shelves`（shelf） | number | `4` | ≥ 1 的整数 | 书架层数 |
+| `books`（shelf） | boolean | `true` | `true` / `false` | 是否生成程序化书本（关闭可减少移动端实例数） |
+| `bookColors`（shelf） | string[] | 内置 5 色 | `#rrggbb` 数组 | 书本配色池 |
+| `top` / `leg` / `back`（desk） | number / number / boolean | `0.06` / `0.06` / `false` | 正数 / 正数 / 布尔 | 桌面厚度、桌腿厚度、是否加挡板（默认不加，避免遮挡人物） |
+
+**④ 相机参数 `camera`**
+
+| 参数名 | 数据类型 | 默认值 | 取值范围 | 说明与使用场景 |
+| --- | --- | --- | --- | --- |
+| `distanceHeight` | number | `1.75` | > 0 | 机位距离 = 身高 × 该系数，控制全身取景 |
+| `distanceRadius` | number | `3.0` | > 0 | 机位距离 = 模型半径 × 该系数，二者取较大值 |
+| `minDistance` / `maxDistance` | number | `0.7` / `3.6` | > 0 | 缩放范围（再乘身高），防止钻到地板下或人物出画 |
+| `minPolar` / `maxPolarExtra` | number | `0.28` / `0.12` | 弧度 | 俯仰限制，`maxPolar = π/2 + maxPolarExtra` |
+| `targetYOffset` | number | `0.1` | -1–1 | 视线目标在身高上的偏移比例，正值看向躯干中段 |
+| `target` | number[3] | 不配置 | 三个数字 | 绝对视线目标；配置后改用近景机位（坐姿对话场景用 `[0, 1.06, 0]`） |
+| `distance` | number | 不配置 | > 0 | 绝对机位距离，配合 `target` 使用，坐姿场景取 `1.7` |
+| `lift` | number | `0` | 数字 | 近景机位的垂直抬升，微调平视 / 俯视感 |
+
+**⑤ 光照参数 `lighting`**
+
+| 参数名 | 数据类型 | 默认值 | 取值范围 | 说明与使用场景 |
+| --- | --- | --- | --- | --- |
+| `exposure` | number | `1` | > 0 | 色调映射曝光；暖光客厅约 1.05，科技舞台约 1.12 |
+| `environment.enabled` | boolean | `true` | 布尔 | 是否生成 PMREM 环境贴图（RoomEnvironment） |
+| `environment.intensity` | number | `0.6` | ≥ 0 | 环境贴图强度，金属材质主要靠它出反射 |
+| `environment.anisotropy` | number | `4` | 1–16 | 各向异性过滤，斜视时贴图清晰度 |
+| `shadow.enabled` | boolean | `true` | 布尔 | 是否启用阴影 |
+| `shadow.mapSize` | number | `2048` | ≥ 256 | 阴影贴图分辨率，移动端可降到 1024 |
+| `shadow.bias` / `shadow.normalBias` | number | `-0.0005` / `0.02` | 小数 | 消除阴影条纹与自阴影 |
+| `shadow.radius` / `shadow.blurSamples` | number | `3` / `12` | ≥ 1 | 软阴影半径与采样数 |
+| `shadow.camera.left/right/top/bottom/near/far` | number | `-3/3/4/-1/0.5/12` | 数字 | 正交阴影相机范围，人物比例变化时同步调整 |
+| `fills` | array | `[]` | 灯光项数组 | 不投影的补光，结构与 `lights[]` 相同 |
+
+**⑥ 效果层 `effects.items[]`**
+
+| 参数名 | 数据类型 | 默认值 | 取值范围 | 说明与使用场景 |
+| --- | --- | --- | --- | --- |
+| `type` | string | 必填 | `particle` / `material-xray` / `annotation` / `section` / `timeline` / `roam` | 效果类型，未登记的类型不挂载 |
+| `stage` | string | `data` | `material` / `motion` / `render` / `annotation` / `interaction` / `data` | 效果所属阶段，仅用于诊断展示 |
+| `minTier` | string | `low` | `low` / `medium` / `high` | 低于当前画质档位时跳过，避免低端机卡顿 |
+| `enabled` | boolean | `false` | 布尔 | 是否启用；缺省视为关闭 |
+| `options.count`（particle） | number | 档位上限 | 0–800 | 粒子数量，科技舞台取 260 |
+| `options.range`（particle） | object | 2m 立方 | `{ x:[min,max], y:[min,max], z:[min,max] }` | 粒子分布范围 |
+| `options.size` / `color` / `speed`（particle） | number / string / number | `0.03` / `#bfe8ff` / `1` | 正数 / 颜色 / 数字 | 粒子尺寸、颜色与上升速度 |
+
+**⑦ 外观参数（页面交互 / 组件方法 `setAppearance`）**
+
+| 参数名 | 数据类型 | 默认值 | 合法取值范围 | 功能与使用场景 |
+| --- | --- | --- | --- | --- |
+| `skin` | string | `#ffffff` | `#rrggbb` | 肤色乘子，作用于 `Head_Mesh`、`Body_Mesh`；`#ffffff` 为原始贴图 |
+| `hair` | string | `#ffffff` | `#rrggbb` | 发色乘子，作用于两层头发网格；只能压暗，不能凭空提亮 |
+| `outfit` | string | `#ffffff` | `#rrggbb` | 服装配色乘子，作用于 `avaturn_look_0` |
+| `hairStyle` | string | `full` | `full` / `light` / `none` | 发型显隐：完整 / 隐藏发丝层 / 隐藏全部头发 |
+| `height` | number | `1` | `0.9`–`1.1` | 整体身高缩放，超出范围会被夹紧 |
+| `build` | number | `1` | `0.9`–`1.1` | 体型（水平方向）缩放，仅影响 X/Z 轴 |
+
+**⑧ 页面枚举取值**
+
+| 参数名 | 数据类型 | 默认值 | 合法取值范围 | 功能与使用场景 |
+| --- | --- | --- | --- | --- |
+| `scene` | string | `studioTech` | `studioTech` / `studioRoom` / `studioSeat` | 当前布景，切换时重建灯光、道具、机位与效果 |
+| `action` | string | `idle` | `idle` / `greet` / `listen` / `nod` / `speak` / `think` / `care` | 动作入口，映射到模型自带 clip |
+| `expression` | string | `neutral` | `neutral` / `smile` / `surprise` / `listening` / `concerned` / `happy` | 表情入口，`listening` 会同时切到倾听状态 |
+| `materialTab` | string | `skin` | `skin` / `hair` / `outfit` | 右侧材质页签 |
+
+> 修改场景配置后无需改代码：保存 `scene-config.json` 并刷新页面即可看到效果；若配置校验失败，控制台会打印具体字段路径，页面自动回退到内置默认场景。
 
 ---
 
@@ -656,7 +830,7 @@ npm run a11y:check    # 无障碍门禁（需 Chromium）
 - [ ] 代码与文档中不含真实密钥、数据库口令或患者隐私数据；
 - [ ] 前端改动通过 `npx vitest run` 与 `npm run build`；
 - [ ] 后端改动通过 `mvn test`；涉及智能体 / 知识检索时额外跑基线门禁；
-- [ ] 改动数字人模型或场景配置后，已重跑四处 `elder-female.glb` 字节一致性核对；
+- [ ] 改动数字人模型或场景配置后，已重跑 `guardian-b.min.glb` 与 `scene-config.json` 字节一致性核对；
 - [ ] 适老化与无障碍：字号 / 对比度 / 热区 ≥44px / `prefers-reduced-motion`，axe serious/critical 为 0。
 
 ### 14.4 Pull Request 流程
