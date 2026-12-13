@@ -18,7 +18,7 @@ import {
 import { triggerSos } from '../api/emergency'
 import { getLatestCheckin, getMyBindCode, submitCheckin } from '../api/care'
 import { startRecording } from '../utils/recorder'
-import { simulateLipSync, startLipSync, stopLipSync } from '../composables/useLipSync'
+import { realignLipSync, simulateLipSync, startLipSync, stopLipSync } from '../composables/useLipSync'
 import { splitSentences } from '../composables/useSpeechQueue'
 import { playBrowserSpeech } from '../utils/browserSpeech'
 import {
@@ -939,15 +939,26 @@ function speak(text) {
   const sentences = splitSentences(text)
   if (!sentences.length) return
   const voice = pickBestVoice(loadVoices(), { lang: 'zh-CN' })
+  // 老人端固定慢速 0.85：包络必须按同一语速排，否则声音越慢、嘴越跑在前面
+  const speechRate = 0.85
   let chain
   chain = playBrowserSpeech(sentences, {
     gap: 160,
+    // onend 偶发丢失时按语速估算上限兜底，避免嘴一直张着
+    timeoutFor(sentence) {
+      return Math.max(4000, (sentence.length * 210) / speechRate + 2500)
+    },
     build(sentence) {
       const utterance = new SpeechSynthesisUtterance(sentence)
       utterance.lang = 'zh-CN'
-      utterance.rate = 0.85
+      utterance.rate = speechRate
       utterance.pitch = 1
       if (voice) utterance.voice = voice
+      // 字符级对时：把包络按「正在读第几个字」实时拉回，修掉累积漂移
+      utterance.onboundary = (event) => {
+        const index = Number(event?.charIndex)
+        if (Number.isFinite(index)) realignLipSync(sentence, index)
+      }
       return utterance
     },
     // 真正出声了才动嘴，同时把「说话」态打开：
@@ -955,7 +966,7 @@ function speak(text) {
     onStart(sentence) {
       if (token !== speechToken) return
       avatarSpeaking.value = true
-      simulateLipSync(sentence)
+      simulateLipSync(sentence, { rate: speechRate })
     },
     onAllDone() {
       if (token !== speechToken) return

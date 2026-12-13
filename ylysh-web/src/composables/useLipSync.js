@@ -194,29 +194,70 @@ export function smoothLevel(prev, target, dtMs) {
 }
 
 const PAUSE = { '，': 190, ',': 190, '、': 150, '；': 190, ';': 190, '：': 170, ':': 170, '。': 320, '.': 320, '！': 320, '!': 320, '？': 320, '?': 320 }
-/** 中文 TTS 大约每秒 4.6 个字，一个字就是一拍 */
+/** 中文 TTS 基准语速：rate = 1 时一个字约一拍 210ms */
 const CJK_MS = 210
 
 /**
- * 由文本排出音节表：[{ at, dur, amp }]，单位毫秒。
- * amp 由字码确定（同一句话每次播报口型一致，不会抖成随机噪音）。
+ * 常见韵母 → 近似 Viseme。
+ * 包络模式拿不到音频频谱，只能按字面猜口型形状；这是「形状近似」，不是音素识别。
+ * 默认给 A（开口），避免所有字都走 OTHER 只把嘴张开 16%，看起来像在嘟囔。
  */
-export function syllablePlan(text) {
+const PLAN_VISEMES = new Map()
+function markViseme(viseme, chars) {
+  for (const ch of chars) PLAN_VISEMES.set(ch, viseme)
+}
+markViseme('A', '啊阿哈他她它大马妈爸那拉卡沙发达塔把哪答')
+markViseme('I', '一衣以已意你里西几起是时日只吃知七机其题第')
+markViseme('U', '五午不无书树出住主路都图组苏读故苦护服')
+markViseme('O', '我哦喔波多摸索过火说做左错国活或')
+
+/** 单字 → 近似口型；拉丁字母按元音判定，其余按开口音兜底 */
+export function planVisemeOf(char) {
+  const ch = String(char || '')[0]
+  if (!ch) return 'OTHER'
+  if (PLAN_VISEMES.has(ch)) return PLAN_VISEMES.get(ch)
+  if (/[aA]/.test(ch)) return 'A'
+  if (/[iI]/.test(ch)) return 'I'
+  if (/[uU]/.test(ch)) return 'U'
+  if (/[oO]/.test(ch)) return 'O'
+  return 'A'
+}
+
+/** rate 合法化：与 SpeechSynthesisUtterance.rate 的可选区间对齐，异常值回落到 1 */
+function clampRate(rate) {
+  const r = Number(rate)
+  return Number.isFinite(r) && r > 0 ? Math.min(2, Math.max(0.5, r)) : 1
+}
+
+/**
+ * 由文本排出音节表：[{ at, dur, amp, ci, vis }]，单位毫秒。
+ * - `ci` 是该音节首字在原文中的下标，用于 onboundary 的字符级对时；
+ * - `vis` 是该字的近似口型，包络模式下据此变化嘴形；
+ * - `rate` 与 TTS 语速一致：rate 越小，字与停顿一起被拉长，否则老人端慢速播报
+ *   会出现「声音已经说到第 8 个字、嘴还在第 5 个字」的累积性不同步。
+ * @param {string} text
+ * @param {{ rate?: number }} [options]
+ */
+export function syllablePlan(text, options = {}) {
   const src = String(text || '')
+  const rate = clampRate(options.rate)
+  const base = CJK_MS / rate
+  const pauseScale = 1 / rate
   const plan = []
   let t = 0
   for (let i = 0; i < src.length; i += 1) {
     const ch = src[i]
     if (/\s/.test(ch)) {
-      t += 80
+      t += 80 * pauseScale
       continue
     }
     if (PAUSE[ch] != null) {
-      t += PAUSE[ch]
+      t += PAUSE[ch] * pauseScale
       continue
     }
     // 一长串拉丁字母/数字按 2.5 个字符一拍切，避免整段英文只有一张嘴
     if (/[A-Za-z0-9]/.test(ch)) {
+      const wordStart = i
       let word = ''
       while (i < src.length && /[A-Za-z0-9'’-]/.test(src[i])) {
         word += src[i]
@@ -224,15 +265,22 @@ export function syllablePlan(text) {
       }
       i -= 1
       const beats = Math.max(1, Math.round(word.length / 2.5))
-      const dur = (CJK_MS * 0.8)
+      const dur = base * 0.8
       for (let b = 0; b < beats; b += 1) {
-        plan.push({ at: t, dur, amp: ampOf(word.charCodeAt(Math.min(b * 2, word.length - 1))) })
+        const offset = Math.min(b * 2, word.length - 1)
+        plan.push({
+          at: t,
+          dur,
+          amp: ampOf(word.charCodeAt(offset)),
+          ci: wordStart + offset,
+          vis: planVisemeOf(word[offset])
+        })
         t += dur
       }
       continue
     }
-    plan.push({ at: t, dur: CJK_MS, amp: ampOf(ch.charCodeAt(0)) })
-    t += CJK_MS
+    plan.push({ at: t, dur: base, amp: ampOf(ch.charCodeAt(0)), ci: i, vis: planVisemeOf(ch) })
+    t += base
   }
   return plan
 }
@@ -242,19 +290,53 @@ function ampOf(code) {
   return 0.42 + ((code * 37) % 56) / 100
 }
 
-/** 在音节表上取 t 毫秒处的张嘴量；音节内部走「快起慢收」的包络 */
-export function planLevelAt(plan, tMs) {
-  if (!plan || !plan.length || tMs < 0) return 0
+/**
+ * 在音节表上取 t 毫秒处的口型样本：张嘴量 + 该字对应的近似口型。
+ * 音节内部走「快起慢收」的包络：起音 28% 的时间张开，其余缓慢收回，
+ * 与真实语音的辅音爆发—元音拖尾节奏接近。
+ * @param {Array<{at:number,dur:number,amp:number,vis?:string}>} plan
+ * @param {number} tMs
+ * @returns {{ level: number, viseme: string }}
+ */
+export function planSampleAt(plan, tMs) {
+  if (!plan || !plan.length || tMs < 0) return { level: 0, viseme: 'REST' }
   for (let i = 0; i < plan.length; i += 1) {
     const s = plan[i]
-    if (tMs < s.at) return 0
+    if (tMs < s.at) break
     if (tMs < s.at + s.dur) {
       const p = (tMs - s.at) / s.dur
       const shape = p < 0.28 ? p / 0.28 : 1 - (p - 0.28) / 0.72
-      return Math.max(0, Math.min(1, s.amp * shape))
+      return {
+        level: Math.max(0, Math.min(1, s.amp * shape)),
+        viseme: s.vis || 'A'
+      }
     }
   }
-  return 0
+  return { level: 0, viseme: 'REST' }
+}
+
+/** 在音节表上取 t 毫秒处的张嘴量（保留旧接口，内部与 planSampleAt 同源） */
+export function planLevelAt(plan, tMs) {
+  return planSampleAt(plan, tMs).level
+}
+
+/**
+ * 字符下标 → 该字在音节表上的起始时间。
+ * 用于 onboundary 对时：浏览器告诉我们「正在读第 N 个字」，
+ * 由此反推包络应该走到哪个时间点，把累积漂移拉回来。
+ * @param {Array<{at:number,ci?:number}>} plan
+ * @param {number} charIndex
+ */
+export function planTimeAtChar(plan, charIndex) {
+  if (!plan || !plan.length) return 0
+  const idx = Number.isFinite(charIndex) ? charIndex : 0
+  let time = 0
+  for (let i = 0; i < plan.length; i += 1) {
+    const ci = Number.isFinite(plan[i].ci) ? plan[i].ci : 0
+    if (ci > idx) break
+    time = plan[i].at
+  }
+  return time
 }
 
 /** 音节表总时长：onend 迟到时用它兜底收口 */
@@ -357,9 +439,11 @@ function startLoop() {
       else noiseFloor += (energy - noiseFloor) * 0.004
       if (energy > ABS_FLOOR) sawEnergy = true
       // 自动播放策略把 AudioContext 挂在 suspended 时分析器全是静音：
-      // 600ms 还没能量就别硬等，切音节包络，嘴型至少跟得上语速
+      // 600ms 还没能量就别硬等，切音节包络，嘴型至少跟得上语速。
+      // 切过去时把包络起点回拨到「音频已播放的时长」，否则嘴会从第一个字重新开始，
+      // 整段落后约 600ms（这是原先最明显的一处音画不同步）。
       if (!sawEnergy && ts - startedAt > 600) {
-        switchToPlan()
+        switchToPlan(ts - startedAt)
       } else {
         // 静音检测：连续 SILENCE_MS 低于门限才算停，字间换气不闭嘴
         if (energy <= Math.max(ABS_FLOOR, noiseFloor * 1.9)) silenceMs += dt
@@ -379,10 +463,10 @@ function startLoop() {
       }
     } else if (mode === 'plan') {
       const t = performance.now() - planStart
-      target = planLevelAt(plan, t)
-      if (t > planDuration(plan) + 400) target = 0
-      // 音节包络没有频谱：有幅度就当作开口音，幅度消失即 REST
-      viseme.value = target > 0.02 ? 'OTHER' : 'REST'
+      const sample = planSampleAt(plan, t)
+      target = t > planDuration(plan) + 400 ? 0 : sample.level
+      // 包络模式没有频谱：有声就用该字对应的近似口型，没声回 REST
+      viseme.value = target > 0.02 ? sample.viseme : 'REST'
       silent.value = target <= 0.02
       rms.value = target
       floor.value = ABS_FLOOR
@@ -407,10 +491,14 @@ function stopLoop() {
   lastTs = 0
 }
 
-function switchToPlan() {
+/**
+ * 切到音节包络。
+ * @param {number} [elapsedMs] 音频已经播放的时长：包络从这里接着走，而不是从 0 重来
+ */
+function switchToPlan(elapsedMs = 0) {
   mode = 'plan'
   plan = syllablePlan(pendingText)
-  planStart = performance.now()
+  planStart = performance.now() - Math.max(0, Number(elapsedMs) || 0)
 }
 
 /** 只断开当前音源，分析器与上下文留着复用；下次换一段音频再接上来 */
@@ -424,7 +512,7 @@ function resetGraph() {
 }
 
 /** 开始驱动一段真实音频。fallbackText 用于分析器不可用时的口型兜底 */
-export function startLipSync(mediaEl, fallbackText = '') {
+export function startLipSync(mediaEl, fallbackText = '', options = {}) {
   stopLipSync()
   pendingText = fallbackText
   sawEnergy = false
@@ -465,19 +553,24 @@ export function startLipSync(mediaEl, fallbackText = '') {
     }
   }
   mode = 'plan'
-  plan = syllablePlan(fallbackText)
-  planStart = performance.now()
+  plan = syllablePlan(fallbackText, { rate: options.rate })
+  // 真实音频可能已经播了一小段：按 currentTime 对齐，别从第一个字重来
+  planStart = performance.now() - Math.max(0, (Number(mediaEl?.currentTime) || 0) * 1000)
   startLoop()
 }
 
-/** 没有音频流时（浏览器 speechSynthesis）按文本节奏驱动口型 */
-export function simulateLipSync(text) {
+/**
+ * 没有音频流时（浏览器 speechSynthesis）按文本节奏驱动口型。
+ * @param {string} text 正在播报的这一句
+ * @param {{ rate?: number }} [options] rate 必须与 utterance.rate 一致
+ */
+export function simulateLipSync(text, options = {}) {
   stopLipSync()
   active.value = true
   speechState.value = 'speaking'
   pendingText = text
   silent.value = false
-  viseme.value = 'OTHER'
+  viseme.value = 'A'
   silenceMs = 0
   noiseFloor = 0
   if (reduced) {
@@ -486,9 +579,49 @@ export function simulateLipSync(text) {
     return
   }
   mode = 'plan'
-  plan = syllablePlan(text)
+  plan = syllablePlan(text, { rate: options.rate })
   planStart = performance.now()
   startLoop()
+}
+
+/**
+ * 计算校正后的包络起点（纯函数，便于单测）。
+ * 返回值语义：null 表示不需要校正；否则是新的 planStart。
+ * - 漂移 < 70ms：不修，避免边界事件抖动带出嘴部抽动；
+ * - 漂移 > 2s：视为换句/异常，直接硬对齐；
+ * - 其余按 60% 回拉，几拍内收敛，不产生肉眼可见跳变。
+ * @param {Array<{at:number,ci?:number}>} plan
+ * @param {number} planStartMs 当前包络起点（performance.now 基准）
+ * @param {number} nowMs 当前时间
+ * @param {number} charIndex 正在朗读的字符下标
+ * @returns {number|null}
+ */
+export function planRealignShift(plan, planStartMs, nowMs, charIndex) {
+  if (!plan || !plan.length) return null
+  const target = planTimeAtChar(plan, charIndex)
+  const drift = nowMs - planStartMs - target
+  if (!Number.isFinite(drift)) return null
+  if (Math.abs(drift) < 70) return null
+  if (Math.abs(drift) > 2000) return nowMs - target
+  return planStartMs + drift * 0.6
+}
+
+/**
+ * 用浏览器 onboundary 的字符下标校正包络进度（音画对时的闭环）。
+ * 只有当前句、当前会话、且处于包络模式时才生效。
+ * @param {string} text 触发该边界事件的那一句
+ * @param {number} charIndex 正在朗读的字符下标
+ * @returns {boolean} 是否执行了校正
+ */
+export function realignLipSync(text, charIndex) {
+  if (mode !== 'plan' || !plan?.length || !active.value) return false
+  // 旧句子 / 已被打断的句子：pendingText 已经换掉，直接丢弃
+  if (!text || text !== pendingText) return false
+  if (!Number.isFinite(charIndex) || charIndex < 0) return false
+  const next = planRealignShift(plan, planStart, performance.now(), charIndex)
+  if (next == null) return false
+  planStart = next
+  return true
 }
 
 /**

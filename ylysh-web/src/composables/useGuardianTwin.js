@@ -452,18 +452,11 @@ export function useGuardianTwin() {
     if (!camera || !sceneRef.value) return
     const dt = Math.min(clock.getDelta(), 0.05)
     env?.update(dt)
-    anim?.update(dt)
-    orbit?.update(dt)
-    // 效果层每帧驱动：内部已按效果隔离异常，这里再兜一层，避免帧循环被打断
-    try {
-      fx?.update(dt)
-    } catch (error) {
-      twinError('effects', `效果层帧更新异常：${error?.message || error}`, {})
-    }
-    syncPlayback()
-    // 口型：仅在「状态为 speaking 且确实有音频在驱动」时接管嘴部通道。
+    // 口型：先写入 FaceController，再让 animationController 在同一帧合成面部。
+    // 写在 anim.update 之后会让口型永远慢一帧（约 16ms），快速起音时肉眼可见。
+    // 仅在「状态为 speaking 且确实有音频在驱动」时接管嘴部；
     // lipActive 一旦为 false（暂停 / 打断 / 播报结束），立即交还控制权，
-    // 由 FaceController 把嘴平滑收回自然闭合，不再依赖「值大于 0 才写」的旧逻辑。
+    // 由 FaceController 把嘴平滑收回自然闭合。
     if (state.character.state === 'speaking' && lipActive.value) {
       anim?.setLipSync(lipViseme.value, lipLevel.value, true)
       lipDriven = true
@@ -478,6 +471,15 @@ export function useGuardianTwin() {
       anim?.clearLipSync()
       lipDriven = false
     }
+    anim?.update(dt)
+    orbit?.update(dt)
+    // 效果层每帧驱动：内部已按效果隔离异常，这里再兜一层，避免帧循环被打断
+    try {
+      fx?.update(dt)
+    } catch (error) {
+      twinError('effects', `效果层帧更新异常：${error?.message || error}`, {})
+    }
+    syncPlayback()
     renderer.render(sceneRef.value, camera)
   }
 

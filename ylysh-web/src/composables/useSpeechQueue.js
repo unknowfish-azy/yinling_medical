@@ -126,7 +126,8 @@ export function createSpeechQueue({ synthesize, onSentence } = {}) {
     const { audio } = item
     current = audio
     // 每句重新接分析器：口型要跟这一段的声音，不是上一段的
-    startLipSync(audio, item.text)
+    // fallback 包络按音频实际播放速率排，倍速播放时兜底口型也不会跑偏
+    startLipSync(audio, item.text, { rate: audio.playbackRate })
     return new Promise((resolve) => {
       // 收口只能发生一次：stop() 和 onended 可能同时到，
       // 重复 resolve 会让下面的 .then 把新一句的句柄误清成 null

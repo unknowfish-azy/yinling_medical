@@ -29,7 +29,7 @@ import AgentAvatar from './AgentAvatar.vue'
 import RealTalkingHead from './RealTalkingHead.vue'
 import realAvatarUrl from '../assets/digital-human/nurse-real.webp'
 import realHeadUrl from '../assets/digital-human/nurse-head.webp'
-import { simulateLipSync, stopLipSync } from '../composables/useLipSync'
+import { realignLipSync, simulateLipSync, stopLipSync } from '../composables/useLipSync'
 import { createSpeechQueue, splitSentences } from '../composables/useSpeechQueue'
 import { playBrowserSpeech } from '../utils/browserSpeech'
 import { useSosState } from '../composables/useSosState'
@@ -2200,7 +2200,8 @@ function previewLocalVoice() {
   }
   utterance.onstart = () => {
     robotSpeaking.value = true
-    simulateLipSync(utterance.text)
+    // 试听与正式播报同语速，口型节奏才对得上
+    simulateLipSync(utterance.text, { rate: utterance.rate })
   }
   utterance.onend = done
   utterance.onerror = done
@@ -2363,20 +2364,30 @@ function browserSpeak(text, message = null) {
   // 用 let 先声明再赋值：语音引擎不可用时 playBrowserSpeech 会同步回调，
   // 原来的 const 会在回调里触发「Cannot access 'chain' before initialization」
   let chain
+  const speechRate = config.rate || 1.02
   chain = playBrowserSpeech(sentences, {
     gap: 150,
+    // onend 丢失时按语速估算上限兜底，避免状态永久停在「说话中」
+    timeoutFor(sentence) {
+      return Math.max(4000, (sentence.length * 210) / Math.max(0.5, speechRate) + 2500)
+    },
     build(sentence) {
       const utterance = new SpeechSynthesisUtterance(sentence)
       utterance.lang = config.lang
-      utterance.rate = config.rate || 1.02
+      utterance.rate = speechRate
       if (voice) utterance.voice = voice
+      // 字符级对时：修正固定语速表与真实音色之间的累积漂移
+      utterance.onboundary = (event) => {
+        const index = Number(event?.charIndex)
+        if (Number.isFinite(index)) realignLipSync(sentence, index)
+      }
       return utterance
     },
     onStart(sentence) {
       if (browserChain !== chain) return
       // 开口这一刻再续一次护盾，避免起音被自家麦克风收成唤醒词
       bargeGuardUntil = Date.now() + 1000
-      simulateLipSync(sentence)
+      simulateLipSync(sentence, { rate: speechRate })
     },
     onAllDone() {
       if (browserChain !== chain) return

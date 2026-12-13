@@ -6,11 +6,13 @@
  * 既不会被截断，也能逐句对口型，句子之间还留一点换气，听起来不那么赶。
  */
 export function playBrowserSpeech(parts, options = {}) {
-  const { build, onStart, onAllDone, gap = 130 } = options
+  const { build, onStart, onAllDone, gap = 130, timeoutFor } = options
   const list = (parts || []).filter(Boolean)
   const synth = globalThis.speechSynthesis
   let index = 0
   let timer = 0
+  /** 单句看门狗：Chrome 偶发不派发 onend，没有它状态会永久停在 speaking */
+  let watchdog = 0
   let disposed = false
 
   function stop() {
@@ -18,6 +20,10 @@ export function playBrowserSpeech(parts, options = {}) {
     if (timer) {
       clearTimeout(timer)
       timer = 0
+    }
+    if (watchdog) {
+      clearTimeout(watchdog)
+      watchdog = 0
     }
   }
 
@@ -40,6 +46,10 @@ export function playBrowserSpeech(parts, options = {}) {
     const advance = (viaError) => {
       if (disposed || advanced) return
       advanced = true
+      if (watchdog) {
+        clearTimeout(watchdog)
+        watchdog = 0
+      }
       // onerror 多半是这句被浏览器拒绝，直接跳下一句；正常收尾留一点换气
       if (viaError) next()
       else timer = setTimeout(next, gap)
@@ -50,6 +60,13 @@ export function playBrowserSpeech(parts, options = {}) {
     utterance.onend = () => advance(false)
     utterance.onerror = () => advance(true)
     synth.speak(utterance)
+    // 语速越慢，单句可接受的时长越长；估算上限只用于兜底，正常路径由 onend 收尾
+    const limit = Number(timeoutFor?.(text))
+    const fallbackLimit = Math.max(4000, text.length * 420)
+    watchdog = setTimeout(
+      () => advance(true),
+      Number.isFinite(limit) && limit > 0 ? limit : fallbackLimit
+    )
   }
 
   if (!list.length) {

@@ -1,6 +1,6 @@
 import { onBeforeUnmount, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { simulateLipSync, stopLipSync } from './useLipSync'
+import { realignLipSync, simulateLipSync, stopLipSync } from './useLipSync'
 import { splitSentences } from './useSpeechQueue'
 import { extractAfterWake } from '../utils/wakeWord'
 import { loadVoices, pickBestVoice } from '../utils/voicePicker'
@@ -48,17 +48,28 @@ export function speak(text, { rate = 1, pitch = 1 } = {}) {
   speaking.value = true
   chain = playBrowserSpeech(sentences, {
     gap: 120,
+    // onend 丢失时的兜底：按语速估算上限，超时强制进入下一句，避免状态卡在 speaking
+    timeoutFor(sentence) {
+      return Math.max(4000, (sentence.length * 210) / Math.max(0.5, rate) + 2500)
+    },
     build(sentence) {
       const utterance = new SpeechSynthesisUtterance(sentence)
       utterance.lang = 'zh-CN'
       utterance.rate = rate
       utterance.pitch = pitch
       if (voice) utterance.voice = voice
+      // 字符级边界事件：浏览器说「正在读第 N 个字」时把包络拉回对的位置，
+      // 修掉固定语速表与真实语音之间的累积漂移（远程音色差异最大）。
+      utterance.onboundary = (event) => {
+        const index = Number(event?.charIndex)
+        if (Number.isFinite(index)) realignLipSync(sentence, index)
+      }
       return utterance
     },
     // 真正出声了才动嘴：浏览器可能把这次 speak 丢掉，那时嘴不能空张一长段
     onStart(sentence) {
-      simulateLipSync(sentence)
+      // rate 必须与 utterance.rate 一致，否则慢速播报会「声已停、嘴还在动」
+      simulateLipSync(sentence, { rate })
     },
     onAllDone() {
       chain = null

@@ -8,6 +8,10 @@ import {
   mouthShape,
   planDuration,
   planLevelAt,
+  planSampleAt,
+  planTimeAtChar,
+  planVisemeOf,
+  planRealignShift,
   rawRms,
   rmsToLevel,
   smoothLevel,
@@ -157,5 +161,78 @@ describe('形象接上真实口型', () => {
 
     expect(brow.exists()).toBe(true)
     expect(brow.attributes('style')).toContain('translateY')
+  })
+})
+
+describe('口型时序：语速、字符下标与包络对齐', () => {
+  const text = '你好，我是灵犀守护。'
+
+  it('语速越慢包络越长，rate=1 时一字一拍', () => {
+    const normal = planDuration(syllablePlan('你好世界'))
+    const slow = planDuration(syllablePlan('你好世界', { rate: 0.85 }))
+    const fast = planDuration(syllablePlan('你好世界', { rate: 1.2 }))
+
+    expect(normal).toBeCloseTo(4 * 210, 0)
+    expect(slow).toBeGreaterThan(normal * 1.1)
+    expect(fast).toBeLessThan(normal * 0.9)
+    // 停顿也随语速缩放，不能只拉长字长
+    const withPause = planDuration(syllablePlan('你好。', { rate: 0.5 }))
+    expect(withPause).toBeGreaterThan(planDuration(syllablePlan('你好。')))
+  })
+
+  it('非法 rate 回落到 1，不产生 NaN 或无限时长', () => {
+    const plan = syllablePlan('你好', { rate: 0 })
+    expect(planDuration(plan)).toBeCloseTo(420, 0)
+    expect(syllablePlan('你好', { rate: Number.NaN }).every((s) => Number.isFinite(s.at))).toBe(true)
+  })
+
+  it('每个音节带原文下标，字符下标可反推包络时间', () => {
+    const plan = syllablePlan(text)
+    const indices = plan.map((s) => s.ci)
+
+    expect(indices).toEqual([...indices].sort((a, b) => a - b))
+    expect(planTimeAtChar(plan, 0)).toBe(0)
+    // 第 3 个字（'我'）之前有标点，时间必须大于前两拍
+    expect(planTimeAtChar(plan, 3)).toBeGreaterThan(2 * 210)
+    // 越界下标夹到最后一个音节时间，不外抛
+    expect(planTimeAtChar(plan, 999)).toBe(plan[plan.length - 1].at)
+    expect(planTimeAtChar([], 3)).toBe(0)
+  })
+
+  it('包络同时给出张嘴量与近似口型，默认开口而非 16% 的嘟囔嘴', () => {
+    const plan = syllablePlan('啊衣五我')
+    const mids = plan.map((s) => planSampleAt(plan, s.at + s.dur * 0.28).level)
+    mids.forEach((v) => expect(v).toBeGreaterThan(0.3))
+
+    expect(planSampleAt(plan, 0).viseme).toBe('A')
+    expect(planVisemeOf('衣')).toBe('I')
+    expect(planVisemeOf('五')).toBe('U')
+    expect(planVisemeOf('我')).toBe('O')
+    expect(planVisemeOf('')).toBe('OTHER')
+    // 音节结束后回到闭嘴
+    expect(planLevelAt(plan, planDuration(plan) + 1)).toBe(0)
+    expect(planSampleAt(plan, -1)).toEqual({ level: 0, viseme: 'REST' })
+  })
+
+  it('同一句话每次排出的口型一致（不吃随机数）', () => {
+    const a = syllablePlan(text)
+    const b = syllablePlan(text)
+    expect(a).toEqual(b)
+  })
+
+  it('onboundary 校正：小漂移不动、中漂移回拉 60%、大漂移硬对齐', () => {
+    const plan = syllablePlan('你好世界')
+    const start = 1000
+    // 第 2 个字（下标 2）对应 2 拍 = 420ms
+    const alignedNow = start + 420
+    expect(planRealignShift(plan, start, alignedNow + 40, 2)).toBeNull()
+
+    // 嘴跑到声音前面 200ms：起点后移 120ms，下一拍就能追上
+    expect(planRealignShift(plan, start, alignedNow + 200, 2)).toBeCloseTo(start + 120, 6)
+
+    // 落后 3s 视为换句异常：直接按当前字硬对齐
+    expect(planRealignShift(plan, start, alignedNow + 3000, 2)).toBeCloseTo(alignedNow + 3000 - 420, 6)
+
+    expect(planRealignShift([], start, alignedNow, 2)).toBeNull()
   })
 })

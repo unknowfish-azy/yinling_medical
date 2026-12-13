@@ -22,6 +22,7 @@ import {
   lipSilent,
   lipState,
   lipViseme,
+  realignLipSync,
   simulateLipSync,
   startLipSync,
   stopLipSync
@@ -195,7 +196,13 @@ function speakTTS() {
   twinRef.value?.setState?.({ character: { state: 'speaking' } })
   const utterance = new SpeechSynthesisUtterance(ttsText.value)
   utterance.lang = 'zh-CN'
-  utterance.onstart = () => simulateLipSync(ttsText.value)
+  utterance.rate = 1
+  utterance.onstart = () => simulateLipSync(ttsText.value, { rate: utterance.rate })
+  // 调试页同样接字符级对时，便于直接观察漂移是否被拉回
+  utterance.onboundary = (event) => {
+    const index = Number(event?.charIndex)
+    if (Number.isFinite(index)) realignLipSync(ttsText.value, index)
+  }
   utterance.onend = () => {
     stopLipSync()
     twinRef.value?.clearLipSync?.()
