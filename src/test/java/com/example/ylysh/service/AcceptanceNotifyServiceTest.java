@@ -15,6 +15,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -97,11 +100,12 @@ class AcceptanceNotifyServiceTest {
     void shouldRejectDuplicateItem() {
         when(mapper.selectCount(any())).thenReturn(1L);
 
-        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> service.create("任务12-14 提醒响应预测基线", "AI 技术负责人",
                         LocalDateTime.of(2026, 12, 8, 18, 0), "验收申请单",
                         LocalDateTime.of(2026, 12, 10, 18, 0), "张三"));
-        assertTrue(ex.getMessage().contains("同名待验收项"));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertTrue(String.valueOf(ex.getReason()).contains("同名待验收项"));
         verify(mapper, never()).insert(any(AcceptanceNotify.class));
     }
 
@@ -148,6 +152,33 @@ class AcceptanceNotifyServiceTest {
         assertTrue(entityCaptor.getAllValues().stream().allMatch(entity ->
                 AcceptanceNotify.EVENT_OVERDUE.equals(entity.getEventType())
                         && entity.getLastOverdueNotifyAt() != null));
+    }
+
+    @Test
+    @DisplayName("并发撞唯一键：预检通过后 insert 冲突，转为友好提示而非 500")
+    void shouldTranslateDuplicateKeyOnRace() {
+        when(mapper.selectCount(any())).thenReturn(0L);
+        when(adminUserMapper.selectOne(any())).thenReturn(null);
+        when(mapper.insert(any(AcceptanceNotify.class)))
+                .thenThrow(new DuplicateKeyException("Duplicate entry 'uk_item_submitter'"));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.create("任务12-14 提醒响应预测基线", "AI 技术负责人",
+                        LocalDateTime.of(2026, 12, 8, 18, 0), "验收申请单",
+                        LocalDateTime.of(2026, 12, 10, 18, 0), "张三"));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertTrue(String.valueOf(ex.getReason()).contains("请勿重复提交"));
+        verify(mapper, never()).updateById(any(AcceptanceNotify.class));
+    }
+
+    @Test
+    @DisplayName("状态变更：非法状态在服务层即被拒绝，不触达数据库")
+    void shouldRejectIllegalStatusAtService() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.changeStatus(1L, "DONE", "张三"));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertTrue(String.valueOf(ex.getReason()).contains("非法的验收状态"));
+        verify(mapper, never()).selectById(any());
     }
 
     @Test

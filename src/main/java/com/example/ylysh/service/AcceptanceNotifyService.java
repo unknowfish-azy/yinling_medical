@@ -11,12 +11,16 @@ import com.example.ylysh.service.feishu.FeishuAcceptanceMessage;
 import com.example.ylysh.service.feishu.FeishuAcceptanceSender;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 验收通知编排：落库 + 触发飞书消息。
@@ -35,6 +39,12 @@ public class AcceptanceNotifyService {
     /** 无会话身份（定时任务）的审计人 */
     private static final String SYSTEM_ACTOR = "system";
 
+    /** 允许的验收目标状态，与 Controller 校验保持一致 */
+    private static final Set<String> ALLOWED_STATUSES = Set.of(
+            AcceptanceNotify.STATUS_PENDING,
+            AcceptanceNotify.STATUS_APPROVED,
+            AcceptanceNotify.STATUS_REJECTED);
+
     private final AcceptanceNotifyMapper mapper;
     private final FeishuAcceptanceSender sender;
     private final FeishuAcceptanceProperties properties;
@@ -51,7 +61,8 @@ public class AcceptanceNotifyService {
                 .eq(AcceptanceNotify::getItemName, itemName)
                 .eq(AcceptanceNotify::getSubmitter, submitter));
         if (existed != null && existed > 0) {
-            throw new IllegalArgumentException("该提交人已存在同名待验收项：" + itemName);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "该提交人已存在同名待验收项：" + itemName);
         }
 
         LocalDateTime now = LocalDateTime.now();
@@ -76,7 +87,14 @@ public class AcceptanceNotifyService {
         entity.setUpdatedAt(now);
         entity.setUpdateBy(operator);
         entity.setUpdateTime(now);
-        mapper.insert(entity);
+        try {
+            mapper.insert(entity);
+        } catch (DuplicateKeyException e) {
+            // 并发窗口：预检查通过后另一请求已插入，由唯一键兜底，转成可读提示
+            log.warn("创建验收通知撞唯一键 uk_item_submitter：itemName={}, submitter={}", itemName, submitter);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "提交人「" + submitter + "」已提交同名待验收项，请勿重复提交");
+        }
 
         entity.setEntryUrl(buildEntryUrl(entity.getId()));
         mapper.updateById(entity);
@@ -92,6 +110,11 @@ public class AcceptanceNotifyService {
      */
     @Transactional
     public AcceptanceNotify changeStatus(Long id, String newStatus, String operator) {
+        if (!ALLOWED_STATUSES.contains(newStatus)) {
+            // 服务层兜底：Controller 已校验，内部调用方仍需被约束
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "非法的验收状态：" + newStatus + "，仅支持 PENDING/APPROVED/REJECTED");
+        }
         AcceptanceNotify entity = mapper.selectById(id);
         if (entity == null) {
             throw new IllegalArgumentException("验收通知记录不存在：" + id);
