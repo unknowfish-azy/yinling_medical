@@ -51,6 +51,20 @@ public class LlmProperties {
 
     private int timeoutSeconds = 20;
 
+    /**
+     * 轻量模型专用超时（秒），留空或小于等于 0 时继承 {@link #timeoutSeconds}。
+     * <p>
+     * 短问、润色、结构化抽取这类调用期望快速返回，用同一个 20 秒上限会让一次卡顿
+     * 把会话拖满；单独收紧后，轻量调用更快失败并回退主模型/规则通道。
+     */
+    private Integer lightTimeoutSeconds;
+
+    /** 输入单价：每百万 token 费用，用于成本归集；0 表示不计价（成本列留空） */
+    private double costPerMillionInput = 0;
+
+    /** 输出单价：每百万 token 费用，口径同 {@link #costPerMillionInput} */
+    private double costPerMillionOutput = 0;
+
     private int maxTokens = 500;
 
     /** 向量模型，留空则知识库只用关键词检索 */

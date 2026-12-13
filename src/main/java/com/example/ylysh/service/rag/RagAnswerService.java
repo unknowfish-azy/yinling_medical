@@ -9,6 +9,8 @@ import com.example.ylysh.service.knowledge.graph.GraphRetriever;
 import com.example.ylysh.service.multimodal.MediaChunk;
 import com.example.ylysh.service.multimodal.MediaKind;
 import com.example.ylysh.service.multimodal.MediaVectorStore;
+import com.example.ylysh.service.rag.sag2.Sag2FactChecker;
+import com.example.ylysh.service.rag.sag2.Sag2Retrieval;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -88,6 +90,10 @@ public class RagAnswerService {
     @Value("${care.rag.top-n:4}")
     private int topN = DEFAULT_TOP_N;
 
+    /** 生成所用模型配置名，仅用于轨迹/成本归集，不参与推理 */
+    @Value("${agent.llm.model:}")
+    private String llmModel = "";
+
     @Value("${care.rag.agentic.max-attempts:2}")
     private int maxAttempts = 2;
 
@@ -145,6 +151,18 @@ public class RagAnswerService {
 
     /** HyDE 生成器；为空时（兼容构造）HyDE 整体关闭 */
     private final RagHydeGenerator hyde;
+    /** SAG2 多跳检索通道；为空时（兼容构造）SAG2 通道整体关闭，走既有向量通道 */
+    private final Sag2Retrieval sag2Retrieval;
+    /** SAG2 事实一致性校验；为空时跳过 SAG2 专项核对，沿用既有 verifier 结论 */
+    private final Sag2FactChecker sag2FactChecker;
+
+    /** SAG2 通道配置：auto（按开关）/ sag2（强制）/ vector（强制既有通道） */
+    @Value("${care.sag2.channel:vector}")
+    private String sag2Channel = "vector";
+
+    /** SAG2 总开关：channel=auto 时据此决定是否走 SAG2 */
+    @Value("${care.sag2.enabled:false}")
+    private boolean sag2Enabled = false;
 
     @Autowired
     public RagAnswerService(CareKnowledgeService knowledge, LlmClientService llmClient,
@@ -152,7 +170,8 @@ public class RagAnswerService {
                             RagMetrics metrics, GraphRetriever graphRetriever,
                             RagQueryPlanner planner, RagRetrievalValidator validator,
                             RagTraceStore traceStore, MediaVectorStore mediaVectorStore,
-                            RagHydeGenerator hyde) {
+                            RagHydeGenerator hyde, Sag2Retrieval sag2Retrieval,
+                            Sag2FactChecker sag2FactChecker) {
         this.knowledge = knowledge;
         this.llmClient = llmClient;
         this.vectorStore = vectorStore;
@@ -164,6 +183,21 @@ public class RagAnswerService {
         this.traceStore = traceStore == null ? RagTraceStore.noop() : traceStore;
         this.mediaVectorStore = mediaVectorStore;
         this.hyde = hyde;
+        this.sag2Retrieval = sag2Retrieval;
+        this.sag2FactChecker = sag2FactChecker;
+    }
+
+    /**
+     * 11 参构造器（既有测试与显式降级使用）：SAG2 通道关闭，其余行为与 13 参一致。
+     */
+    public RagAnswerService(CareKnowledgeService knowledge, LlmClientService llmClient,
+                            KnowledgeVectorStore vectorStore, AgentReasoningVerifier verifier,
+                            RagMetrics metrics, GraphRetriever graphRetriever,
+                            RagQueryPlanner planner, RagRetrievalValidator validator,
+                            RagTraceStore traceStore, MediaVectorStore mediaVectorStore,
+                            RagHydeGenerator hyde) {
+        this(knowledge, llmClient, vectorStore, verifier, metrics, graphRetriever, planner,
+                validator, traceStore, mediaVectorStore, hyde, null, null);
     }
 
     /** 10 参构造器（既有测试与显式降级使用）：HyDE 关闭，其余行为与 11 参一致 */
@@ -208,15 +242,26 @@ public class RagAnswerService {
      * @param userId   提问账号（可空），用于检索缺口归因
      */
     public RagAnswer answer(String question, Long elderId, Long userId) {
+        return answer(question, elderId, userId, null);
+    }
+
+    /**
+     * 基于知识库作答（可指定检索通道）。
+     *
+     * @param channel 可选：{@code auto}（按开关）/ {@code sag2}（强制多跳通道）/
+     *                {@code vector}（强制既有向量通道）；为空按配置默认值
+     */
+    public RagAnswer answer(String question, Long elderId, Long userId, String channel) {
         long start = System.currentTimeMillis();
         String query = question == null ? "" : question.trim();
         String traceId = UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+        Sag2Retrieval.Sag2SearchResult sag2Result = null;
         if (query.isEmpty()) {
             long latency = System.currentTimeMillis() - start;
             return new RagAnswer(UNKNOWN_ANSWER, "unknown", false, true, latency, List.of(), 0,
                     List.of(), List.of(), List.of(),
                     retrieval("SKIP", "空问题，跳过检索", "rule", 0, List.of(), null, false, false,
-                            traceId, false, 1.0));
+                            traceId, false, 1.0, null));
         }
 
         RagQueryPlanner.Plan plan = plan(query);
@@ -232,10 +277,14 @@ public class RagAnswerService {
             return new RagAnswer(CHAT_ANSWER, "chat", false, true, latency, List.of(), 0,
                     List.of(), List.of(), List.of(),
                     retrieval("SKIP", plan.reason(), plan.source(), 0, plan.queries(), null, false,
-                            false, traceId, false, 1.0));
+                            false, traceId, false, 1.0, null));
         }
 
-        SearchOutcome outcome = searchLoop(query, plan, elderId, userId);
+        boolean sag2Active = useSag2(channel);
+        SearchOutcome outcome = sag2Active
+                ? searchLoopSag2(query, plan)
+                : searchLoop(query, plan, elderId, userId);
+        sag2Result = outcome.sag2();
         RagRetrievalValidator.Verdict verdict = outcome.verdict();
         boolean insufficient = outcome.hits().isEmpty()
                 || (verdict != null && verdict.action() == RagRetrievalValidator.Action.INSUFFICIENT);
@@ -261,7 +310,7 @@ public class RagAnswerService {
                     retrieval(decision, verdict == null ? "无检索结果" : issues(verdict), plan.source(),
                             outcome.attempts(), outcome.queries(), verdict,
                             !outcome.graph().empty(), outcome.duplicateAvoided(), traceId,
-                            true, verdict == null ? 1.0 : verdict.coverage()));
+                            true, verdict == null ? 1.0 : verdict.coverage(), sag2Result));
         }
 
         List<Map<String, Object>> hits = outcome.hits();
@@ -272,16 +321,18 @@ public class RagAnswerService {
         String draft;
         boolean fromLlm = false;
         boolean grounded;
+        AgentReasoningVerifier.Verdict reviewed = null;
+        LlmClientService.ChatResult generated = null;
         if (llmClient.isAvailable()) {
             try {
-                draft = generate(query, hits, graph);
+                generated = generate(query, hits, graph);
+                draft = clamp(generated.content() == null ? "" : generated.content().trim());
                 if (draft.isBlank()) {
                     // 模型返回空内容时不能把空答案交给用户，退回资料原文
                     throw new IllegalStateException("大模型返回空内容");
                 }
                 // 媒体命中的时间码与资产 ID 不进复核证据：时间码里的数字会让数字校验变宽松
-                AgentReasoningVerifier.Verdict reviewed =
-                        verifier.verify(question, verificationHits(hits), draft, null, null);
+                reviewed = verifier.verify(question, verificationHits(hits), draft, null, null);
                 if (reviewed != null && reviewed.revised() != null && !reviewed.revised().isBlank()) {
                     // 复核器只在「不新增数据」的前提下改写，采纳后仍带原溯源
                     draft = clamp(reviewed.revised().trim());
@@ -299,12 +350,30 @@ public class RagAnswerService {
             grounded = true;
         }
 
+        // SAG2 专项事实核对：多跳通道额外校验数字与证据一致性，不通过就丢掉生成稿
+        if (sag2Result != null && sag2FactChecker != null) {
+            Sag2FactChecker.FactReport fact =
+                    sag2FactChecker.report(question, sag2Result.evidences(), draft, reviewed);
+            if (!fact.grounded()) {
+                log.warn("SAG2 事实核对未通过，丢弃生成稿改用资料模板：issues={}", fact.issues());
+                draft = templateAnswer(hits);
+                grounded = true;
+                fromLlm = false;
+            }
+        }
+
         String answer = appendCitations(draft, citations);
         long latency = System.currentTimeMillis() - start;
         boolean sourced = citations.stream().anyMatch(item -> !text(item.get("chunkKey")).isEmpty());
         metrics.record(grounded, !citations.isEmpty(), sourced, fromLlm, latency);
         metrics.recordRetrieval(decision, outcome.attempts(), !graph.empty(),
                 graph.paths().size(), completePaths(graph));
+        int promptTokens = generated == null ? 0 : generated.promptTokens();
+        int completionTokens = generated == null ? 0 : generated.completionTokens();
+        long genLatencyMs = generated == null ? 0 : generated.latencyMs();
+        double costUnits = generated == null ? 0
+                : llmClient.costOf(promptTokens, completionTokens);
+        metrics.recordUsage(promptTokens, completionTokens, costUnits);
         traceStore.record(new RagTraceStore.Trace(traceId, "knowledge_ask", userId, elderId,
                 query, RagQueryPlanner.normalize(query), decision,
                 verdict == null ? "检索结果通过校验" : issues(verdict), plan.source(),
@@ -312,13 +381,73 @@ public class RagAnswerService {
                 validation(verdict), latency, hitDetails(hits),
                 verdict == null ? "" : verdict.decisionReason(),
                 verdict == null ? "" : verdict.reasonCode(),
-                false, verdict == null ? 1.0 : verdict.coverage()));
+                false, verdict == null ? 1.0 : verdict.coverage())
+                .withUsage(promptTokens, completionTokens, llmModel, genLatencyMs, costUnits));
         return new RagAnswer(answer, tier, fromLlm, grounded, latency, citations, hits.size(),
                 entities(hits, graph), relations(graph), paths(graph),
                 retrieval(decision, verdict == null ? "" : issues(verdict), plan.source(),
                         outcome.attempts(), outcome.queries(), verdict, !graph.empty(),
                         outcome.duplicateAvoided(), traceId,
-                        false, verdict == null ? 1.0 : verdict.coverage()));
+                        false, verdict == null ? 1.0 : verdict.coverage(), sag2Result));
+    }
+
+    /**
+     * SAG2 通道检索：一次 {@link Sag2Retrieval} 调用内部完成多跳，返回带 {@code sag2} 标记的命中。
+     * <p>检索器为空（兼容构造）时返回空结果，由调用方按「无命中」处理。</p>
+     */
+    private SearchOutcome searchLoopSag2(String query, RagQueryPlanner.Plan plan) {
+        if (sag2Retrieval == null) {
+            return new SearchOutcome(List.of(), GraphRetriever.Result.EMPTY, null, 0,
+                    List.of(), false, false, null);
+        }
+        Sag2Retrieval.Sag2SearchResult result = sag2Retrieval.retrieve(query, plan);
+        List<Map<String, Object>> hits = sag2Hits(result.evidences());
+        RagRetrievalValidator.Verdict verdict = evaluate(query, hits, GraphRetriever.Result.EMPTY, plan);
+        return new SearchOutcome(hits, GraphRetriever.Result.EMPTY, verdict, 0,
+                List.of(), false, false, result);
+    }
+
+    /** 通道选择：显式参数优先，缺省按 {@code care.sag2.channel}；auto 再看总开关 */
+    private boolean useSag2(String channel) {
+        String effective = (channel == null || channel.isBlank()) ? sag2Channel : channel;
+        return switch (effective.toLowerCase()) {
+            case "sag2" -> true;
+            case "auto" -> sag2Enabled;
+            default -> false;
+        };
+    }
+
+    /** 把 SAG2 证据映射回 {@link KnowledgeChunk} 命中，保持与向量通道同构的字段 */
+    private List<Map<String, Object>> sag2Hits(List<Sag2Retrieval.Sag2Evidence> evidences) {
+        Map<String, KnowledgeChunk> byKey = new LinkedHashMap<>();
+        for (KnowledgeChunk chunk : knowledge.library()) {
+            byKey.put(chunk.key(), chunk);
+        }
+        List<Map<String, Object>> hits = new ArrayList<>();
+        for (Sag2Retrieval.Sag2Evidence evidence : evidences) {
+            KnowledgeChunk chunk = byKey.get(evidence.hit().sourceId());
+            if (chunk == null) {
+                continue;
+            }
+            Map<String, Object> mapped = hit(chunk, evidence.score());
+            mapped.put("sag2", true);
+            mapped.put("sag2Round", evidence.round());
+            hits.add(mapped);
+        }
+        return hits;
+    }
+
+    /** SAG2 检索摘要：写入响应 retrieval，供灰度期对比通道表现 */
+    private Map<String, Object> sag2Summary(Sag2Retrieval.Sag2SearchResult sag2) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("rounds", sag2.rounds());
+        summary.put("jevDegraded", sag2.jevDegraded());
+        summary.put("expandedKeywords", sag2.expandedKeywords());
+        summary.put("evidenceCount", sag2.evidences().size());
+        summary.put("chunkCount", sag2.chunkCount());
+        summary.put("scale", sag2.scale());
+        summary.put("latencyMs", sag2.latencyMs());
+        return summary;
     }
 
     /** 规划失败不能拖垮问答：异常时回退为「检索原问题」 */
@@ -398,7 +527,7 @@ public class RagAnswerService {
             break;
         }
         return new SearchOutcome(hits, graph, verdict, attempts, List.copyOf(queries),
-                duplicateAvoided, precise);
+                duplicateAvoided, precise, null);
     }
 
     private RagRetrievalValidator.Verdict evaluate(String question, List<Map<String, Object>> hits,
@@ -718,8 +847,8 @@ public class RagAnswerService {
     }
 
     /** 结构化拼接：编号切片 + 来源/复核日期随正文一起进提示词；图谱关联只列链路标题 */
-    private String generate(String question, List<Map<String, Object>> hits,
-                            GraphRetriever.Result graph) {
+    private LlmClientService.ChatResult generate(String question, List<Map<String, Object>> hits,
+                                                  GraphRetriever.Result graph) {
         StringBuilder context = new StringBuilder();
         int index = 1;
         for (Map<String, Object> hit : hits) {
@@ -750,8 +879,8 @@ public class RagAnswerService {
                 "content", "参考资料（仅允许依据以下内容回答）：\n" + context
                         + (graphBlock.isEmpty() ? "" : "\n" + graphBlock + "\n")
                         + "\n用户问题：" + question));
-        String content = llmClient.chat(messages, List.of(), 0.0).content();
-        return clamp(content == null ? "" : content.trim());
+        // 返回完整结果而不只是文本：调用方需要 token 用量与生成耗时做成本/延迟归集
+        return llmClient.chat(messages, List.of(), 0.0);
     }
 
     /** 图谱关联块：只列「种子—关系—条目标题」，不把边本身当结论 */
@@ -940,7 +1069,8 @@ public class RagAnswerService {
     private Map<String, Object> retrieval(String decision, String reason, String source, int attempts,
                                           List<String> queries, RagRetrievalValidator.Verdict verdict,
                                           boolean graphUsed, boolean duplicateAvoided, String traceId,
-                                          boolean refused, double coverage) {
+                                          boolean refused, double coverage,
+                                          Sag2Retrieval.Sag2SearchResult sag2) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("decision", decision);
         data.put("reason", reason == null ? "" : reason);
@@ -960,6 +1090,10 @@ public class RagAnswerService {
         data.put("traceId", traceId);
         data.put("refused", refused);
         data.put("coverage", coverage);
+        data.put("channel", sag2 != null ? "sag2" : "vector");
+        if (sag2 != null) {
+            data.put("sag2", sag2Summary(sag2));
+        }
         return data;
     }
 
@@ -1146,7 +1280,8 @@ public class RagAnswerService {
     /** 一次问答的检索结果与校验结论 */
     private record SearchOutcome(List<Map<String, Object>> hits, GraphRetriever.Result graph,
                                  RagRetrievalValidator.Verdict verdict, int attempts,
-                                 List<String> queries, boolean duplicateAvoided, boolean precise) {
+                                 List<String> queries, boolean duplicateAvoided, boolean precise,
+                                 Sag2Retrieval.Sag2SearchResult sag2) {
     }
 
     /** RAG 答复与溯源结果 */

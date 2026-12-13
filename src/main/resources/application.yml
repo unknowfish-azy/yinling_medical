@@ -134,8 +134,14 @@ agent:
     # 轻量模型失败时回退主模型再试一次
     light-fallback-to-primary: ${AGENT_LLM_LIGHT_FALLBACK:true}
     timeout-seconds: ${AGENT_LLM_TIMEOUT:20}
+    # 轻量调用专用超时（秒）：短问改写、润色、结构化抽取走这里，留空则继承 timeout-seconds。
+    # 这些调用期望快速返回，收紧后一次卡顿更快失败并回退主模型/规则通道
+    light-timeout-seconds: ${AGENT_LLM_LIGHT_TIMEOUT:10}
     # 500 不足以容纳图谱增强的结构化 JSON（8 实体 + 12 关系），会被截断成非法 JSON
     max-tokens: ${AGENT_LLM_MAX_TOKENS:1200}
+    # 成本口径：每百万 token 的输入/输出单价，仅用于追踪归集，不影响推理行为；0 表示不计价
+    cost-per-million-input: ${AGENT_LLM_COST_PER_MILLION_INPUT:0}
+    cost-per-million-output: ${AGENT_LLM_COST_PER_MILLION_OUTPUT:0}
     # 向量模型：配置后知识库启用语义检索（OpenAI 兼容 /embeddings），留空则仅用关键词
     embedding-model: ${AGENT_LLM_EMBEDDING_MODEL:}
     # 备用端点：主端点失败时按顺序切换，全空则只走主端点（列表用 YAML 声明，不用环境变量）
@@ -329,7 +335,10 @@ care:
     max-tools-per-call: ${CARE_AGENT_MAX_TOOLS_PER_CALL:12}
     # 答复生成温度：越低越不容易自由发挥；0.2 在可读性与事实性之间取平衡
     llm:
+      # 事实性作答温度：结论必须挂在真实数据上，取低值抑制自由发挥
       answer-temperature: ${CARE_AGENT_LLM_ANSWER_TEMPERATURE:0.2}
+      # 规则通道结果润色温度：只改措辞不增结论，可略高于作答温度让表达更自然
+      polish-temperature: ${CARE_AGENT_LLM_POLISH_TEMPERATURE:0.3}
     # 数字人形象与唤醒配置：前端启动时读取，换社区/换形象只改这里
     persona:
       name: ${CARE_AGENT_PERSONA_NAME:小犀}
@@ -345,36 +354,37 @@ care:
       tts-speed: ${CARE_AGENT_PERSONA_TTS_SPEED:50}
       tts-pitch: ${CARE_AGENT_PERSONA_TTS_PITCH:50}
       tts-volume: ${CARE_AGENT_PERSONA_TTS_VOLUME:50}
-    # SAG2（Embedding-Free Multi-Hop Retrieval with BM25 and Decision Models）
-    # 默认关闭：channel=vector 保持现有向量通道；enabled=true 或 channel=sag2 时启用本地 BM25 通道
-    sag2:
-      enabled: ${CARE_SAG2_ENABLED:false}
-      channel: ${CARE_SAG2_CHANNEL:vector}   # vector / sag2 / auto
-      index-path: ${CARE_SAG2_INDEX_PATH:${user.dir}/src/main/resources/sag2/sag2.db}
-      top-n: ${CARE_SAG2_TOP_N:20}
-      max-rounds: ${CARE_SAG2_MAX_ROUNDS:3}
-      coverage-threshold: ${CARE_SAG2_COVERAGE_THRESHOLD:0.6}
-      top-k: ${CARE_SAG2_TOP_K:4}
-      jev:
-        model: ${CARE_SAG2_JEV_MODEL:${agent.llm.light-model}}
-        timeout-ms: ${CARE_SAG2_JEV_TIMEOUT_MS:1500}
-        degrade-on-failure: ${CARE_SAG2_JEV_DEGRADE_ON_FAILURE:true}
-      rank:
-        bm25-weight: ${CARE_SAG2_RANK_BM25_WEIGHT:1.0}
-        jev-weight: ${CARE_SAG2_RANK_JEV_WEIGHT:0.6}
-        lexicon-weight: ${CARE_SAG2_RANK_LEXICON_WEIGHT:0.3}
-        round-decay: ${CARE_SAG2_RANK_ROUND_DECAY:0.8}
-      # 自适应调优：按索引段落规模自动选择召回配额与跳数
-      adaptive:
-        enabled: ${CARE_SAG2_ADAPTIVE_ENABLED:true}
-        small-max-chunks: ${CARE_SAG2_ADAPTIVE_SMALL_MAX_CHUNKS:200}
-        medium-max-chunks: ${CARE_SAG2_ADAPTIVE_MEDIUM_MAX_CHUNKS:1000}
-        small-top-n: ${CARE_SAG2_ADAPTIVE_SMALL_TOP_N:10}
-        small-max-rounds: ${CARE_SAG2_ADAPTIVE_SMALL_MAX_ROUNDS:2}
-        medium-top-n: ${CARE_SAG2_ADAPTIVE_MEDIUM_TOP_N:20}
-        medium-max-rounds: ${CARE_SAG2_ADAPTIVE_MEDIUM_MAX_ROUNDS:3}
-        large-top-n: ${CARE_SAG2_ADAPTIVE_LARGE_TOP_N:30}
-        large-max-rounds: ${CARE_SAG2_ADAPTIVE_LARGE_MAX_ROUNDS:4}
+
+  # SAG2（Embedding-Free Multi-Hop Retrieval with BM25 and Decision Models）
+  # 默认关闭：channel=vector 保持现有向量通道；enabled=true 或 channel=sag2 时启用本地 BM25 通道
+  sag2:
+    enabled: ${CARE_SAG2_ENABLED:false}
+    channel: ${CARE_SAG2_CHANNEL:vector}   # vector / sag2 / auto
+    index-path: ${CARE_SAG2_INDEX_PATH:data/sag2/sag2.db}
+    top-n: ${CARE_SAG2_TOP_N:20}
+    max-rounds: ${CARE_SAG2_MAX_ROUNDS:3}
+    coverage-threshold: ${CARE_SAG2_COVERAGE_THRESHOLD:0.6}
+    top-k: ${CARE_SAG2_TOP_K:4}
+    jev:
+      model: ${CARE_SAG2_JEV_MODEL:${agent.llm.light-model}}
+      timeout-ms: ${CARE_SAG2_JEV_TIMEOUT_MS:1500}
+      degrade-on-failure: ${CARE_SAG2_JEV_DEGRADE_ON_FAILURE:true}
+    rank:
+      bm25-weight: ${CARE_SAG2_RANK_BM25_WEIGHT:1.0}
+      jev-weight: ${CARE_SAG2_RANK_JEV_WEIGHT:0.6}
+      lexicon-weight: ${CARE_SAG2_RANK_LEXICON_WEIGHT:0.3}
+      round-decay: ${CARE_SAG2_RANK_ROUND_DECAY:0.8}
+    # 自适应调优：按索引段落规模自动选择召回配额与跳数
+    adaptive:
+      enabled: ${CARE_SAG2_ADAPTIVE_ENABLED:true}
+      small-max-chunks: ${CARE_SAG2_ADAPTIVE_SMALL_MAX_CHUNKS:200}
+      medium-max-chunks: ${CARE_SAG2_ADAPTIVE_MEDIUM_MAX_CHUNKS:1000}
+      small-top-n: ${CARE_SAG2_ADAPTIVE_SMALL_TOP_N:10}
+      small-max-rounds: ${CARE_SAG2_ADAPTIVE_SMALL_MAX_ROUNDS:2}
+      medium-top-n: ${CARE_SAG2_ADAPTIVE_MEDIUM_TOP_N:20}
+      medium-max-rounds: ${CARE_SAG2_ADAPTIVE_MEDIUM_MAX_ROUNDS:3}
+      large-top-n: ${CARE_SAG2_ADAPTIVE_LARGE_TOP_N:30}
+      large-max-rounds: ${CARE_SAG2_ADAPTIVE_LARGE_MAX_ROUNDS:4}
 
 # 用药风险模型：离线训练产物路径（首次训练后自动生成，可随包发布）
 # 未训练或文件损坏时自动回退规则评分，不影响演示

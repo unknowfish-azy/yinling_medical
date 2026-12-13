@@ -333,7 +333,7 @@ public class RagQueryPlanner {
         return messages;
     }
 
-    static String normalize(String text) {
+    public static String normalize(String text) {
         if (text == null) {
             return "";
         }

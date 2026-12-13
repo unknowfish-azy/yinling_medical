@@ -64,8 +64,9 @@ public class RagTraceStore {
                             + "(request_id, scene, user_id, elder_id, question, normalized, decision, "
                             + "reason, source, attempt, queries_json, seeds_json, hit_titles_json, "
                             + "hit_details_json, validation_json, latency_ms, "
-                            + "decision_reason, reason_code) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                            + "decision_reason, reason_code, "
+                            + "prompt_tokens, completion_tokens, gen_model, gen_latency_ms, cost_units) "
+                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     trace.requestId(), trace.scene(), trace.userId(), trace.elderId(),
                     abbreviate(trace.question(), 500), abbreviate(trace.normalized(), 500),
                     trace.decision(), abbreviate(trace.reason(), 500), trace.source(),
@@ -73,7 +74,13 @@ public class RagTraceStore {
                     json(trace.hitTitles()), json(trace.hitDetails()), json(trace.validation()),
                     trace.latencyMs(),
                     decisionReasonEnabled ? abbreviate(trace.decisionReason(), 500) : "",
-                    decisionReasonEnabled ? abbreviate(trace.reasonCode(), 64) : "");
+                    decisionReasonEnabled ? abbreviate(trace.reasonCode(), 64) : "",
+                    // 未走大模型或用量解析失败时留空，避免把 0 当成真实用量参与聚合
+                    trace.promptTokens() > 0 ? trace.promptTokens() : null,
+                    trace.completionTokens() > 0 ? trace.completionTokens() : null,
+                    abbreviate(trace.genModel(), 64),
+                    trace.genLatencyMs() > 0 ? trace.genLatencyMs() : null,
+                    trace.costUnits() > 0 ? trace.costUnits() : null);
         } catch (Exception e) {
             if (warned.compareAndSet(false, true)) {
                 log.warn("检索轨迹写入失败（后续同类失败不再提示）：{}", e.getMessage());
@@ -152,7 +159,33 @@ public class RagTraceStore {
                         List<String> queries, List<String> seeds, List<String> hitTitles,
                         Map<String, Object> validation, long latencyMs,
                         List<Map<String, Object>> hitDetails,
-                        String decisionReason, String reasonCode, boolean refused, double coverage) {
+                        String decisionReason, String reasonCode, boolean refused, double coverage,
+                        int promptTokens, int completionTokens, String genModel,
+                        long genLatencyMs, double costUnits) {
+
+        /**
+         * 原口径构造：不带生成用量。检索轨迹先于成本归集存在，旧调用点与单测继续可用。
+         */
+        public Trace(String requestId, String scene, Long userId, Long elderId, String question,
+                     String normalized, String decision, String reason, String source, int attempt,
+                     List<String> queries, List<String> seeds, List<String> hitTitles,
+                     Map<String, Object> validation, long latencyMs,
+                     List<Map<String, Object>> hitDetails,
+                     String decisionReason, String reasonCode, boolean refused, double coverage) {
+            this(requestId, scene, userId, elderId, question, normalized, decision, reason, source,
+                    attempt, queries, seeds, hitTitles, validation, latencyMs, hitDetails,
+                    decisionReason, reasonCode, refused, coverage, 0, 0, "", 0, 0);
+        }
+
+        /** 补齐生成用量，返回一条新轨迹（轨迹本身不可变） */
+        public Trace withUsage(int promptTokens, int completionTokens, String genModel,
+                               long genLatencyMs, double costUnits) {
+            return new Trace(requestId, scene, userId, elderId, question, normalized, decision, reason,
+                    source, attempt, queries, seeds, hitTitles, validation, latencyMs, hitDetails,
+                    decisionReason, reasonCode, refused, coverage,
+                    promptTokens, completionTokens, genModel == null ? "" : genModel.trim(),
+                    genLatencyMs, costUnits);
+        }
 
         /** 兼容构造：不携带命中明细时按空处理 */
         public Trace(String requestId, String scene, Long userId, Long elderId, String question,

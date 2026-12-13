@@ -8,6 +8,7 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.DoubleAdder;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
@@ -53,6 +54,11 @@ public class RagMetrics {
     /** 多路召回指标：Multi-Query 与 HyDE 各自的使用次数 */
     private final LongAdder expansionCalls = new LongAdder();
     private final LongAdder hydeCalls = new LongAdder();
+
+    /** 生成用量：token 与成本（单价为 0 时成本恒为 0，只统计 token） */
+    private final LongAdder promptTokens = new LongAdder();
+    private final LongAdder completionTokens = new LongAdder();
+    private final DoubleAdder totalCostUnits = new DoubleAdder();
 
     /**
      * 一次问答用到了多路召回：规划器给出的改写词各跑一路（Multi-Query），或用假设答案补一路（HyDE）。
@@ -129,6 +135,19 @@ public class RagMetrics {
         invalidAttempts.increment();
     }
 
+    /**
+     * 一次生成调用的用量：token 与成本。未走大模型时传 0。
+     *
+     * @param costUnits 按配置单价估算的成本；单价未配置时为 0
+     */
+    public void recordUsage(int promptTokens, int completionTokens, double costUnits) {
+        this.promptTokens.add(Math.max(promptTokens, 0));
+        this.completionTokens.add(Math.max(completionTokens, 0));
+        if (costUnits > 0) {
+            totalCostUnits.add(costUnits);
+        }
+    }
+
     /** 最近一批调用的延迟分位数与均值 */
     public Map<String, Object> snapshot() {
         long total = answers.sum();
@@ -160,6 +179,13 @@ public class RagMetrics {
         data.put("sourceTraceRate", ratio(sourcedAnswers.sum(), total));
         data.put("expansionRate", ratio(expansionCalls.sum(), calls));
         data.put("hydeRate", ratio(hydeCalls.sum(), calls));
+        long llmTotal = llmAnswers.sum();
+        data.put("promptTokens", promptTokens.sum());
+        data.put("completionTokens", completionTokens.sum());
+        data.put("avgPromptTokens", llmTotal == 0 ? 0 : round(promptTokens.sum() / (double) llmTotal));
+        data.put("avgCompletionTokens", llmTotal == 0 ? 0 : round(completionTokens.sum() / (double) llmTotal));
+        data.put("totalCostUnits", round(totalCostUnits.sum()));
+        data.put("avgCostUnits", llmTotal == 0 ? 0 : round(totalCostUnits.sum() / llmTotal));
         return data;
     }
 

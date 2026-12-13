@@ -8,8 +8,11 @@ import com.example.ylysh.service.rag.KnowledgeVectorStore;
 import com.example.ylysh.service.rag.RagAnswerService;
 import com.example.ylysh.service.rag.RagMetrics;
 import com.example.ylysh.service.rag.RagTraceStore;
+import com.example.ylysh.service.rag.sag2.Sag2IndexBuilder;
+import com.example.ylysh.service.rag.sag2.Sag2Properties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -41,6 +44,14 @@ public class KnowledgeRagController {
     private final KnowledgeGraphStore graphStore;
     private final RagTraceStore traceStore;
 
+    /** SAG2 索引构建器；可选注入，仅用于状态接口暴露索引规模 */
+    @Autowired(required = false)
+    private Sag2IndexBuilder sag2IndexBuilder;
+
+    /** SAG2 配置；可选注入 */
+    @Autowired(required = false)
+    private Sag2Properties sag2Properties;
+
     /** 基于知识库作答，答案末尾附参考来源，响应带检索决策与图谱关联 */
     @PostMapping("/api/knowledge/ask")
     public Result<Map<String, Object>> ask(@RequestBody(required = false) Map<String, Object> body) {
@@ -51,8 +62,16 @@ public class KnowledgeRagController {
         if (question.length() > MAX_QUESTION_CHARS) {
             return Result.fail("问题最长 " + MAX_QUESTION_CHARS + " 字");
         }
+        Object channelValue = body == null ? null : body.get("channel");
+        String channel = channelValue == null ? null : String.valueOf(channelValue).trim();
+        if (channel != null && !channel.isEmpty() && !channel.matches("(?i)auto|sag2|vector")) {
+            return Result.fail("channel 仅支持 auto / sag2 / vector");
+        }
         Long userId = UserContext.getUserId();
-        RagAnswerService.RagAnswer answer = ragAnswerService.answer(question, null, userId);
+        // 未显式指定通道时走原 3 参接口（内部按配置默认），保持既有调用方式与测试桩不变
+        RagAnswerService.RagAnswer answer = (channel == null || channel.isBlank())
+                ? ragAnswerService.answer(question, null, userId)
+                : ragAnswerService.answer(question, null, userId, channel);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("answer", answer.answer());
         data.put("tier", answer.tier());
@@ -75,6 +94,22 @@ public class KnowledgeRagController {
         data.put("index", vectorStore.stats());
         data.put("graph", graphStore.stats());
         data.put("metrics", metrics.snapshot());
+        if (sag2Properties != null) {
+            Map<String, Object> sag2 = new LinkedHashMap<>();
+            sag2.put("enabled", sag2Properties.isEnabled());
+            sag2.put("channel", sag2Properties.getChannel());
+            sag2.put("indexPath", sag2Properties.getIndexPath());
+            sag2.put("topK", sag2Properties.getTopK());
+            sag2.put("adaptive", sag2Properties.getAdaptive().isEnabled());
+            if (sag2IndexBuilder != null) {
+                try {
+                    sag2.put("indexChunks", sag2IndexBuilder.count());
+                } catch (Exception e) {
+                    sag2.put("indexChunks", -1);
+                }
+            }
+            data.put("sag2", sag2);
+        }
         return Result.ok(data);
     }
 
