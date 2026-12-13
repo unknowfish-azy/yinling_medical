@@ -95,7 +95,8 @@ class AuthPathExclusionTest {
         for (String path : WebMvcConfig.PUBLIC_API_PATHS) {
             if (!path.startsWith("/api/events")) {
                 org.junit.jupiter.api.Assertions.assertTrue(
-                        path.endsWith("/login") || path.endsWith("/register"),
+                        path.endsWith("/login") || path.endsWith("/register")
+                                || path.endsWith("/demo-login"),
                         "非事件流的放行路径必须是具体动作：" + path);
             }
         }

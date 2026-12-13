@@ -196,6 +196,9 @@ try {
     $args = @()
     if ($env:JAVA_OPTS) { $args += ($env:JAVA_OPTS -split '\s+' | Where-Object { $_ }) }
     $args += @('-jar', $jarPath, "--spring.profiles.active=$profileName", "--server.port=$serverPort")
+    # 数据源凭据只从环境变量注入，避免 profile 文件里留空/硬编码
+    if ($env:DB_USERNAME) { $args += "--spring.datasource.username=$($env:DB_USERNAME)" }
+    if ($env:DB_PASSWORD) { $args += "--spring.datasource.password=$($env:DB_PASSWORD)" }
     $proc = Start-Process -FilePath $javaExe -ArgumentList $args -WorkingDirectory $root `
         -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru
     Set-Content -Path (Join-Path $logDir 'app.pid') -Value $proc.Id -Encoding ASCII

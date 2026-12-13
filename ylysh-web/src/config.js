@@ -10,8 +10,8 @@ export const USE_MOCK = false
  */
 export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE !== 'false'
 
-// 接口前缀。开发环境由 vite.config.js 的 proxy 把 /backend 转发到 http://localhost:8080，
-// 因此实际请求仍是 http://localhost:8080/api/medication-plan/list 等地址。
+// 接口前缀。开发环境由 vite.config.js 的 proxy 把 /backend 转发到 http://localhost:8081，
+// 因此实际请求仍是 http://localhost:8081/api/medication-plan/list 等地址。
 // 打包部署时若前后端同域，可保持为空字符串 ''；若跨域部署，改成后端的完整地址。
 export const API_BASE = '/backend'
 
