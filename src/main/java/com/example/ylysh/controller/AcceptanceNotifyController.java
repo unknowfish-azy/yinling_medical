@@ -31,7 +31,7 @@ public class AcceptanceNotifyController {
     public Result<AcceptanceNotify> create(@RequestBody CreateRequest request) {
         AcceptanceNotify entity = service.create(
                 request.getItemName(), request.getSubmitter(), request.getSubmitTime(),
-                request.getAttachments(), request.getDueAt());
+                request.getAttachments(), request.getDueAt(), request.getOperator());
         return Result.ok(entity);
     }
 
@@ -67,6 +67,8 @@ public class AcceptanceNotifyController {
         private String attachments;
         @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
         private LocalDateTime dueAt;
+        /** 操作人，用于审计留痕；缺省由服务记为 system */
+        private String operator;
     }
 
     @Data

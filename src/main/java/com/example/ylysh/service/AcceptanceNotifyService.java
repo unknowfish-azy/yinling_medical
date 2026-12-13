@@ -4,13 +4,16 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.config.FeishuAcceptanceProperties;
 import com.example.ylysh.entity.AcceptanceNotify;
+import com.example.ylysh.entity.AdminUser;
 import com.example.ylysh.mapper.AcceptanceNotifyMapper;
+import com.example.ylysh.mapper.AdminUserMapper;
 import com.example.ylysh.service.feishu.FeishuAcceptanceMessage;
 import com.example.ylysh.service.feishu.FeishuAcceptanceSender;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -29,29 +32,50 @@ public class AcceptanceNotifyService {
     /** 逾期重复提醒最小间隔 */
     private static final int OVERDUE_INTERVAL_HOURS = 24;
 
+    /** 无会话身份（定时任务）的审计人 */
+    private static final String SYSTEM_ACTOR = "system";
+
     private final AcceptanceNotifyMapper mapper;
     private final FeishuAcceptanceSender sender;
     private final FeishuAcceptanceProperties properties;
     private final AuditLogService auditLogService;
+    private final AdminUserMapper adminUserMapper;
 
     /**
      * 新建待验收任务并触发创建通知。
      */
     @Transactional
     public AcceptanceNotify create(String itemName, String submitter, LocalDateTime submitTime,
-                                   String attachments, LocalDateTime dueAt) {
+                                   String attachments, LocalDateTime dueAt, String operator) {
+        Long existed = mapper.selectCount(Wrappers.<AcceptanceNotify>lambdaQuery()
+                .eq(AcceptanceNotify::getItemName, itemName)
+                .eq(AcceptanceNotify::getSubmitter, submitter));
+        if (existed != null && existed > 0) {
+            throw new IllegalArgumentException("该提交人已存在同名待验收项：" + itemName);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
         AcceptanceNotify entity = new AcceptanceNotify();
         entity.setItemName(itemName);
         entity.setSubmitter(submitter);
-        entity.setSubmitTime(submitTime == null ? LocalDateTime.now() : submitTime);
-        entity.setAttachments(attachments);
+        entity.setSubmitterId(resolveSubmitterId(submitter));
+        entity.setSubmitTime(submitTime == null ? now : submitTime);
+        entity.setAttachments(attachments == null ? "" : attachments);
         entity.setStatus(AcceptanceNotify.STATUS_PENDING);
         entity.setEventType(AcceptanceNotify.EVENT_CREATED);
-        entity.setDueAt(dueAt);
+        entity.setDueAt(dueAt == null ? now : dueAt);
         entity.setDeliveryStatus(AcceptanceNotify.DELIVERY_PENDING);
         entity.setRetryCount(0);
-        entity.setCreatedAt(LocalDateTime.now());
-        entity.setUpdatedAt(LocalDateTime.now());
+        entity.setLastError("");
+        entity.setLastOverdueNotifyAt(entity.getSubmitTime());
+        // entry_url 为 NOT NULL：先占位，插入拿到自增 ID 后立即回填
+        entity.setEntryUrl("");
+        entity.setCreatedAt(now);
+        entity.setCreateBy(operator);
+        entity.setCreateTime(now);
+        entity.setUpdatedAt(now);
+        entity.setUpdateBy(operator);
+        entity.setUpdateTime(now);
         mapper.insert(entity);
 
         entity.setEntryUrl(buildEntryUrl(entity.getId()));
@@ -59,7 +83,7 @@ public class AcceptanceNotifyService {
 
         audit("acceptance.notify.create", entity.getId(),
                 "新建待验收任务：" + itemName + "，提交人：" + submitter);
-        deliver(entity, null);
+        deliver(entity, null, operator);
         return entity;
     }
 
@@ -75,11 +99,13 @@ public class AcceptanceNotifyService {
         entity.setStatus(newStatus);
         entity.setEventType(AcceptanceNotify.EVENT_STATUS_CHANGED);
         entity.setUpdatedAt(LocalDateTime.now());
+        entity.setUpdateBy(operator);
+        entity.setUpdateTime(LocalDateTime.now());
         mapper.updateById(entity);
         log.info("验收状态变更：id={} status={} operator={}", id, newStatus, operator);
         audit("acceptance.notify.status", id,
                 "验收状态变更：" + newStatus + "，操作人：" + operator);
-        deliver(entity, null);
+        deliver(entity, null, operator);
         return entity;
     }
 
@@ -105,11 +131,13 @@ public class AcceptanceNotifyService {
             entity.setEventType(AcceptanceNotify.EVENT_OVERDUE);
             entity.setLastOverdueNotifyAt(now);
             entity.setUpdatedAt(now);
+            entity.setUpdateBy(SYSTEM_ACTOR);
+            entity.setUpdateTime(now);
             // 持久化逾期事件与提醒时间，否则后续 deliver 的回写不会带上这两个字段
             mapper.updateById(entity);
             audit("acceptance.notify.overdue", entity.getId(),
                     "验收逾期提醒：" + entity.getItemName());
-            deliver(entity, null);
+            deliver(entity, null, SYSTEM_ACTOR);
             triggered++;
         }
         if (triggered > 0) {
@@ -130,7 +158,8 @@ public class AcceptanceNotifyService {
                 action, "acceptance_notify", targetId, detail);
     }
 
-    private void deliver(AcceptanceNotify entity, FeishuAcceptanceSender.SendResult createResult) {
+    private void deliver(AcceptanceNotify entity, FeishuAcceptanceSender.SendResult createResult,
+                         String operator) {
         FeishuAcceptanceSender.SendResult result = createResult == null
                 ? sender.send(toMessage(entity))
                 : createResult;
@@ -140,11 +169,31 @@ public class AcceptanceNotifyService {
         } else {
             entity.setDeliveryStatus(result.success()
                     ? AcceptanceNotify.DELIVERY_SENT : AcceptanceNotify.DELIVERY_FAILED);
-            entity.setLastError(result.success() ? null : result.error());
+            // last_error 为 NOT NULL：成功路径置空串而非 null
+            entity.setLastError(result.success() ? "" : result.error());
         }
         entity.setRetryCount(Math.max(entity.getRetryCount(), result.attempts()));
         entity.setUpdatedAt(LocalDateTime.now());
+        entity.setUpdateBy(operator);
+        entity.setUpdateTime(LocalDateTime.now());
         mapper.updateById(entity);
+    }
+
+    /**
+     * 由 submitter 解析提交人ID：先按 real_name/username 匹配 admin_user，
+     * 匹配不到返回 0（表示系统/未知）。
+     */
+    private Long resolveSubmitterId(String submitter) {
+        if (!StringUtils.hasText(submitter)) {
+            return 0L;
+        }
+        AdminUser user = adminUserMapper.selectOne(Wrappers.<AdminUser>lambdaQuery()
+                .eq(AdminUser::getRealName, submitter).last("LIMIT 1"));
+        if (user == null) {
+            user = adminUserMapper.selectOne(Wrappers.<AdminUser>lambdaQuery()
+                    .eq(AdminUser::getUsername, submitter).last("LIMIT 1"));
+        }
+        return user == null ? 0L : user.getId();
     }
 
     private FeishuAcceptanceMessage toMessage(AcceptanceNotify entity) {

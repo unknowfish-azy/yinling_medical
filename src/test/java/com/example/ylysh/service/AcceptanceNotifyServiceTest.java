@@ -2,7 +2,9 @@ package com.example.ylysh.service;
 
 import com.example.ylysh.config.FeishuAcceptanceProperties;
 import com.example.ylysh.entity.AcceptanceNotify;
+import com.example.ylysh.entity.AdminUser;
 import com.example.ylysh.mapper.AcceptanceNotifyMapper;
+import com.example.ylysh.mapper.AdminUserMapper;
 import com.example.ylysh.service.feishu.FeishuAcceptanceMessage;
 import com.example.ylysh.service.feishu.FeishuAcceptanceSender;
 import org.junit.jupiter.api.DisplayName;
@@ -33,6 +35,8 @@ class AcceptanceNotifyServiceTest {
     private FeishuAcceptanceSender sender;
     @Mock
     private AuditLogService auditLogService;
+    @Mock
+    private AdminUserMapper adminUserMapper;
     @Spy
     private FeishuAcceptanceProperties properties = new FeishuAcceptanceProperties();
     @InjectMocks
@@ -49,6 +53,9 @@ class AcceptanceNotifyServiceTest {
         entity.setDueAt(LocalDateTime.of(2026, 12, 7, 18, 0));
         entity.setDeliveryStatus(AcceptanceNotify.DELIVERY_PENDING);
         entity.setRetryCount(0);
+        entity.setAttachments("");
+        entity.setLastError("");
+        entity.setSubmitterId(0L);
         entity.setLastOverdueNotifyAt(lastOverdue);
         return entity;
     }
@@ -56,6 +63,11 @@ class AcceptanceNotifyServiceTest {
     @Test
     @DisplayName("新建待验收任务：触发 CREATED 通知，入口链接带任务ID")
     void shouldNotifyOnCreate() {
+        when(mapper.selectCount(any())).thenReturn(0L);
+        AdminUser submitter = new AdminUser();
+        submitter.setId(7L);
+        submitter.setRealName("AI 技术负责人");
+        when(adminUserMapper.selectOne(any())).thenReturn(submitter);
         when(mapper.insert(any(AcceptanceNotify.class))).thenAnswer(invocation -> {
             invocation.getArgument(0, AcceptanceNotify.class).setId(1L);
             return 1;
@@ -65,13 +77,32 @@ class AcceptanceNotifyServiceTest {
                 .thenReturn(FeishuAcceptanceSender.SendResult.sent(1));
 
         AcceptanceNotify result = service.create("任务12-14 提醒响应预测基线", "AI 技术负责人",
-                LocalDateTime.of(2026, 12, 8, 18, 0), "验收申请单", LocalDateTime.of(2026, 12, 10, 18, 0));
+                LocalDateTime.of(2026, 12, 8, 18, 0), "验收申请单", LocalDateTime.of(2026, 12, 10, 18, 0),
+                "张三");
 
         ArgumentCaptor<FeishuAcceptanceMessage> captor = ArgumentCaptor.forClass(FeishuAcceptanceMessage.class);
         verify(sender, times(1)).send(captor.capture());
         assertEquals(AcceptanceNotify.EVENT_CREATED, captor.getValue().eventType());
         assertEquals("http://localhost:8080/acceptance/1", result.getEntryUrl());
         assertEquals(AcceptanceNotify.DELIVERY_SENT, result.getDeliveryStatus());
+        assertEquals(7L, result.getSubmitterId());
+        assertEquals("张三", result.getCreateBy());
+        assertEquals("张三", result.getUpdateBy());
+        assertNotNull(result.getCreateTime());
+        assertNotNull(result.getUpdateTime());
+    }
+
+    @Test
+    @DisplayName("重复待验收项：同一提交人同名任务直接拒绝，避免唯一键冲突")
+    void shouldRejectDuplicateItem() {
+        when(mapper.selectCount(any())).thenReturn(1L);
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> service.create("任务12-14 提醒响应预测基线", "AI 技术负责人",
+                        LocalDateTime.of(2026, 12, 8, 18, 0), "验收申请单",
+                        LocalDateTime.of(2026, 12, 10, 18, 0), "张三"));
+        assertTrue(ex.getMessage().contains("同名待验收项"));
+        verify(mapper, never()).insert(any(AcceptanceNotify.class));
     }
 
     @Test
@@ -122,6 +153,8 @@ class AcceptanceNotifyServiceTest {
     @Test
     @DisplayName("渠道未启用：落库为跳过，不误判为已发送")
     void shouldMarkSkippedWhenChannelDisabled() {
+        when(mapper.selectCount(any())).thenReturn(0L);
+        when(adminUserMapper.selectOne(any())).thenReturn(null);
         when(mapper.insert(any(AcceptanceNotify.class))).thenAnswer(invocation -> {
             invocation.getArgument(0, AcceptanceNotify.class).setId(1L);
             return 1;
@@ -131,9 +164,11 @@ class AcceptanceNotifyServiceTest {
                 .thenReturn(FeishuAcceptanceSender.SendResult.skipped("feishu disabled"));
 
         AcceptanceNotify result = service.create("任务12-14 提醒响应预测基线", "AI 技术负责人",
-                LocalDateTime.of(2026, 12, 8, 18, 0), "验收申请单", LocalDateTime.of(2026, 12, 10, 18, 0));
+                LocalDateTime.of(2026, 12, 8, 18, 0), "验收申请单", LocalDateTime.of(2026, 12, 10, 18, 0),
+                "张三");
 
         assertEquals(AcceptanceNotify.DELIVERY_SKIPPED, result.getDeliveryStatus());
         assertEquals("feishu disabled", result.getLastError());
+        assertEquals(0L, result.getSubmitterId());
     }
 }

@@ -45,6 +45,9 @@ public class AcceptanceNotify {
     /** 提交人 */
     private String submitter;
 
+    /** 提交人ID，来源 submitter，0 表示系统/未知 */
+    private Long submitterId;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime submitTime;
 
@@ -82,4 +85,18 @@ public class AcceptanceNotify {
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updatedAt;
+
+    /** 创建人 */
+    private String createBy;
+
+    /** 更新人 */
+    private String updateBy;
+
+    /** 创建时间（标准审计字段） */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime createTime;
+
+    /** 更新时间（标准审计字段） */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime updateTime;
 }
