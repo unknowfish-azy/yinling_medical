@@ -2882,7 +2882,7 @@ onBeforeUnmount(() => {
 
 .role-chip:hover,
 .role-chip.active {
-  color: var(--page-primary);
+  color: var(--page-ink, var(--page-primary));
 }
 
 .role-desc {
@@ -2946,7 +2946,7 @@ onBeforeUnmount(() => {
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 11px;
-  color: var(--page-primary);
+  color: var(--page-ink, var(--page-primary));
   background: var(--page-accent-soft);
 }
 
@@ -3007,7 +3007,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   border: 1px solid var(--page-accent-border);
   background: #ffffff;
-  color: var(--page-primary);
+  color: var(--page-ink, var(--page-primary));
   font-size: 12px;
   cursor: pointer;
   box-shadow: 0 8px 20px -8px var(--page-accent-border);
@@ -3065,7 +3065,7 @@ onBeforeUnmount(() => {
 .suggestion {
   border-color: var(--page-accent-border);
   background: var(--page-accent-soft);
-  color: var(--page-primary);
+  color: var(--page-ink, var(--page-primary));
 }
 
 .suggestion:hover {
@@ -3135,7 +3135,7 @@ onBeforeUnmount(() => {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--page-primary);
+  color: var(--page-ink, var(--page-primary));
   background: var(--page-accent-soft);
 }
 
@@ -3163,7 +3163,7 @@ onBeforeUnmount(() => {
 
 .alert-filter-chip.active {
   font-weight: 600;
-  color: var(--page-primary);
+  color: var(--page-ink, var(--page-primary));
   border-color: var(--page-accent-border);
   background: var(--page-accent-soft);
 }

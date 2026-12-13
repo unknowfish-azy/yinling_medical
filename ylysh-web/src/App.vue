@@ -106,6 +106,10 @@ const themeVars = computed(() => {
     '--page-glow-b': theme.glowB,
     '--page-primary': theme.primary,
     '--page-primary-dark': theme.primaryDark,
+    // 主色当「文字」用时（侧栏提示、卡片强调、链接文案）深色外观对比度只有 3.2~4.1:1，
+    // 这里单独给一个仅用于文字的提亮色；按钮/开关等底色仍用 --page-accent / --page-primary，
+    // 避免提亮后白字压在上面对比度反而不够。
+    '--page-ink': isDark.value ? mix(theme.primary, '#ffffff', 0.5) : theme.primary,
     // 可点击卡片悬停时的整块光晕，也跟着页面主色走
     '--glow-primary': `0 0 0 1px ${theme.accentBorder}, 0 14px 34px -14px ${theme.accentBorder}`,
     // 让 Element Plus 的主色也跟着页面走：按钮、标签、开关、分页不再整站同色
@@ -4068,8 +4072,9 @@ body.ios-dark .sheet-check {
   background: rgba(10, 132, 255, 0.2);
 }
 
+/* 折叠箭头是「可展开」的唯一可见提示，按 WCAG 1.4.11 图形需 ≥3:1，0.3 仅 2.41:1 */
 body.ios-dark .sheet-chevron {
-  color: rgba(235, 235, 245, 0.3);
+  color: rgba(235, 235, 245, 0.5);
 }
 
 body.ios-dark .route-progress {

@@ -1039,7 +1039,8 @@ body.ios-family .el-message-fade-enter-active {
 body.ios-family.ios-dark {
   --ios-label: #f2f2f7;
   --ios-label-2: rgba(235, 235, 245, 0.62);
-  --ios-label-3: rgba(235, 235, 245, 0.3);
+  /* 占位符专用档：0.3 时对比度仅 2.41:1，低于 WCAG AA 4.5:1，提到 0.55（5.43:1） */
+  --ios-label-3: rgba(235, 235, 245, 0.55);
   --ios-separator: rgba(84, 84, 88, 0.58);
   --ios-separator-strong: rgba(84, 84, 88, 0.8);
   --ios-fill: rgba(120, 120, 128, 0.26);
@@ -1122,8 +1123,9 @@ body.ios-family.ios-dark .el-table .el-table__row--striped:hover > td.el-table__
   background: rgba(10, 132, 255, 0.16);
 }
 
+/* 空态属于真实文本，需达 AA 4.5:1；统一走次文本档（6.26:1） */
 body.ios-family.ios-dark .el-table__empty-text {
-  color: rgba(235, 235, 245, 0.45);
+  color: var(--ios-label-2);
 }
 
 /* Element 空态插画在大面积深色下会透出浅色底，统一压回深色 */

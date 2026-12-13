@@ -424,7 +424,7 @@ onBeforeUnmount(() => {
 }
 
 .ctx-more:hover {
-  color: var(--page-accent, #0d9488);
+  color: var(--page-ink, var(--page-accent, #0d9488));
 }
 
 .plan-list {
@@ -453,7 +453,7 @@ onBeforeUnmount(() => {
   min-width: 42px;
   font-size: 12px;
   font-weight: 650;
-  color: var(--page-primary, #0d9488);
+  color: var(--page-ink, var(--page-primary, #0d9488));
   font-variant-numeric: tabular-nums;
 }
 
@@ -560,7 +560,7 @@ onBeforeUnmount(() => {
 }
 
 .quick-btn:hover {
-  color: var(--page-primary, #0f766e);
+  color: var(--page-ink, var(--page-primary, #0f766e));
   background: var(--app-surface, #fffdf8);
   border-color: var(--page-accent-border, rgba(15, 118, 110, 0.28));
 }
@@ -618,7 +618,7 @@ onBeforeUnmount(() => {
 
 .trend-day.today {
   font-weight: 700;
-  color: var(--page-primary, #0f766e);
+  color: var(--page-ink, var(--page-primary, #0f766e));
 }
 
 .trend-summary {
