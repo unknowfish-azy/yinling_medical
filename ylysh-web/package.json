@@ -8,6 +8,7 @@
     "build": "vite build && node scripts/sync-dist.mjs",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:e2e": "node e2e/smoke.mjs",
     "test:scroll": "node scripts/review-scroll-check.mjs",
     "channel-index:build": "node scripts/build-channel-index.mjs",
     "channel-index:verify": "node scripts/verify-channel-index.mjs",
