@@ -139,6 +139,13 @@ agent:
     light-timeout-seconds: ${AGENT_LLM_LIGHT_TIMEOUT:10}
     # 500 不足以容纳图谱增强的结构化 JSON（8 实体 + 12 关系），会被截断成非法 JSON
     max-tokens: ${AGENT_LLM_MAX_TOKENS:1200}
+    # 核采样：收紧长尾，减少「跑题式」补全；温度为 0 的抽取类调用不受影响。0 表示不下发
+    top-p: ${AGENT_LLM_TOP_P:0.9}
+    # 重复惩罚：缓解长回复绕圈复读。非 OpenAI 标准参数，云端网关可能不识别，默认关闭；
+    # 本地 llama.cpp / vLLM 通道可设 1.15（已验证值）
+    repetition-penalty: ${AGENT_LLM_REPETITION_PENALTY:0}
+    # 存在惩罚：鼓励覆盖新话题，默认关闭避免影响事实类作答
+    presence-penalty: ${AGENT_LLM_PRESENCE_PENALTY:0}
     # 成本口径：每百万 token 的输入/输出单价，仅用于追踪归集，不影响推理行为；0 表示不计价
     cost-per-million-input: ${AGENT_LLM_COST_PER_MILLION_INPUT:0}
     cost-per-million-output: ${AGENT_LLM_COST_PER_MILLION_OUTPUT:0}
@@ -315,6 +322,9 @@ care:
         max-calls: ${CARE_RAG_GRAPH_ENRICH_MAX_CALLS:48}
         # 灰度比例：按 chunk_key 稳定哈希分桶，0=不增强，100=全量；变化会触发全量重抽
         gray-percent: ${CARE_RAG_GRAPH_ENRICH_GRAY_PERCENT:0}
+      # 【G5】检索期分桶：按 userId 稳定哈希决定本次请求是否走图通道，0=关闭，100=全量
+      # 与 enrich.gray-percent 是两套独立分桶，互不影响；管理端调试与离线评测不受此开关限制
+      retrieval-gray-percent: ${CARE_RAG_GRAPH_RETRIEVAL_GRAY_PERCENT:0}
     agentic:
       # 自主检索总开关：关闭后 planner/validator 使用 disabled 实现
       enabled: ${CARE_RAG_AGENTIC_ENABLED:true}

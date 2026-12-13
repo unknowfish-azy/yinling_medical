@@ -132,20 +132,30 @@ public class LlmGraphEnricher {
 
     /**
      * 对单个切片做增强抽取，返回需要追加的节点与边；失败返回空结果。
+     * <p>需要统计 Token 与成本的调用方请改用 {@link #enrichWithUsage}，避免用量信息被丢弃。
      */
     public KnowledgeGraphExtractor.Extraction enrich(KnowledgeChunk chunk, KnowledgeLexicon lexicon) {
+        return enrichWithUsage(chunk, lexicon).extraction();
+    }
+
+    /**
+     * 增强抽取并带回本次调用的用量（token、耗时、估算成本），供构建层累计成本观测。
+     * <p>失败、超时与不可用同样返回空结果，用量为零，不阻断图谱构建。
+     */
+    public EnrichOutcome enrichWithUsage(KnowledgeChunk chunk, KnowledgeLexicon lexicon) {
         if (chunk == null || !available()) {
-            return KnowledgeGraphExtractor.Extraction.empty();
+            return EnrichOutcome.empty();
         }
         String content = chunk.content() == null ? "" : chunk.content();
         if (content.length() < 20) {
-            return KnowledgeGraphExtractor.Extraction.empty();
+            return EnrichOutcome.empty();
         }
         try {
             List<Map<String, Object>> messages = new ArrayList<>();
             messages.add(Map.of("role", "system", "content", PROMPT));
             messages.add(Map.of("role", "user", "content", "原文：\n" + content));
-            String reply = llmClient.chat(messages, List.of(), 0.0, true).content();
+            LlmClientService.ChatResult response = llmClient.chat(messages, List.of(), 0.0, true);
+            String reply = response == null ? "" : response.content();
             JsonNode root = objectMapper.readTree(reply == null ? "" : reply);
             String chunkNodeKey = KnowledgeGraphNode.CHUNK_PREFIX + chunk.key();
             String contentHash = KnowledgeGraphEdge.md5(chunk.text());
@@ -218,10 +228,55 @@ public class LlmGraphEnricher {
                         position + evidence.length(), contentHash, props));
                 relationCount++;
             }
-            return new KnowledgeGraphExtractor.Extraction(nodes, edges, Map.of());
+            return new EnrichOutcome(
+                    new KnowledgeGraphExtractor.Extraction(nodes, edges, Map.of()), usageOf(response));
         } catch (Exception e) {
             log.debug("切片「{}」的模型增强抽取失败，按规则抽取结果继续：{}", chunk.key(), e.getMessage());
-            return KnowledgeGraphExtractor.Extraction.empty();
+            return EnrichOutcome.empty();
+        }
+    }
+
+    /** 从模型响应换算用量：token 为负按 0 处理，成本按配置单价估算（未配置时为 0） */
+    private Usage usageOf(LlmClientService.ChatResult response) {
+        if (response == null) {
+            return Usage.none();
+        }
+        int promptTokens = Math.max(0, response.promptTokens());
+        int completionTokens = Math.max(0, response.completionTokens());
+        return new Usage(promptTokens, completionTokens, Math.max(0, response.latencyMs()),
+                costOf(promptTokens, completionTokens));
+    }
+
+    private double costOf(int promptTokens, int completionTokens) {
+        try {
+            return llmClient.costOf(promptTokens, completionTokens);
+        } catch (Exception e) {
+            // 单价未配置或客户端不支持计价时只统计 token，不影响增强结果
+            return 0;
+        }
+    }
+
+    /**
+     * 单次增强调用的用量：输入/输出 token、模型耗时与估算成本。
+     * <p>成本口径与 {@link LlmClientService#costOf(int, int)} 一致（每百万 token 单价），
+     * 单价为 0 时成本为 0，只保留 token 统计。
+     */
+    public record Usage(int promptTokens, int completionTokens, long latencyMs, double cost) {
+
+        public static Usage none() {
+            return new Usage(0, 0, 0, 0);
+        }
+
+        public int tokens() {
+            return promptTokens + completionTokens;
+        }
+    }
+
+    /** 增强结果与用量的组合：构建层据此累计 Token 与成本，失败时为空结果 + 零用量 */
+    public record EnrichOutcome(KnowledgeGraphExtractor.Extraction extraction, Usage usage) {
+
+        public static EnrichOutcome empty() {
+            return new EnrichOutcome(KnowledgeGraphExtractor.Extraction.empty(), Usage.none());
         }
     }
 }

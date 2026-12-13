@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -141,7 +142,7 @@ class RagAnswerGraphTest {
         acceptPlan("华法林牙龈出血怎么办");
         stubKeyword(List.of(hit("抗凝药出血时怎么办",
                 "华法林牙龈出血要先观察出血量，必要时就医。", false)));
-        when(graphRetriever.search(anyString(), anyInt())).thenReturn(graphResult("阿司匹林与胃出血"));
+        when(graphRetriever.search(anyString(), anyInt(), (Long) any())).thenReturn(graphResult("阿司匹林与胃出血"));
         stubAccept();
         when(llmClient.isAvailable()).thenReturn(true);
         when(llmClient.chat(anyList(), anyList(), anyDouble()))
@@ -169,12 +170,28 @@ class RagAnswerGraphTest {
     }
 
     @Test
+    @DisplayName("G5：生产入口把 userId 传给图谱分桶，未命中灰度时图谱不参与")
+    void graphSearchPropagatesUserIdForGrayBucket() {
+        acceptPlan("华法林出血怎么办");
+        stubKeyword(List.of(hit("抗凝药出血时怎么办",
+                "华法林牙龈出血要先观察出血量，必要时就医。", true)));
+        when(graphRetriever.search(anyString(), anyInt(), eq(42L)))
+                .thenReturn(GraphRetriever.Result.EMPTY);
+        stubAccept();
+        when(llmClient.isAvailable()).thenReturn(false);
+
+        service.answer("华法林出血怎么办", 7L, 42L);
+
+        verify(graphRetriever).search(eq("华法林出血怎么办"), anyInt(), eq(42L));
+    }
+
+    @Test
     @DisplayName("改写重试：改写词相同视为重复，只重试一次并标记 duplicateAvoided")
     void rewriteRetriesOnlyOnceAndAvoidsDuplicate() {
         acceptPlan("华法林出血怎么办");
         stubKeyword(List.of(hit("抗凝药出血时怎么办",
                 "华法林牙龈出血要先观察出血量，必要时就医。", true)));
-        when(graphRetriever.search(anyString(), anyInt())).thenReturn(GraphRetriever.Result.EMPTY);
+        when(graphRetriever.search(anyString(), anyInt(), (Long) any())).thenReturn(GraphRetriever.Result.EMPTY);
         RagRetrievalValidator.Verdict rewrite = new RagRetrievalValidator.Verdict(
                 RagRetrievalValidator.Action.REWRITE,
                 new RagRetrievalValidator.Metrics(0.2, 0.3, 0.8),
@@ -197,7 +214,7 @@ class RagAnswerGraphTest {
     void insufficientRecordsTraceWithoutGeneration() {
         acceptPlan("怎么给猫剪指甲");
         stubKeyword(List.of());
-        when(graphRetriever.search(anyString(), anyInt())).thenReturn(GraphRetriever.Result.EMPTY);
+        when(graphRetriever.search(anyString(), anyInt(), (Long) any())).thenReturn(GraphRetriever.Result.EMPTY);
         when(validator.evaluate(anyString(), anyList(), any(), any())).thenReturn(
                 new RagRetrievalValidator.Verdict(RagRetrievalValidator.Action.INSUFFICIENT,
                         new RagRetrievalValidator.Metrics(0, 0, 0),
@@ -221,7 +238,7 @@ class RagAnswerGraphTest {
         when(planner.plan(anyString())).thenThrow(new IllegalStateException("planner down"));
         stubKeyword(List.of(hit("抗凝药出血时怎么办",
                 "华法林牙龈出血要先观察出血量，必要时就医。", true)));
-        when(graphRetriever.search(anyString(), anyInt())).thenReturn(GraphRetriever.Result.EMPTY);
+        when(graphRetriever.search(anyString(), anyInt(), (Long) any())).thenReturn(GraphRetriever.Result.EMPTY);
         stubAccept();
         when(llmClient.isAvailable()).thenReturn(false);
 

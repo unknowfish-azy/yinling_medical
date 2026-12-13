@@ -67,6 +67,25 @@ public class LlmProperties {
 
     private int maxTokens = 500;
 
+    /**
+     * 核采样阈值 top_p：只保留累计概率前 topP 的候选词，收紧长尾、减少「跑题式」补全。
+     * <p>
+     * 0 表示请求体不带该字段（沿用服务端默认），避免个别网关不识别导致 400。
+     * 温度为 0 时该参数不生效，因此不影响结构化抽取类调用。
+     */
+    private double topP = 0;
+
+    /**
+     * 重复惩罚：大于 1 抑制复读，缓解长回复绕圈、同一句话换着说。
+     * <p>
+     * 0 表示不发送。该字段不是 OpenAI 标准参数，只有 llama.cpp / vLLM 等兼容层支持，
+     * 云端网关不识别时请保持 0，否则可能整次调用被拒。
+     */
+    private double repetitionPenalty = 0;
+
+    /** 存在惩罚：大于 0 鼓励覆盖新话题；0 表示不发送（OpenAI 标准参数） */
+    private double presencePenalty = 0;
+
     /** 向量模型，留空则知识库只用关键词检索 */
     private String embeddingModel = "";
 

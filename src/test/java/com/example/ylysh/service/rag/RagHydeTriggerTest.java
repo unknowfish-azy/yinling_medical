@@ -57,7 +57,7 @@ class RagHydeTriggerTest {
         when(validator.evaluate(anyString(), anyList(), any(), any())).thenReturn(
                 new RagRetrievalValidator.Verdict(RagRetrievalValidator.Action.ACCEPT,
                         new RagRetrievalValidator.Metrics(0.9, 0.8, 1.0), List.of(), "", "rule"));
-        when(graph.search(anyString(), anyInt())).thenReturn(GraphRetriever.Result.EMPTY);
+        when(graph.search(anyString(), anyInt(), (Long) any())).thenReturn(GraphRetriever.Result.EMPTY);
         when(vectorStore.ready()).thenReturn(false);
     }
 

@@ -204,7 +204,7 @@ class KnowledgeGraphStoreTest {
         KnowledgeGraphStore store = newStore();
         enableEnrich(store);
         when(enricher.available()).thenReturn(true);
-        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(LlmGraphEnricher.EnrichOutcome.empty());
         org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichMaxCalls", 1);
         org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichConcurrency", 2);
 
@@ -213,7 +213,7 @@ class KnowledgeGraphStoreTest {
                 chunk("B", "内容二，句中不含词表实体。"),
                 chunk("C", "内容三，句中不含词表实体。")));
 
-        verify(enricher, times(1)).enrich(any(), any());
+        verify(enricher, times(1)).enrichWithUsage(any(), any());
         Map<String, Object> enrich = (Map<String, Object>) store.stats().get("enrich");
         assertEquals(3, enrich.get("candidates"));
         assertEquals(1, enrich.get("called"));
@@ -241,15 +241,57 @@ class KnowledgeGraphStoreTest {
     }
 
     @Test
+    @DisplayName("G4 成本观测：增强 token 与成本计入本次构建与累计统计")
+    @SuppressWarnings("unchecked")
+    void enrichUsageIsExposedInStats() {
+        KnowledgeGraphStore store = newStore();
+        enableEnrich(store);
+        when(enricher.available()).thenReturn(true);
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(new LlmGraphEnricher.EnrichOutcome(
+                KnowledgeGraphExtractor.Extraction.empty(),
+                new LlmGraphEnricher.Usage(120, 30, 88, 0.5)));
+
+        store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
+
+        Map<String, Object> enrich = (Map<String, Object>) store.stats().get("enrich");
+        assertEquals(120, enrich.get("promptTokens"));
+        assertEquals(30, enrich.get("completionTokens"));
+        assertEquals(150, enrich.get("tokens"));
+        assertEquals(88L, enrich.get("usageLatencyMs"));
+        assertEquals(0.5, ((Number) enrich.get("cost")).doubleValue(), 1e-9);
+        Map<String, Object> total = (Map<String, Object>) store.stats().get("enrichTotal");
+        assertEquals(120L, total.get("promptTokens"));
+        assertEquals(30L, total.get("completionTokens"));
+        assertEquals(150L, total.get("tokens"));
+        assertEquals(0.5, ((Number) total.get("cost")).doubleValue(), 1e-9);
+    }
+
+    @Test
+    @DisplayName("G4 成本观测：增强失败不计入 token 与成本")
+    @SuppressWarnings("unchecked")
+    void enrichFailureDoesNotAccumulateUsage() {
+        KnowledgeGraphStore store = newStore();
+        enableEnrich(store);
+        when(enricher.available()).thenReturn(true);
+        when(enricher.enrichWithUsage(any(), any())).thenThrow(new RuntimeException("模型异常"));
+
+        store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
+
+        Map<String, Object> total = (Map<String, Object>) store.stats().get("enrichTotal");
+        assertEquals(0L, total.get("tokens"));
+        assertEquals(0.0, ((Number) total.get("cost")).doubleValue(), 1e-9);
+    }
+
+    @Test
     @DisplayName("D6 超时：单切片超时不阻断构建，超时数可在 stats 查看")
     @SuppressWarnings("unchecked")
     void enrichTimeoutDoesNotBlockBuild() {
         KnowledgeGraphStore store = newStore();
         enableEnrich(store);
         when(enricher.available()).thenReturn(true);
-        when(enricher.enrich(any(), any())).thenAnswer(invocation -> {
+        when(enricher.enrichWithUsage(any(), any())).thenAnswer(invocation -> {
             Thread.sleep(3000);
-            return KnowledgeGraphExtractor.Extraction.empty();
+            return LlmGraphEnricher.EnrichOutcome.empty();
         });
         org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichTimeoutSeconds", 1);
         org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichConcurrency", 1);
@@ -279,8 +321,9 @@ class KnowledgeGraphStoreTest {
         KnowledgeGraphEdge dangling = new KnowledgeGraphEdge("entity:模型实体", "entity:不存在",
                 KnowledgeGraphEdge.CO_OCCURS, KnowledgeGraphEdge.weightOf(KnowledgeGraphEdge.CO_OCCURS),
                 "A", "内容二，句中不含词表实体。", 0, 12, "", Map.of("source", "llm"));
-        when(enricher.enrich(any(), any())).thenReturn(new KnowledgeGraphExtractor.Extraction(
-                List.of(llmNode), List.of(dangling), Map.of()));
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(new LlmGraphEnricher.EnrichOutcome(
+                new KnowledgeGraphExtractor.Extraction(List.of(llmNode), List.of(dangling), Map.of()),
+                LlmGraphEnricher.Usage.none()));
 
         // 正文变更才会重抽，标题不变便于对比节点数
         store.rebuild(List.of(chunk("A", "内容二，句中不含词表实体。")));
@@ -307,8 +350,9 @@ class KnowledgeGraphStoreTest {
                 KnowledgeGraphNode.CHUNK_PREFIX + "A", KnowledgeGraphEdge.MENTIONS,
                 KnowledgeGraphEdge.W_MENTIONS, "A", "内容二，句中不含词表实体。", 0, 12, "",
                 Map.of("source", "llm"));
-        when(enricher.enrich(any(), any())).thenReturn(new KnowledgeGraphExtractor.Extraction(
-                List.of(llmNode), List.of(valid), Map.of()));
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(new LlmGraphEnricher.EnrichOutcome(
+                new KnowledgeGraphExtractor.Extraction(List.of(llmNode), List.of(valid), Map.of()),
+                LlmGraphEnricher.Usage.none()));
 
         store.rebuild(List.of(chunk("A", "内容二，句中不含词表实体。")));
 
@@ -337,8 +381,9 @@ class KnowledgeGraphStoreTest {
         KnowledgeGraphEdge dangling = new KnowledgeGraphEdge("entity:模型实体", "entity:不存在",
                 KnowledgeGraphEdge.CO_OCCURS, KnowledgeGraphEdge.weightOf(KnowledgeGraphEdge.CO_OCCURS),
                 "A", "内容二，句中不含词表实体。", 0, 12, "", Map.of("source", "llm"));
-        when(enricher.enrich(any(), any())).thenReturn(new KnowledgeGraphExtractor.Extraction(
-                List.of(llmNode), List.of(valid, dangling), Map.of()));
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(new LlmGraphEnricher.EnrichOutcome(
+                new KnowledgeGraphExtractor.Extraction(List.of(llmNode), List.of(valid, dangling),
+                        Map.of()), LlmGraphEnricher.Usage.none()));
 
         org.springframework.test.util.ReflectionTestUtils.setField(store, "maxDanglingRatio", 0.5);
         store.rebuild(List.of(chunk("A", "内容二，句中不含词表实体。")));
@@ -373,8 +418,9 @@ class KnowledgeGraphStoreTest {
                 KnowledgeGraphNode.CHUNK_PREFIX + "A", KnowledgeGraphEdge.MENTIONS,
                 KnowledgeGraphEdge.W_MENTIONS, "A", "内容二，句中不含词表实体。", 0, 12, "",
                 Map.of("source", "llm"));
-        when(enricher.enrich(any(), any())).thenReturn(new KnowledgeGraphExtractor.Extraction(
-                List.of(llmNode), List.of(first, duplicate), Map.of()));
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(new LlmGraphEnricher.EnrichOutcome(
+                new KnowledgeGraphExtractor.Extraction(List.of(llmNode), List.of(first, duplicate),
+                        Map.of()), LlmGraphEnricher.Usage.none()));
 
         store.rebuild(List.of(chunk("A", "内容二，句中不含词表实体。")));
 
@@ -388,13 +434,13 @@ class KnowledgeGraphStoreTest {
     void grayZeroSkipsEnrichEvenWhenAvailable() {
         KnowledgeGraphStore store = newStore();
         when(enricher.available()).thenReturn(true);
-        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(LlmGraphEnricher.EnrichOutcome.empty());
 
         store.rebuild(List.of(
                 chunk("A", "内容一，句中不含词表实体。"),
                 chunk("B", "内容二，句中不含词表实体。")));
 
-        verify(enricher, never()).enrich(any(), any());
+        verify(enricher, never()).enrichWithUsage(any(), any());
         Map<String, Object> enrich = (Map<String, Object>) store.stats().get("enrich");
         assertEquals(0, enrich.get("candidates"));
         assertEquals(0, enrich.get("called"));
@@ -410,14 +456,14 @@ class KnowledgeGraphStoreTest {
         KnowledgeGraphStore store = newStore();
         enableEnrich(store);
         when(enricher.available()).thenReturn(true);
-        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(LlmGraphEnricher.EnrichOutcome.empty());
 
         store.rebuild(List.of(
                 chunk("A", "内容一，句中不含词表实体。"),
                 chunk("B", "内容二，句中不含词表实体。"),
                 chunk("C", "内容三，句中不含词表实体。")));
 
-        verify(enricher, times(3)).enrich(any(), any());
+        verify(enricher, times(3)).enrichWithUsage(any(), any());
         Map<String, Object> enrich = (Map<String, Object>) store.stats().get("enrich");
         assertEquals(3, enrich.get("candidates"));
         assertEquals(3, enrich.get("called"));
@@ -430,7 +476,7 @@ class KnowledgeGraphStoreTest {
     void middleGrayBucketsDeterministically() {
         KnowledgeGraphStore store = newStore();
         when(enricher.available()).thenReturn(true);
-        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(LlmGraphEnricher.EnrichOutcome.empty());
         List<KnowledgeChunk> chunks = new ArrayList<>();
         for (int i = 0; i < 12; i++) {
             chunks.add(chunk("条目" + i, "内容" + i + "，句中不含词表实体。"));
@@ -458,7 +504,7 @@ class KnowledgeGraphStoreTest {
         Map<String, Object> enrich = (Map<String, Object>) store.stats().get("enrich");
         assertEquals(expected, enrich.get("candidates"), "档位 " + percent + " 的候选数应与稳定哈希分桶一致");
         assertEquals(expected, enrich.get("called"));
-        verify(enricher, times(expected)).enrich(any(), any());
+        verify(enricher, times(expected)).enrichWithUsage(any(), any());
     }
 
     @Test
@@ -467,11 +513,11 @@ class KnowledgeGraphStoreTest {
     void grayPercentBoundariesAndNullKey() {
         KnowledgeGraphStore store = newStore();
         when(enricher.available()).thenReturn(true);
-        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(LlmGraphEnricher.EnrichOutcome.empty());
         org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichGrayPercent", -5);
 
         store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
-        verify(enricher, never()).enrich(any(), any());
+        verify(enricher, never()).enrichWithUsage(any(), any());
         assertEquals(0, ((Map<String, Object>) store.stats().get("enrich")).get("candidates"));
 
         KnowledgeGraphStore upper = new KnowledgeGraphStore(new FakeJdbc(), new ObjectMapper(),
@@ -480,7 +526,7 @@ class KnowledgeGraphStoreTest {
         org.springframework.test.util.ReflectionTestUtils.setField(upper, "enrichGrayPercent", 150);
         when(enricher.available()).thenReturn(true);
         upper.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
-        verify(enricher, times(1)).enrich(any(), any());
+        verify(enricher, times(1)).enrichWithUsage(any(), any());
 
         Object nullKeyInScope = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
                 upper, "inGrayScope", (Object) null);
@@ -497,7 +543,7 @@ class KnowledgeGraphStoreTest {
         KnowledgeGraphStore store = newStore();
         org.springframework.test.util.ReflectionTestUtils.setField(store, "llmExtract", true);
         when(enricher.available()).thenReturn(true);
-        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(LlmGraphEnricher.EnrichOutcome.empty());
         List<KnowledgeChunk> chunks = List.of(
                 chunk("A", "内容一，句中不含词表实体。"),
                 chunk("B", "内容二，句中不含词表实体。"));
@@ -536,7 +582,7 @@ class KnowledgeGraphStoreTest {
         KnowledgeGraphStore store = newStore();
         enableEnrich(store);
         when(enricher.available()).thenReturn(true);
-        when(enricher.enrich(any(), any())).thenThrow(new RuntimeException("模型异常"));
+        when(enricher.enrichWithUsage(any(), any())).thenThrow(new RuntimeException("模型异常"));
 
         KnowledgeGraphStore.BuildReport report = store.rebuild(
                 List.of(chunk("A", "内容一，句中不含词表实体。")));
@@ -659,7 +705,7 @@ class KnowledgeGraphStoreTest {
         KnowledgeGraphStore store = newStore();
         enableEnrich(store);
         when(enricher.available()).thenReturn(true);
-        when(enricher.enrich(any(), any())).thenReturn(null);
+        when(enricher.enrichWithUsage(any(), any())).thenReturn(null);
 
         KnowledgeGraphStore.BuildReport report = store.rebuild(
                 List.of(chunk("A", "内容一，句中不含词表实体。")));

@@ -27,6 +27,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.DoubleAdder;
 
 /**
  * 知识图谱存储层：启动加载、增量重建、内存只读图对外供给。
@@ -120,6 +121,11 @@ public class KnowledgeGraphStore {
     private final AtomicLong enrichElapsedMsTotal = new AtomicLong();
     private final AtomicLong enrichProducedTotal = new AtomicLong();
     private final AtomicLong enrichEmptyTotal = new AtomicLong();
+    /** 成本观测：增强累计 token 与估算成本，用于灰度期间按档核对预算 */
+    private final AtomicLong enrichPromptTokensTotal = new AtomicLong();
+    private final AtomicLong enrichCompletionTokensTotal = new AtomicLong();
+    private final AtomicLong enrichLatencyMsTotal = new AtomicLong();
+    private final DoubleAdder enrichCostTotal = new DoubleAdder();
     /** 异步重建任务：taskId → 状态，仅保留最近若干条，避免无界增长 */
     private final Map<String, RebuildTask> tasks = new ConcurrentHashMap<>();
 
@@ -303,20 +309,31 @@ public class KnowledgeGraphStore {
                 Map.entry("elapsedMs", enrichReport.elapsedMs()),
                 Map.entry("concurrency", enrichConcurrency),
                 Map.entry("timeoutSeconds", enrichTimeoutSeconds),
-                Map.entry("maxCalls", enrichMaxCalls)));
+                Map.entry("maxCalls", enrichMaxCalls),
+                // G4 成本观测：单次构建的 token 与估算成本，便于按灰度档位核对预算
+                Map.entry("promptTokens", enrichReport.promptTokens()),
+                Map.entry("completionTokens", enrichReport.completionTokens()),
+                Map.entry("tokens", enrichReport.promptTokens() + enrichReport.completionTokens()),
+                Map.entry("usageLatencyMs", enrichReport.latencyMs()),
+                Map.entry("cost", enrichReport.cost())));
         data.put("danglingLlmRatio", lastLlmDanglingRatio);
         data.put("maxDanglingRatio", maxDanglingRatio);
         // 累计口径：candidates = called + budgetSkipped；called = succeeded + timedOut + failed
-        data.put("enrichTotal", Map.of(
-                "candidates", enrichCandidatesTotal.get(),
-                "called", enrichCallsTotal.get(),
-                "succeeded", enrichSuccessTotal.get(),
-                "produced", enrichProducedTotal.get(),
-                "empty", enrichEmptyTotal.get(),
-                "timedOut", enrichTimedOutTotal.get(),
-                "failed", enrichFailedTotal.get(),
-                "budgetSkipped", enrichBudgetSkippedTotal.get(),
-                "elapsedMs", enrichElapsedMsTotal.get()));
+        data.put("enrichTotal", Map.ofEntries(
+                Map.entry("candidates", enrichCandidatesTotal.get()),
+                Map.entry("called", enrichCallsTotal.get()),
+                Map.entry("succeeded", enrichSuccessTotal.get()),
+                Map.entry("produced", enrichProducedTotal.get()),
+                Map.entry("empty", enrichEmptyTotal.get()),
+                Map.entry("timedOut", enrichTimedOutTotal.get()),
+                Map.entry("failed", enrichFailedTotal.get()),
+                Map.entry("budgetSkipped", enrichBudgetSkippedTotal.get()),
+                Map.entry("elapsedMs", enrichElapsedMsTotal.get()),
+                Map.entry("promptTokens", enrichPromptTokensTotal.get()),
+                Map.entry("completionTokens", enrichCompletionTokensTotal.get()),
+                Map.entry("tokens", enrichPromptTokensTotal.get() + enrichCompletionTokensTotal.get()),
+                Map.entry("usageLatencyMs", enrichLatencyMsTotal.get()),
+                Map.entry("cost", enrichCostTotal.sum())));
         return data;
     }
 
@@ -469,6 +486,10 @@ public class KnowledgeGraphStore {
         List<KnowledgeGraphExtractor.Extraction> results = new ArrayList<>(withinBudget.size());
         int timedOut = 0;
         int failed = 0;
+        int promptTokens = 0;
+        int completionTokens = 0;
+        long usageLatencyMs = 0;
+        double cost = 0;
         if (!withinBudget.isEmpty()) {
             ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, enrichConcurrency), runnable -> {
                 Thread thread = new Thread(runnable, "knowledge-graph-enrich");
@@ -476,14 +497,26 @@ public class KnowledgeGraphStore {
                 return thread;
             });
             try {
-                List<Future<KnowledgeGraphExtractor.Extraction>> futures = new ArrayList<>(withinBudget.size());
+                List<Future<LlmGraphEnricher.EnrichOutcome>> futures = new ArrayList<>(withinBudget.size());
                 for (KnowledgeChunk chunk : withinBudget) {
-                    futures.add(pool.submit(() -> llmGraphEnricher.enrich(chunk, lexicon)));
+                    futures.add(pool.submit(() -> llmGraphEnricher.enrichWithUsage(chunk, lexicon)));
                 }
                 long timeout = Math.max(1, enrichTimeoutSeconds);
-                for (Future<KnowledgeGraphExtractor.Extraction> future : futures) {
+                for (Future<LlmGraphEnricher.EnrichOutcome> future : futures) {
                     try {
-                        results.add(future.get(timeout, TimeUnit.SECONDS));
+                        LlmGraphEnricher.EnrichOutcome outcome = future.get(timeout, TimeUnit.SECONDS);
+                        if (outcome == null) {
+                            results.add(null);
+                            continue;
+                        }
+                        results.add(outcome.extraction());
+                        LlmGraphEnricher.Usage usage = outcome.usage();
+                        if (usage != null) {
+                            promptTokens += usage.promptTokens();
+                            completionTokens += usage.completionTokens();
+                            usageLatencyMs += usage.latencyMs();
+                            cost += usage.cost();
+                        }
                     } catch (TimeoutException e) {
                         // 单切片超时只放弃这一条，构建继续：超时比例由 stats 暴露
                         future.cancel(true);
@@ -531,7 +564,8 @@ public class KnowledgeGraphStore {
         int succeeded = withinBudget.size() - timedOut - failed;
         this.enrichReport = new EnrichReport(candidates.size(), withinBudget.size(), succeeded,
                 produced, succeeded - produced, timedOut, failed,
-                candidates.size() - withinBudget.size(), System.currentTimeMillis() - start);
+                candidates.size() - withinBudget.size(), System.currentTimeMillis() - start,
+                promptTokens, completionTokens, usageLatencyMs, cost);
         enrichCandidatesTotal.addAndGet(enrichReport.candidates());
         enrichCallsTotal.addAndGet(enrichReport.called());
         enrichSuccessTotal.addAndGet(enrichReport.succeeded());
@@ -541,10 +575,15 @@ public class KnowledgeGraphStore {
         enrichElapsedMsTotal.addAndGet(enrichReport.elapsedMs());
         enrichProducedTotal.addAndGet(enrichReport.produced());
         enrichEmptyTotal.addAndGet(enrichReport.empty());
-        log.info("大模型图增强完成：候选 {}，调用 {}，成功 {}（有产出 {} / 空结果 {}），超时 {}，失败 {}，预算跳过 {}，耗时 {} ms",
+        enrichPromptTokensTotal.addAndGet(promptTokens);
+        enrichCompletionTokensTotal.addAndGet(completionTokens);
+        enrichLatencyMsTotal.addAndGet(usageLatencyMs);
+        enrichCostTotal.add(cost);
+        log.info("大模型图增强完成：候选 {}，调用 {}，成功 {}（有产出 {} / 空结果 {}），超时 {}，失败 {}，预算跳过 {}，耗时 {} ms，token {}/{}，成本 {}",
                 enrichReport.candidates(), enrichReport.called(), enrichReport.succeeded(),
                 enrichReport.produced(), enrichReport.empty(), enrichReport.timedOut(),
-                enrichReport.failed(), enrichReport.budgetSkipped(), enrichReport.elapsedMs());
+                enrichReport.failed(), enrichReport.budgetSkipped(), enrichReport.elapsedMs(),
+                promptTokens, completionTokens, String.format("%.6f", cost));
         return new KnowledgeGraphExtractor.Extraction(List.copyOf(nodes), List.copyOf(edges),
                 extraction.chunks());
     }
@@ -806,13 +845,17 @@ public class KnowledgeGraphStore {
                               long elapsedMs, boolean reused, String message) {
     }
 
-    /** 增强统计：called = succeeded + timedOut + failed；succeeded = produced + empty */
+    /**
+     * 增强统计：called = succeeded + timedOut + failed；succeeded = produced + empty。
+     * <p>成本字段（prompt/completion token、模型耗时、估算成本）为单次构建口径，累计值见 {@code stats.enrichTotal}。
+     */
     public record EnrichReport(int candidates, int called, int succeeded, int produced, int empty,
-                               int timedOut, int failed, int budgetSkipped, long elapsedMs) {
+                               int timedOut, int failed, int budgetSkipped, long elapsedMs,
+                               int promptTokens, int completionTokens, long latencyMs, double cost) {
 
         /** 未启用增强时的零值 */
         public static EnrichReport none() {
-            return new EnrichReport(0, 0, 0, 0, 0, 0, 0, 0, 0);
+            return new EnrichReport(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         }
     }
 

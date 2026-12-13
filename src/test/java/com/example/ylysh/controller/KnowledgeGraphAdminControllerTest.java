@@ -7,10 +7,12 @@ import com.example.ylysh.service.knowledge.graph.GraphRetriever;
 import com.example.ylysh.service.knowledge.graph.KnowledgeGraph;
 import com.example.ylysh.service.knowledge.graph.KnowledgeGraphEdge;
 import com.example.ylysh.service.knowledge.graph.KnowledgeGraphNode;
+import com.example.ylysh.service.knowledge.graph.KnowledgeGraphReviewExporter;
 import com.example.ylysh.service.knowledge.graph.KnowledgeGraphStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -37,6 +40,7 @@ class KnowledgeGraphAdminControllerTest {
     private KnowledgeGraphStore graphStore;
     private GraphRetriever graphRetriever;
     private CareKnowledgeService knowledge;
+    private KnowledgeGraphReviewExporter reviewExporter;
     private KnowledgeGraphAdminController controller;
 
     @BeforeEach
@@ -44,7 +48,9 @@ class KnowledgeGraphAdminControllerTest {
         graphStore = mock(KnowledgeGraphStore.class);
         graphRetriever = mock(GraphRetriever.class);
         knowledge = mock(CareKnowledgeService.class);
-        controller = new KnowledgeGraphAdminController(graphStore, graphRetriever, knowledge);
+        reviewExporter = mock(KnowledgeGraphReviewExporter.class);
+        controller = new KnowledgeGraphAdminController(graphStore, graphRetriever, knowledge,
+                reviewExporter);
     }
 
     private static KnowledgeChunk chunk(String title, String content) {
@@ -89,15 +95,20 @@ class KnowledgeGraphAdminControllerTest {
     }
 
     @Test
-    @DisplayName("stats：直接透传图存储的自检数据")
+    @DisplayName("stats：透传图存储自检数据，并带上 G5 检索期灰度观测")
     void statsDelegatesToStore() {
         when(graphStore.stats()).thenReturn(Map.of("nodes", 120, "edges", 380, "ready", true));
+        when(graphRetriever.stats()).thenReturn(Map.of("retrievalGrayPercent", 5,
+                "retrievalRequests", 100, "retrievalGrayHits", 5, "retrievalGrayHitRate", 0.05));
 
         Map<String, Object> data = controller.stats().getData();
 
         assertEquals(120, data.get("nodes"));
         assertEquals(380, data.get("edges"));
         assertEquals(true, data.get("ready"));
+        assertEquals(Map.of("retrievalGrayPercent", 5, "retrievalRequests", 100,
+                        "retrievalGrayHits", 5, "retrievalGrayHitRate", 0.05),
+                data.get("graphRetrieval"), "检索灰度观测应挂在 graphRetrieval 字段下");
     }
 
     @Test
@@ -218,5 +229,54 @@ class KnowledgeGraphAdminControllerTest {
         assertEquals("华法林出血", data.get("question"));
         assertEquals(1.0, data.get("pathCompleteness"));
         assertEquals(1, ((List<?>) data.get("chunks")).size());
+    }
+
+    @Test
+    @DisplayName("G3 待复核导出：JSON 返回模型边总量与待复核明细")
+    @SuppressWarnings("unchecked")
+    void reviewEndpointReturnsPendingItems() {
+        KnowledgeGraphReviewExporter.ReviewReport report = new KnowledgeGraphReviewExporter.ReviewReport(
+                List.of(new KnowledgeGraphReviewExporter.ReviewNode("entity:血压", "血压", "ENTITY",
+                        "抗凝药出血时怎么办", "血压升高可能引起头晕。",
+                        KnowledgeGraphReviewExporter.REASON_NEEDS_REVIEW)),
+                List.of(new KnowledgeGraphReviewExporter.ReviewEdge("entity:华法林",
+                        "entity:阿司匹林", KnowledgeGraphEdge.CO_OCCURS, "抗凝药出血时怎么办",
+                        "同服增加出血风险。", KnowledgeGraphReviewExporter.REASON_DOWNGRADED)),
+                2, 3, 0);
+        when(reviewExporter.collect()).thenReturn(report);
+
+        Map<String, Object> data = controller.review().getData();
+
+        assertEquals(2, data.get("llmNodes"));
+        assertEquals(3, data.get("llmEdges"));
+        assertEquals(1, data.get("pendingNodes"));
+        assertEquals(1, data.get("pendingEdges"));
+        assertEquals(2, data.get("pendingCount"));
+        assertEquals(0, data.get("noEvidenceEdges"));
+        assertEquals(1, ((List<?>) data.get("nodes")).size());
+        assertEquals(1, ((List<?>) data.get("edges")).size());
+    }
+
+    @Test
+    @DisplayName("G3 待复核导出：CSV 带下载头与 UTF-8，内容为待复核明细")
+    void reviewCsvEndpointReturnsDownload() {
+        KnowledgeGraphReviewExporter.ReviewReport report = new KnowledgeGraphReviewExporter.ReviewReport(
+                List.of(new KnowledgeGraphReviewExporter.ReviewNode("entity:血压", "血压", "ENTITY",
+                        "抗凝药出血时怎么办", "血压升高可能引起头晕。",
+                        KnowledgeGraphReviewExporter.REASON_NEEDS_REVIEW)),
+                List.of(), 1, 1, 0);
+        when(reviewExporter.collect()).thenReturn(report);
+        when(reviewExporter.toCsv(report)).thenReturn(
+                "﻿类型,主体键,主体名,关系,客体键,切片,证据片段,原因\n"
+                        + "待复核节点,entity:血压,血压,,,,,needsReview\n");
+
+        var response = controller.reviewCsv();
+
+        assertEquals(200, response.getStatusCode().value());
+        assertTrue(response.getHeaders().getContentType().toString().contains("text/csv"));
+        assertTrue(response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION)
+                .contains("knowledge-graph-review.csv"));
+        assertTrue(response.getBody().contains("待复核节点,entity:血压"));
+        verify(reviewExporter, times(1)).toCsv(report);
     }
 }

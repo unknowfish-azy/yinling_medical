@@ -4,9 +4,13 @@ import com.example.ylysh.common.Result;
 import com.example.ylysh.service.CareKnowledgeService;
 import com.example.ylysh.service.knowledge.graph.GraphRetriever;
 import com.example.ylysh.service.knowledge.graph.KnowledgeGraph;
+import com.example.ylysh.service.knowledge.graph.KnowledgeGraphReviewExporter;
 import com.example.ylysh.service.knowledge.graph.KnowledgeGraphStore;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -33,11 +37,14 @@ public class KnowledgeGraphAdminController {
     private final KnowledgeGraphStore graphStore;
     private final GraphRetriever graphRetriever;
     private final CareKnowledgeService careKnowledgeService;
+    private final KnowledgeGraphReviewExporter reviewExporter;
 
-    /** 图谱自检：节点/边数量、关系分布、词表与抽取器版本、构建时间 */
+    /** 图谱自检：节点/边数量、关系分布、词表与抽取器版本、构建时间，以及 G5 检索期灰度观测 */
     @GetMapping("/api/admin/knowledge/graph/stats")
     public Result<Map<String, Object>> stats() {
-        return Result.ok(graphStore.stats());
+        Map<String, Object> data = new LinkedHashMap<>(graphStore.stats());
+        data.put("graphRetrieval", graphRetriever.stats());
+        return Result.ok(data);
     }
 
     /** 增量重建：未变更切片复用旧边，返回节点/边数与复用明细 */
@@ -79,6 +86,36 @@ public class KnowledgeGraphAdminController {
         data.put("edges", graphStore.stats().get("edges"));
         log.info("模型增强数据已清理：{} 条", removed);
         return Result.ok(data);
+    }
+
+    /**
+     * G3：待复核清单（JSON）。
+     * <p>返回模型节点/边总量、待复核节点与边明细，供灰度期间人工抽查并统计误报率。
+     */
+    @GetMapping("/api/admin/knowledge/graph/review")
+    public Result<Map<String, Object>> review() {
+        KnowledgeGraphReviewExporter.ReviewReport report = reviewExporter.collect();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("llmNodes", report.llmNodes());
+        data.put("llmEdges", report.llmEdges());
+        data.put("pendingNodes", report.nodes().size());
+        data.put("pendingEdges", report.edges().size());
+        data.put("pendingCount", report.pendingCount());
+        data.put("noEvidenceEdges", report.noEvidenceEdges());
+        data.put("nodes", report.nodes());
+        data.put("edges", report.edges());
+        return Result.ok(data);
+    }
+
+    /** G3：待复核清单 CSV 导出，带 BOM 与下载头，便于医学内容专员用表格逐条核对 */
+    @GetMapping(value = "/api/admin/knowledge/graph/review.csv", produces = "text/csv")
+    public ResponseEntity<String> reviewCsv() {
+        KnowledgeGraphReviewExporter.ReviewReport report = reviewExporter.collect();
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"knowledge-graph-review.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .body(reviewExporter.toCsv(report));
     }
 
     /** 异步重建任务状态：RUNNING / DONE / FAILED，DONE 时带构建报告 */

@@ -533,7 +533,7 @@ public class RagAnswerService {
             hits = multiQuery(hits, plan, activeQuery, elderId, userId);
             // HyDE：主路命中不足时用假设答案补一路语义召回（默认关闭）
             hits = hydeSupplement(hits, activeQuery);
-            graph = graphSearch(activeQuery);
+            graph = graphSearch(activeQuery, userId);
             hits = fuse(hits, graph, precise);
             // 媒体召回追加在文本与图谱之后：文本 topN 配额不被压缩
             hits = appendMedia(hits, vectors == null ? null : vectors.raw());
@@ -819,9 +819,10 @@ public class RagAnswerService {
         return hits == null ? List.of() : hits;
     }
 
-    private GraphRetriever.Result graphSearch(String query) {
+    private GraphRetriever.Result graphSearch(String query, Long userId) {
         try {
-            GraphRetriever.Result result = graphRetriever.search(query, topN);
+            // G5：生产入口带 userId 分桶，未命中灰度时返回空结果，问答退回向量+关键词
+            GraphRetriever.Result result = graphRetriever.search(query, topN, userId);
             return result == null ? GraphRetriever.Result.EMPTY : result;
         } catch (Exception e) {
             log.warn("图谱检索失败，本次只用关键词+向量：{}", e.getMessage());

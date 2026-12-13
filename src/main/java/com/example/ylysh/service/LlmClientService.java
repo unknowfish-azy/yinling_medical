@@ -65,6 +65,10 @@ public class LlmClientService {
     private final double costPerMillionInput;
     /** 输出单价：每百万 token 费用，口径同 {@link #costPerMillionInput} */
     private final double costPerMillionOutput;
+    /** 采样参数：0 表示请求体不带该字段，见 {@link LlmProperties} */
+    private final double topP;
+    private final double repetitionPenalty;
+    private final double presencePenalty;
 
     // 口径说明：calls 是一次业务调用，attempts 是实际发出的请求数（含换源重试）
     private final AtomicLong calls = new AtomicLong();
@@ -95,6 +99,9 @@ public class LlmClientService {
         this.retry = properties.getRetry() == null ? new LlmProperties.Retry() : properties.getRetry();
         this.costPerMillionInput = properties.getCostPerMillionInput();
         this.costPerMillionOutput = properties.getCostPerMillionOutput();
+        this.topP = properties.getTopP();
+        this.repetitionPenalty = properties.getRepetitionPenalty();
+        this.presencePenalty = properties.getPresencePenalty();
     }
 
     private List<LlmProviderChain.Endpoint> buildEndpoints(LlmProperties properties) {
@@ -293,6 +300,13 @@ public class LlmClientService {
             LlmProviderChain.Endpoint endpoint = candidates.get(i);
             try {
                 ChatResult result = chatTracked(endpoint, messages, tools, temperature, light);
+                // 空正文且没有工具调用属于「模型没输出」，按失败处理换下一个端点：
+                // 直接返回空串会让上层拼出空白答复，用户侧表现为「点了没反应」
+                if (result.content().isBlank()
+                        && (result.toolCalls() == null || result.toolCalls().isEmpty())) {
+                    throw new LlmException("大模型返回空内容（" + endpoint.label()
+                            + "，finish_reason=" + blankToDefault(result.finishReason(), "unknown") + "）");
+                }
                 chain.recordSuccess(endpoint);
                 if (i > 0) {
                     chain.recordFailover();
@@ -340,6 +354,7 @@ public class LlmClientService {
             body.put("temperature", temperature);
             body.put("max_tokens", endpoint.maxTokens());
             body.put("stream", false);
+            applySampling(body);
             // 只有显式配置才发送：普通对话模型不识别该字段，带上可能直接 400
             if (!reasoningEffort.isBlank()) {
                 body.put("reasoning_effort", reasoningEffort);
@@ -381,9 +396,15 @@ public class LlmClientService {
 
             long latency = System.currentTimeMillis() - start;
             totalLatency.addAndGet(latency);
-            return new ChatResult(content == null ? "" : content.trim(), toolCalls,
+            String trimmedContent = content == null ? "" : content.trim();
+            String finishReason = root.path("choices").path(0).path("finish_reason").asText("");
+            if ("length".equals(finishReason)) {
+                // 截断的正文/JSON 会让上层解析失败并表现为「回答中途没了」，这里留痕便于定位
+                log.warn("大模型输出达到 max_tokens 上限被截断（{}，chars={}）", endpoint.label(), trimmedContent.length());
+            }
+            return new ChatResult(trimmedContent, toolCalls,
                     usage.path("prompt_tokens").asInt(0), usage.path("completion_tokens").asInt(0),
-                    latency, root.path("choices").path(0).path("finish_reason").asText(""),
+                    latency, finishReason,
                     reasoning == null ? "" : reasoning.trim());
         } catch (LlmException e) {
             throw e;
@@ -429,6 +450,10 @@ public class LlmClientService {
             };
             try {
                 String content = streamTracked(endpoint, messages, temperature, light, guarded);
+                // 一个字都没推出去就结束，也算空响应：交给下一端点，避免前端停在空白气泡上
+                if (content.isBlank() && !emitted[0]) {
+                    throw new LlmException("大模型流式返回空内容（" + endpoint.label() + "）");
+                }
                 chain.recordSuccess(endpoint);
                 if (i > 0) {
                     chain.recordFailover();
@@ -479,6 +504,7 @@ public class LlmClientService {
         body.put("temperature", temperature);
         body.put("max_tokens", endpoint.maxTokens());
         body.put("stream", true);
+        applySampling(body);
 
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(endpoint.chatUrl()))
                 .timeout(Duration.ofSeconds(endpoint.timeoutSeconds()))
@@ -504,6 +530,7 @@ public class LlmClientService {
         });
 
         StringBuilder content = new StringBuilder();
+        String finishReason = "";
         try (BufferedReader reader = new BufferedReader(
                 new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
             String line;
@@ -520,13 +547,20 @@ public class LlmClientService {
                     break;
                 }
                 JsonNode root = objectMapper.readTree(data);
-                JsonNode delta = root.path("choices").path(0).path("delta");
+                JsonNode choice = root.path("choices").path(0);
+                JsonNode delta = choice.path("delta");
                 String piece = delta.path("content").asText("");
                 if (!piece.isEmpty()) {
                     content.append(piece);
                     onDelta.accept(piece);
                 }
+                // finish_reason 只在最后一个分片出现，记下来判断是否被 max_tokens 截断
+                finishReason = choice.path("finish_reason").asText(finishReason);
             }
+        }
+
+        if ("length".equals(finishReason)) {
+            log.warn("大模型流式输出达到 max_tokens 上限被截断（{}，chars={}）", endpoint.label(), content.length());
         }
 
         log.debug("大模型流式生成完成，chars={}，耗时={}ms", content.length(),
@@ -838,6 +872,24 @@ public class LlmClientService {
         }
         String message = e.getMessage();
         return message == null || message.isBlank() ? e.getClass().getSimpleName() : message;
+    }
+
+    /**
+     * 采样参数：只在配置为正数时下发。
+     * <p>
+     * 各网关对非标准字段的容忍度不同（不识别会直接 400），因此用 0 表示「不发送」，
+     * 由部署按实际模型能力开启。参考已验证组合：top_p 0.9 + repetition_penalty 1.15。
+     */
+    private void applySampling(Map<String, Object> body) {
+        if (topP > 0) {
+            body.put("top_p", topP);
+        }
+        if (repetitionPenalty > 0) {
+            body.put("repetition_penalty", repetitionPenalty);
+        }
+        if (presencePenalty > 0) {
+            body.put("presence_penalty", presencePenalty);
+        }
     }
 
     private static String trim(String text) {

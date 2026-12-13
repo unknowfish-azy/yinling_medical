@@ -4,6 +4,7 @@ import com.example.ylysh.service.knowledge.KnowledgeChunk;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -174,5 +175,98 @@ class GraphRetrieverTest {
 
         assertTrue(offline.search("华法林", 4, 2).empty());
         assertTrue(GraphRetriever.disabled().search("华法林", 4, 2).empty());
+    }
+
+    @Test
+    @DisplayName("G5：0 档关闭图通道，管理端调试入口不受检索灰度限制")
+    void retrievalGrayZeroClosesChannelButDebugUnaffected() {
+        ReflectionTestUtils.setField(retriever, "retrievalGrayPercent", 0);
+
+        assertFalse(retriever.inGrayScope(100L, "华法林出血"));
+        assertTrue(retriever.search("华法林出血", 4, 100L).empty(), "0 档时生产入口必须返回空");
+        assertFalse(retriever.search("华法林出血", 4, 1).empty(), "管理端调试入口不应被检索灰度拦住");
+        assertEquals(1L, retriever.stats().get("retrievalRequests"), "只有生产入口计入观测");
+        assertEquals(0L, retriever.stats().get("retrievalGrayHits"));
+    }
+
+    @Test
+    @DisplayName("G5：100 档全量放行，任意用户都命中图通道")
+    void retrievalGrayFullAllowsEveryUser() {
+        ReflectionTestUtils.setField(retriever, "retrievalGrayPercent", 100);
+
+        for (long userId = 0; userId < 10; userId++) {
+            assertTrue(retriever.inGrayScope(userId, "华法林出血"));
+            assertFalse(retriever.search("华法林出血", 4, userId).empty(), "全量档必须真正走图通道");
+        }
+    }
+
+    @Test
+    @DisplayName("G5：中档按 userId 稳定分桶，同一用户结果确定、命中率近似配置")
+    void retrievalGrayBucketsByUser() {
+        ReflectionTestUtils.setField(retriever, "retrievalGrayPercent", 50);
+
+        assertTrue(retriever.inGrayScope(0L, "华法林出血"), "0 号桶应命中 50% 档");
+        assertFalse(retriever.inGrayScope(50L, "华法林出血"), "50 号桶应落在 50% 档之外");
+        int hits = 0;
+        for (long userId = 0; userId < 100; userId++) {
+            boolean first = retriever.inGrayScope(userId, "华法林出血");
+            assertEquals(first, retriever.inGrayScope(userId, "华法林出血"), "同一 userId 分桶必须稳定");
+            if (first) {
+                hits++;
+                assertFalse(retriever.search("华法林出血", 4, userId).empty(), "命中灰度应真正走图通道");
+            } else {
+                assertTrue(retriever.search("华法林出血", 4, userId).empty(), "未命中灰度应返回空");
+            }
+        }
+        assertTrue(hits > 30 && hits < 70, "50% 档 100 个用户的命中率应接近 50%，实际 " + hits);
+    }
+
+    @Test
+    @DisplayName("G5：无 userId 时按问题文本分桶，同一问题结果稳定")
+    void retrievalGrayFallsBackToQuestion() {
+        ReflectionTestUtils.setField(retriever, "retrievalGrayPercent", 50);
+        String hit = null;
+        String miss = null;
+        for (int i = 0; i < 200 && (hit == null || miss == null); i++) {
+            String question = "华法林出血" + i;
+            if (retriever.inGrayScope(null, question)) {
+                if (hit == null) {
+                    hit = question;
+                }
+            } else if (miss == null) {
+                miss = question;
+            }
+        }
+        assertNotNull(hit, "应能找到命中分桶的问题");
+        assertNotNull(miss, "应能找到未命中分桶的问题");
+        assertFalse(retriever.search(hit, 4, null).empty(), "命中分桶的问题应走图通道");
+        assertTrue(retriever.search(miss, 4, null).empty(), "未命中分桶的问题应返回空");
+        assertTrue(retriever.inGrayScope(null, ""), "空问题按空串分桶，0 号桶应命中");
+    }
+
+    @Test
+    @DisplayName("G5：stats 统计调用总数、命中数与命中率")
+    void retrievalGrayStatsCountCalls() {
+        ReflectionTestUtils.setField(retriever, "retrievalGrayPercent", 50);
+
+        for (long userId = 0; userId < 100; userId++) {
+            retriever.search("华法林出血", 4, userId);
+        }
+
+        Map<String, Object> stats = retriever.stats();
+        assertEquals(50, stats.get("retrievalGrayPercent"));
+        assertEquals(100L, stats.get("retrievalRequests"));
+        assertEquals(50L, stats.get("retrievalGrayHits"));
+        assertEquals(0.5, (Double) stats.get("retrievalGrayHitRate"), 0.0001);
+    }
+
+    @Test
+    @DisplayName("G5：检索期灰度与构建期增强比例是两套独立开关")
+    void retrievalGrayIndependentFromEnrichGray() {
+        ReflectionTestUtils.setField(retriever, "retrievalGrayPercent", 100);
+
+        assertFalse(retriever.search("华法林出血", 4, 1L).empty(),
+                "检索灰度全开时不应受构建期增强比例影响");
+        assertEquals(100, retriever.stats().get("retrievalGrayPercent"));
     }
 }

@@ -58,7 +58,7 @@ class RagMultiQueryTest {
         traceStore = mock(RagTraceStore.class);
         metrics = new RagMetrics();
         when(vectorStore.ready()).thenReturn(false);
-        when(graphRetriever.search(anyString(), anyInt())).thenReturn(GraphRetriever.Result.EMPTY);
+        when(graphRetriever.search(anyString(), anyInt(), (Long) any())).thenReturn(GraphRetriever.Result.EMPTY);
         when(validator.evaluate(anyString(), anyList(), any(), any())).thenReturn(
                 new RagRetrievalValidator.Verdict(RagRetrievalValidator.Action.ACCEPT,
                         new RagRetrievalValidator.Metrics(0.9, 0.8, 1.0), List.of(), "", "rule"));

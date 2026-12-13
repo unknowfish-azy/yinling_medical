@@ -5,6 +5,7 @@ import com.example.ylysh.service.knowledge.KnowledgeChunk;
 import com.example.ylysh.service.knowledge.KnowledgeLexicon;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -417,6 +418,41 @@ class LlmGraphEnricherTest {
     void normalizeHandlesNullAndWhitespace() {
         assertEquals("", LlmGraphEnricher.normalize(null));
         assertEquals("abc-123", LlmGraphEnricher.normalize(" abc-123 "));
+    }
+
+    @Test
+    @DisplayName("G4 成本观测：增强结果带回 token、耗时与估算成本")
+    void enrichWithUsageReturnsUsage() {
+        String json = "{\"entities\":[{\"name\":\"华法林\",\"type\":\"ENTITY\","
+                + "\"evidence\":\"老人服用华法林期间牙龈出血\"}],\"relations\":[]}";
+        LlmClientService.ChatResult result = new LlmClientService.ChatResult(
+                json, List.of(), 120, 30, 88, "stop", null);
+        org.mockito.Mockito.doReturn(result).when(llmClient)
+                .chat(anyList(), anyList(), anyDouble(), anyBoolean());
+        when(llmClient.costOf(120, 30)).thenReturn(0.5);
+
+        LlmGraphEnricher.EnrichOutcome outcome = enricher.enrichWithUsage(chunk(), lexicon);
+
+        assertEquals(120, outcome.usage().promptTokens());
+        assertEquals(30, outcome.usage().completionTokens());
+        assertEquals(150, outcome.usage().tokens());
+        assertEquals(88, outcome.usage().latencyMs());
+        assertEquals(0.5, outcome.usage().cost(), 1e-9);
+        assertFalse(outcome.extraction().nodes().isEmpty(), "有实体产出");
+    }
+
+    @Test
+    @DisplayName("G4 成本观测：模型失败与不可用时用量为零，不阻断增强")
+    void enrichWithUsageFailureHasZeroUsage() {
+        failWith(new RuntimeException("模型端故障"));
+        LlmGraphEnricher.EnrichOutcome failed = enricher.enrichWithUsage(chunk(), lexicon);
+        assertTrue(failed.extraction().nodes().isEmpty());
+        assertEquals(LlmGraphEnricher.Usage.none(), failed.usage());
+
+        ReflectionTestUtils.setField(enricher, "enabled", false);
+        assertEquals(LlmGraphEnricher.Usage.none(), enricher.enrichWithUsage(chunk(), lexicon).usage());
+        assertEquals(LlmGraphEnricher.Usage.none(),
+                enricher.enrichWithUsage(null, lexicon).usage());
     }
 
     @Test

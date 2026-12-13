@@ -15,6 +15,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 图谱检索：实体链接 → 多跳遍历 → 带证据的关联链路。
@@ -45,6 +46,16 @@ public class GraphRetriever {
 
     @Value("${care.rag.graph.max-hops:2}")
     private int maxHops = 2;
+    /**
+     * 检索期灰度比例：0–100，按 userId 稳定哈希分桶决定本次请求是否走图通道。
+     * <p>0=图通道关闭（回滚位），100=全量；管理端调试与离线评测不受该开关限制。
+     */
+    @Value("${care.rag.graph.retrieval-gray-percent:0}")
+    private int retrievalGrayPercent = 0;
+
+    /** 检索期灰度观测：生产入口的调用总数与命中灰度数，用于核对分桶比例 */
+    private final AtomicLong retrievalRequests = new AtomicLong();
+    private final AtomicLong retrievalGrayHits = new AtomicLong();
 
     @Value("${care.rag.graph.max-nodes:48}")
     private int maxNodes = 48;
@@ -115,6 +126,49 @@ public class GraphRetriever {
             log.warn("图谱检索失败，本次退回关键词+向量：{}", e.getMessage());
             return Result.EMPTY;
         }
+    }
+
+    /**
+     * 生产入口：先按 {@code userId} 分桶判断本次请求是否走图通道，命中才真正检索。
+     * <p>管理端调试（{@link #search(String, int, int)}）与离线评测不经过灰度，保证验收工具不受开关影响。
+     *
+     * @param userId 当前用户 ID；为空时退化为按问题文本分桶，保证同一问题结果稳定
+     */
+    public Result search(String question, int topN, Long userId) {
+        retrievalRequests.incrementAndGet();
+        if (!inGrayScope(userId, question)) {
+            return Result.EMPTY;
+        }
+        retrievalGrayHits.incrementAndGet();
+        return search(question, topN);
+    }
+
+    /**
+     * 检索期分桶：主维度 userId 稳定哈希，未登录按 question 兜底。
+     * <p>与构建期 {@code enrich.gray-percent} 使用相互独立的分桶键，互不影响。
+     */
+    public boolean inGrayScope(Long userId, String question) {
+        if (retrievalGrayPercent <= 0) {
+            return false;
+        }
+        if (retrievalGrayPercent >= 100) {
+            return true;
+        }
+        int key = userId != null ? userId.hashCode()
+                : (question == null || question.isBlank() ? "" : question).hashCode();
+        return Math.floorMod(key, 100) < retrievalGrayPercent;
+    }
+
+    /** 检索期灰度观测：调用总数、命中数与命中率，用于核对分桶比例是否符合配置 */
+    public Map<String, Object> stats() {
+        long requests = retrievalRequests.get();
+        long hits = retrievalGrayHits.get();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("retrievalGrayPercent", retrievalGrayPercent);
+        data.put("retrievalRequests", requests);
+        data.put("retrievalGrayHits", hits);
+        data.put("retrievalGrayHitRate", requests == 0 ? 0.0 : (double) hits / requests);
+        return data;
     }
 
     /** 实体链接：节点 name/aliases 在问题中出现即建立种子，长别名优先、最多 8 个 */
