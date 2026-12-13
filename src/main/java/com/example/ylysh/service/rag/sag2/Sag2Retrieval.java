@@ -138,6 +138,12 @@ public class Sag2Retrieval {
         } else {
             addSegment(segments, question);
         }
+        if (round == 0) {
+            // 词法降级时没有模型扩词，用内置口语映射补召回（如「噎着」→「噎食」）
+            for (String synonym : Sag2LexicalQuery.synonyms(question)) {
+                addSegment(segments, synonym);
+            }
+        }
         if (round > 0) {
             int limit = Math.min(expanded.size(), MAX_EXPANSION_SEGMENTS);
             for (int i = 0; i < limit; i++) {

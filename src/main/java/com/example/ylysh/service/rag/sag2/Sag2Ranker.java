@@ -42,7 +42,7 @@ public class Sag2Ranker {
         return new Scored(hit, round, fused, bm25, jev, lexiconScore, confidence);
     }
 
-    /** 词表命中度：问题里命中词表的词，有多少真的出现在该段落标题或正文中 */
+    /** 词表命中度：标题命中权重高于正文，避免正文顺带提及时压过主题相同的段落 */
     private double lexiconScore(Sag2IndexStore.Sag2Hit hit, String query, KnowledgeLexicon lexicon) {
         if (lexicon == null || query == null || query.isBlank()) {
             return 0.0;
@@ -58,9 +58,19 @@ public class Sag2Ranker {
         }
         String title = hit.title() == null ? "" : hit.title();
         String content = hit.content() == null ? "" : hit.content();
-        long matched = queryTerms.stream().filter(term -> title.contains(term) || content.contains(term)).count();
-        return clamp01((double) matched / queryTerms.size());
+        double matched = 0;
+        for (String term : queryTerms) {
+            if (title.contains(term)) {
+                matched += 1.0;
+            } else if (content.contains(term)) {
+                matched += CONTENT_TERM_WEIGHT;
+            }
+        }
+        return clamp01(matched / queryTerms.size());
     }
+
+    /** 正文命中相对标题命中的折扣：标题是主题标签，正文可能只是顺带提到 */
+    private static final double CONTENT_TERM_WEIGHT = 0.4;
 
     /** BM25 归一化到 0~1；本轮全部为 0 时按 0 处理，避免除零 */
     private static double normalizeBm25(double score, double batchMax) {

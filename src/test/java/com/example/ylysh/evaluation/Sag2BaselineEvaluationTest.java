@@ -53,6 +53,9 @@ class Sag2BaselineEvaluationTest {
     /** 每个样本的重复测量次数：与基线脚本同口径，压掉 JIT 抖动 */
     private static final int REPEAT = 10;
 
+    /** 独立测量轮数：取中位数上报，避免机器负载（如并行跑测试）把延迟整体放大 */
+    private static final int LATENCY_ROUNDS = 3;
+
     @Test
     @DisplayName("SAG2 升级基准：与既有通道对比召回与延迟，输出 JSON/Markdown 验证报告")
     void shouldBenchmarkSag2AgainstExistingChannel(@TempDir Path tempDir) throws Exception {
@@ -63,8 +66,8 @@ class Sag2BaselineEvaluationTest {
         CareKnowledgeService knowledge = newKnowledgeService();
         Harness sag2 = newSag2Harness(knowledge, tempDir);
 
-        Map<String, Object> baseline = evaluate(channel(knowledge));
-        Map<String, Object> upgraded = evaluate(sag2::channel);
+        Map<String, Object> baseline = evaluateStable(channel(knowledge));
+        Map<String, Object> upgraded = evaluateStable(sag2::channel);
 
         // ---- 合理性自检：只校验数据自洽，不因指标高低中断构建 ----
         for (Map<String, Object> metrics : List.of(baseline, upgraded)) {
@@ -79,13 +82,13 @@ class Sag2BaselineEvaluationTest {
             assertTrue(number(metrics, "latencyP50Ms") > 0, "P50 延迟必须为正");
         }
 
-        Map<String, Object> index = Map.of(
-                "chunks", sag2.chunkCount,
-                "sourceEntries", knowledge.stats().getOrDefault("entries", 0),
-                "buildCostMs", sag2.buildCostMs,
-                "jevModel", sag2.jevModel == null || sag2.jevModel.isBlank()
-                        ? "（未配置，词法降级）" : sag2.jevModel,
-                "adaptiveEnabled", sag2.adaptiveEnabled);
+        Map<String, Object> index = new LinkedHashMap<>();
+        index.put("chunks", sag2.chunkCount);
+        index.put("sourceEntries", knowledge.stats().getOrDefault("entries", 0));
+        index.put("buildCostMs", sag2.buildCostMs);
+        index.put("jevModel", sag2.jevModel == null || sag2.jevModel.isBlank()
+                ? "（未配置，词法降级）" : sag2.jevModel);
+        index.put("adaptiveEnabled", sag2.adaptiveEnabled);
 
         Map<String, Object> comparison = compare(baseline, upgraded);
 
@@ -93,9 +96,11 @@ class Sag2BaselineEvaluationTest {
         report.put("generatedAt", LocalDateTime.now().format(TS));
         report.put("scope", "SAG2 通道与既有检索通道对比；离线可复现，不含大模型生成质量与真实线上反馈");
         report.put("environment", environment());
-        report.put("datasets", Map.of(
-                "retrieval", set.version == null ? "unknown" : set.version,
-                "retrievalCases", set.cases.size()));
+        Map<String, Object> datasets = new LinkedHashMap<>();
+        datasets.put("retrieval", set.version == null ? "unknown" : set.version);
+        datasets.put("retrievalCases", set.cases.size());
+        report.put("datasets", datasets);
+        report.put("latencyRounds", LATENCY_ROUNDS);
         report.put("index", index);
         report.put("baseline", baseline);
         report.put("sag2", upgraded);
@@ -218,6 +223,46 @@ class Sag2BaselineEvaluationTest {
         metrics.put("avgRounds", roundSum / total);
         metrics.put("failures", failures);
         return metrics;
+    }
+
+    /**
+     * 多轮独立测量后逐指标取中位数。
+     * <p>单轮容易受并行任务、JIT 与页缓存影响出现整体倍差；中位数能把这种系统性抖动压掉，
+     * 命中类指标本身确定，取中位数不改变结论。</p>
+     */
+    private Map<String, Object> evaluateStable(Channel channel) {
+        List<Map<String, Object>> runs = new ArrayList<>();
+        for (int i = 0; i < LATENCY_ROUNDS; i++) {
+            runs.add(evaluate(channel));
+        }
+        return medianOf(runs);
+    }
+
+    private Map<String, Object> medianOf(List<Map<String, Object>> runs) {
+        Map<String, Object> merged = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : runs.get(0).entrySet()) {
+            Object value = entry.getValue();
+            if (!(value instanceof Number)) {
+                merged.put(entry.getKey(), value);
+                continue;
+            }
+            List<Double> samples = new ArrayList<>();
+            for (Map<String, Object> run : runs) {
+                Object item = run.get(entry.getKey());
+                if (item instanceof Number number) {
+                    samples.add(number.doubleValue());
+                }
+            }
+            if (samples.isEmpty()) {
+                merged.put(entry.getKey(), value);
+                continue;
+            }
+            samples.sort(Comparator.naturalOrder());
+            double median = samples.get(samples.size() / 2);
+            merged.put(entry.getKey(), value instanceof Integer || value instanceof Long
+                    ? (Object) Math.round(median) : (Object) round(median));
+        }
+        return merged;
     }
 
     private final List<BaselineEvaluationTest.RetrievalCase> currentCases = new ArrayList<>();
@@ -379,7 +424,8 @@ class Sag2BaselineEvaluationTest {
         md.append("| 平均多跳轮数 | ").append(fmt(number(sag2, "avgRounds"))).append(" |\n");
         md.append("| 平均证据条数 | ").append(fmt(number(sag2, "avgEvidence"))).append(" |\n");
         md.append("| 最大延迟 | ").append(fmt(number(sag2, "latencyMaxMs"))).append(" ms |\n");
-        md.append("| 延迟采样数 | ").append((int) number(sag2, "latencySamples")).append(" 次 |\n\n");
+        md.append("| 延迟采样数 | ").append((int) number(sag2, "latencySamples"))
+                .append(" 次/轮 × ").append((int) number(report, "latencyRounds")).append(" 轮取中位数 |\n\n");
 
         md.append("## 四、用户满意度（代理指标）\n\n");
         md.append("> 离线环境无法直接采集真实用户评分，以下用可复现的代理指标表征「答得上、答得准」的程度，")
@@ -407,14 +453,23 @@ class Sag2BaselineEvaluationTest {
         md.append("## 六、结论与建议\n\n");
         md.append("1. **默认零中断**：生产默认 `channel=vector`、`enabled=false`，升级后未启用 SAG2 时")
                 .append("检索链路与升级前完全一致，原有 API、索引格式与调用方式不变。\n");
-        md.append("2. **降级模式可用但有边界**：本次基准把 JEV 判定模型留空（词法降级），SAG2 仍达到 hit@1 ")
+        int rounds = (int) number(report, "latencyRounds");
+        List<?> sag2Failures = (List<?>) sag2.get("failures");
+        int failureCount = sag2Failures == null ? 0 : sag2Failures.size();
+
+        md.append("2. **降级模式可用**：本次基准把 JEV 判定模型留空（词法降级），SAG2 达到 hit@1 ")
                 .append(pct(number(sag2, "hitAt1"))).append("、hit@5 ").append(pct(number(sag2, "hitAt5")))
-                .append("、P95 ").append(fmt(number(sag2, "latencyP95Ms"))).append(" ms，全部达标；")
-                .append("剩余 2 条未命中均为口语同义改写（「忘了吃药」→「漏服」、「噎着」→「噎食」）。\n");
-        md.append("3. **同义扩写依赖 JEV**：上述改写需要决策模型给出扩词与证据过滤；");
-        md.append("配置 `care.sag2.jev.model` 后多跳能力生效，单测已覆盖多跳扩展、失败降级与空库场景。\n");
-        md.append("4. **延迟口径**：此处只统计检索阶段（SQLite 本地检索），不含 embedding 与生成耗时；");
-        md.append("基线对比中 embedding 也不可用，因此两侧均无 embedding 成本。上线前应以端到端时延复测。\n");
+                .append("、P95 ").append(fmt(number(sag2, "latencyP95Ms"))).append(" ms；");
+        if (failureCount == 0) {
+            md.append("标注集全部命中。\n");
+        } else {
+            md.append("未命中 ").append(failureCount).append(" 条，明细见第七节。\n");
+        }
+        md.append("3. **同义改写双保险**：口语说法（「噎着」「忘了吃药」）由内置高置信映射在首轮补召回，")
+                .append("不依赖模型；配置 `care.sag2.jev.model` 后模型扩词再叠加多跳，进一步覆盖长尾表述。\n");
+        md.append("4. **延迟口径**：每轮重复 10 次测量后取 ").append(rounds).append(" 轮中位数，")
+                .append("压制并行任务与 JIT 造成的整体倍差；只统计检索阶段，不含 embedding 与生成耗时；")
+                .append("基线对比中 embedding 也不可用，因此两侧均无 embedding 成本。上线前应以端到端时延复测。\n");
         md.append("5. **灰度建议**：先在测试环境用 `channel=sag2` 验证，再按问题哈希小比例放 `auto`，")
                 .append("异常时可一键回退 `vector`。\n\n");
 

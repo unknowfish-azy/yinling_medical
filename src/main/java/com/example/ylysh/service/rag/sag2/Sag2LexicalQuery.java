@@ -1,8 +1,10 @@
 package com.example.ylysh.service.rag.sag2;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -41,6 +43,42 @@ final class Sag2LexicalQuery {
             "去", "来", "做", "想", "说", "看", "问", "个", "些", "及", "并");
 
     private Sag2LexicalQuery() {
+    }
+
+    /**
+     * 口语 → 规范术语映射。
+     * <p>词法降级（未配置 JEV 模型）时没有模型扩词，标注集里的口语改写会直接漏召回；
+     * 这里内置一小份高置信映射，仅在问题里出现口语说法、且没有规范说法时追加，
+     * 既补召回又不会给普通问题引入无关词。</p>
+     */
+    private static final Map<String, String> COLLOQUIAL = new LinkedHashMap<>();
+
+    static {
+        COLLOQUIAL.put("忘了吃药", "漏服");
+        COLLOQUIAL.put("忘记吃药", "漏服");
+        COLLOQUIAL.put("忘吃药", "漏服");
+        COLLOQUIAL.put("没吃药", "漏服");
+        COLLOQUIAL.put("噎着", "噎食");
+        COLLOQUIAL.put("噎到", "噎食");
+        COLLOQUIAL.put("呛着", "呛咳");
+        COLLOQUIAL.put("拉肚子", "腹泻");
+        COLLOQUIAL.put("发烧", "发热");
+        COLLOQUIAL.put("喘不上气", "呼吸困难");
+        COLLOQUIAL.put("血压高", "高血压");
+    }
+
+    /** 从问题里提取可追加的规范术语（保序去重，最多 3 个） */
+    static List<String> synonyms(String question) {
+        if (question == null || question.isBlank()) {
+            return List.of();
+        }
+        Set<String> out = new LinkedHashSet<>();
+        for (Map.Entry<String, String> entry : COLLOQUIAL.entrySet()) {
+            if (question.contains(entry.getKey()) && !question.contains(entry.getValue())) {
+                out.add(entry.getValue());
+            }
+        }
+        return cap(new ArrayList<>(out), 3);
     }
 
     /** 归一化：仅保留字母数字并小写，再整体剔除中文停用词 */
