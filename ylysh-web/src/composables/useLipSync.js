@@ -14,16 +14,44 @@
 
 import { readonly, ref } from 'vue'
 
+/** 绝对静音下限：低于它一律当静音，避免电流声把嘴顶开 */
+const ABS_FLOOR = 0.012
+/** 连续静音多久算「真的停了」（毫秒）：短于它只是字间换气，不该闭嘴 */
+const SILENCE_MS = 120
+
 /** 张嘴量 0..1：0 是闭口，1 是张到最大 */
 const level = ref(0)
 /** 展唇程度 0..1：0 是圆唇（o/u），1 是展唇（a/i），用来微调嘴的宽度 */
 const wide = ref(0)
 /** 是否正在驱动（调用方据此判断要不要给形象上「说话」态） */
 const active = ref(false)
+/** 平滑前的音频 RMS（0..1），供 Face Lab 观测底噪与阈值 */
+const rms = ref(0)
+/** 当前是否判定为静音（连续低于动态阈值超过 SILENCE_MS） */
+const silent = ref(true)
+/** 当前估算的 Viseme：REST/MBP/A/I/U/O/FV/OTHER */
+const viseme = ref('REST')
+/** 播报会话号：每次 start/stop 自增，过期回调凭它自弃 */
+const session = ref(0)
+/** 播报生命周期：idle | speaking */
+const speechState = ref('idle')
+/** 当前动态静音门限（供 Face Lab 观测） */
+const floor = ref(ABS_FLOOR)
 
 export const lipLevel = readonly(level)
 export const lipWide = readonly(wide)
 export const lipActive = readonly(active)
+export const lipRms = readonly(rms)
+export const lipSilent = readonly(silent)
+export const lipViseme = readonly(viseme)
+export const lipSession = readonly(session)
+export const lipState = readonly(speechState)
+export const lipFloor = readonly(floor)
+
+/** 动态门限的对外计算式：与 tick 内的判定保持一致 */
+function currentFloor() {
+  return Math.max(ABS_FLOOR, noiseFloor * 1.9)
+}
 
 /* ============================ 纯函数（可单测） ============================ */
 
@@ -77,6 +105,66 @@ export function spectrumToWide(bins, sampleRate = 48000, fftSize = 512) {
   const ratio = high / (low + high)
   const shaped = (ratio - 0.1) / 0.4
   return shaped <= 0 ? 0 : shaped >= 1 ? 1 : shaped
+}
+
+/**
+ * 动态静音门限下的能量归一化：减去底噪再拉伸，避免固定阈值把环境噪声当成开口。
+ * @param {number} value 原始 RMS（0..1）
+ * @param {number} floor 动态底噪估计（0..1）
+ * @returns {number} 0..1
+ */
+export function gateLevel(value, floor = 0) {
+  const v = Number.isFinite(value) ? Math.max(0, value) : 0
+  const f = Math.max(ABS_FLOOR, Number.isFinite(floor) ? floor * 1.9 : 0)
+  if (v <= f) return 0
+  const shaped = (v - f) / 0.14
+  return shaped >= 1 ? 1 : shaped
+}
+
+/**
+ * 频域三频段 → Viseme 近似。
+ * 500 Hz 以下重：圆唇（O/U）；1.2 kHz 以上重：展唇（I）；中间占优：开口（A）。
+ * 全频段都没能量返回 REST。仅用于口型形状，不作为音素识别结论。
+ * @param {Uint8Array|number[]} bins
+ * @param {number} sampleRate
+ * @param {number} fftSize
+ * @returns {{ viseme: 'REST'|'A'|'I'|'O'|'U', low: number, mid: number, high: number, energy: number }}
+ */
+export function estimateViseme(bins, sampleRate = 48000, fftSize = 512) {
+  const empty = { viseme: 'REST', low: 0, mid: 0, high: 0, energy: 0 }
+  if (!bins || !bins.length) return empty
+  const binHz = sampleRate / fftSize
+  let low = 0
+  let lowN = 0
+  let mid = 0
+  let midN = 0
+  let high = 0
+  let highN = 0
+  for (let i = 1; i < bins.length; i += 1) {
+    const hz = i * binHz
+    if (hz < 120 || hz > 4000) continue
+    const v = bins[i] / 255
+    if (hz <= 500) {
+      low += v
+      lowN += 1
+    } else if (hz < 1200) {
+      mid += v
+      midN += 1
+    } else {
+      high += v
+      highN += 1
+    }
+  }
+  const l = lowN ? low / lowN : 0
+  const m = midN ? mid / midN : 0
+  const h = highN ? high / highN : 0
+  const energy = l + m + h
+  if (energy < 0.06) return { ...empty, low: l, mid: m, high: h, energy }
+  let name = 'A'
+  if (l > m * 1.35 && l > h * 1.6) name = 'U'
+  else if (h > m * 1.15 && h > l * 1.1) name = 'I'
+  else if (l > h * 1.5) name = 'O'
+  return { viseme: name, low: l, mid: m, high: h, energy }
 }
 
 /**
@@ -194,6 +282,23 @@ let planStart = 0
 let sawEnergy = false
 let pendingText = ''
 let startedAt = 0
+/** 动态底噪估计：缓慢跟随环境噪声，静音判定不写死常数 */
+let noiseFloor = 0
+/** 连续静音时长（毫秒） */
+let silenceMs = 0
+/** 本段播报的会话号：stop 后旧 raf 回调凭它自弃 */
+let mySession = 0
+
+/** 原始 RMS（0..1），不做门限，供上层自己决定如何映射 */
+export function rawRms(samples) {
+  if (!samples || !samples.length) return 0
+  let sum = 0
+  for (let i = 0; i < samples.length; i += 1) {
+    const v = (samples[i] - 128) / 128
+    sum += v * v
+  }
+  return Math.sqrt(sum / samples.length)
+}
 
 let reduced = false
 try {
@@ -231,7 +336,13 @@ function ensureGraph() {
 function startLoop() {
   if (rafId || reduced) return
   lastTs = 0
+  const myGen = mySession
   const tick = (ts) => {
+    // 会话已切换（调用方 stop / 新一段播报）：本帧后不再续命，防止旧音频覆盖新状态
+    if (myGen !== mySession) {
+      rafId = 0
+      return
+    }
     rafId = requestAnimationFrame(tick)
     const dt = lastTs ? ts - lastTs : 16
     lastTs = ts
@@ -239,21 +350,42 @@ function startLoop() {
     let wideTarget = null
     if (mode === 'media' && analyser) {
       analyser.getByteTimeDomainData(timeBuf)
-      target = rmsToLevel(timeBuf)
-      if (target > 0.03) sawEnergy = true
+      const energy = rawRms(timeBuf)
+      rms.value = energy
+      // 底噪跟随：低于估计就立刻压低，高于估计就极缓慢上抬，避免语音间隙抬高门限
+      if (energy < noiseFloor) noiseFloor = energy
+      else noiseFloor += (energy - noiseFloor) * 0.004
+      if (energy > ABS_FLOOR) sawEnergy = true
       // 自动播放策略把 AudioContext 挂在 suspended 时分析器全是静音：
       // 600ms 还没能量就别硬等，切音节包络，嘴型至少跟得上语速
       if (!sawEnergy && ts - startedAt > 600) {
         switchToPlan()
-      } else if (sawEnergy && freqBuf) {
-        // 有声时才分析频谱：元音「啊/衣」展唇，「哦/乌」圆唇
-        analyser.getByteFrequencyData(freqBuf)
-        wideTarget = spectrumToWide(freqBuf, ctx?.sampleRate || 48000, analyser.fftSize)
+      } else {
+        // 静音检测：连续 SILENCE_MS 低于门限才算停，字间换气不闭嘴
+        if (energy <= Math.max(ABS_FLOOR, noiseFloor * 1.9)) silenceMs += dt
+        else silenceMs = 0
+        floor.value = currentFloor()
+        silent.value = silenceMs >= SILENCE_MS
+        target = silent.value ? 0 : gateLevel(energy, noiseFloor)
+        if (!silent.value && freqBuf) {
+          // 有声时才分析频谱：元音「啊/衣」展唇，「哦/乌」圆唇
+          analyser.getByteFrequencyData(freqBuf)
+          const est = estimateViseme(freqBuf, ctx?.sampleRate || 48000, analyser.fftSize)
+          viseme.value = target > 0 ? est.viseme : 'REST'
+          wideTarget = spectrumToWide(freqBuf, ctx?.sampleRate || 48000, analyser.fftSize)
+        } else if (silent.value) {
+          viseme.value = 'REST'
+        }
       }
     } else if (mode === 'plan') {
       const t = performance.now() - planStart
       target = planLevelAt(plan, t)
       if (t > planDuration(plan) + 400) target = 0
+      // 音节包络没有频谱：有幅度就当作开口音，幅度消失即 REST
+      viseme.value = target > 0.02 ? 'OTHER' : 'REST'
+      silent.value = target <= 0.02
+      rms.value = target
+      floor.value = ABS_FLOOR
     }
     level.value = smoothLevel(level.value, target, dt)
     if (mode === 'media') {
@@ -297,7 +429,13 @@ export function startLipSync(mediaEl, fallbackText = '') {
   pendingText = fallbackText
   sawEnergy = false
   startedAt = performance.now()
+  noiseFloor = 0
+  silenceMs = 0
+  rms.value = 0
+  silent.value = false
+  viseme.value = 'OTHER'
   active.value = true
+  speechState.value = 'speaking'
   if (reduced) {
     level.value = 0.34
     wide.value = 0.4
@@ -336,7 +474,12 @@ export function startLipSync(mediaEl, fallbackText = '') {
 export function simulateLipSync(text) {
   stopLipSync()
   active.value = true
+  speechState.value = 'speaking'
   pendingText = text
+  silent.value = false
+  viseme.value = 'OTHER'
+  silenceMs = 0
+  noiseFloor = 0
   if (reduced) {
     level.value = 0.34
     wide.value = 0.4
@@ -348,7 +491,10 @@ export function simulateLipSync(text) {
   startLoop()
 }
 
-/** 收口：嘴回到闭口，动画停掉 */
+/**
+ * 收口：嘴回到闭口，动画停掉。
+ * 会话号自增，任何在途的旧回调都会在下一帧自弃，不会覆盖新一段播报。
+ */
 export function stopLipSync() {
   stopLoop()
   resetGraph()
@@ -356,6 +502,15 @@ export function stopLipSync() {
   plan = null
   pendingText = ''
   active.value = false
+  speechState.value = 'idle'
   level.value = 0
   wide.value = 0
+  rms.value = 0
+  silent.value = true
+  viseme.value = 'REST'
+  silenceMs = 0
+  noiseFloor = 0
+  floor.value = ABS_FLOOR
+  mySession += 1
+  session.value = mySession
 }

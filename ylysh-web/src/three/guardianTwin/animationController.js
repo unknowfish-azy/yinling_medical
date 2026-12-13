@@ -1,4 +1,5 @@
 import { AnimationMixer, LoopOnce, LoopPingPong, LoopRepeat } from 'three'
+import { FaceController, EXPRESSIONS } from './faceController.js'
 
 /**
  * 动画状态机 + 播放控制器：twinState.character.state → 模型 clip。
@@ -28,27 +29,13 @@ const STATE_CLIP = {
   emergency: 'Concerned'
 }
 
-/** 表情 → 形态键权重（模型无对应形态键时自动跳过） */
 /**
- * 表情 → 形态键权重。
- * 前 5 项为既有业务表情（保持兼容）；其余按「表情映射图」补齐 8 种：
- * Resting face / Smile / Smile Teeth / Wink / Blink / Surprise / Sadness / Frown。
- * 权重只写模型真实存在的形态键（见 elder-female.glb 的 targetNames），未列出的键由 applyExpression 归零。
+ * 表情 → 形态键权重已迁移到 faceController.js 的 EXPRESSIONS。
+ * 原因：guardian-b 的 Speak clip 自带 Mouth_O/Jaw_Open/Mouth_Wide 烘焙权重，
+ * 必须由单一写入方在 mixer.update 之后统一合成，否则口型与表情必然互相覆盖。
+ * 保留此导出仅为兼容旧引用点。
  */
-const EXPRESSION_MORPH = {
-  neutral: {},
-  smile: { Smile: 1, Cheek_Raise: 0.4 },
-  smileTeeth: { Smile: 1, Mouth_Wide: 0.9, Cheek_Raise: 0.5 },
-  wink: { Blink_L: 1, Smile: 0.5 },
-  blink: { Blink_Both: 1 },
-  surprise: { Brow_Raise_L: 1, Brow_Raise_R: 1, Mouth_O: 0.8, Jaw_Open: 0.3 },
-  sadness: { Brow_Frown: 0.8, Brow_Raise_L: 0.25, Brow_Raise_R: 0.25 },
-  frown: { Brow_Frown: 1, Mouth_Close: 0.5 },
-  happy: { Smile: 1, Brow_Raise_L: 0.35, Brow_Raise_R: 0.35 },
-  concerned: { Brow_Frown: 0.7 },
-  alert: { Brow_Raise_L: 0.5, Brow_Raise_R: 0.5 },
-  resting: {}
-}
+export { EXPRESSIONS as EXPRESSION_MORPH }
 
 /** 循环模式 → three 的 Loop* 常量 */
 const LOOP_MODES = {
@@ -96,14 +83,11 @@ export class AnimationController {
     this.handleFinished = this.handleFinished.bind(this)
     this.mixer.addEventListener('finished', this.handleFinished)
 
-    this.morphTargets = {}
-    model.traverse((item) => {
-      const dict = item.morphTargetDictionary
-      if (!dict || !item.morphTargetInfluences) return
-      Object.entries(dict).forEach(([name, index]) => {
-        this.morphTargets[name] = { item, index }
-      })
-    })
+    /**
+     * 面部唯一写入入口：表情 / 口型 / 眨眼 / 眉部全部经它合成。
+     * 必须在 mixer.update 之后调用 update，才能覆盖 clip 烘焙的嘴部权重。
+     */
+    this.face = new FaceController(model, { reduced: this.reduced })
     /** 关节 / 手指形态键控制器（无骨架方案，与 clip 权重互不覆盖） */
     this.morph = new MorphController(model)
 
@@ -114,6 +98,7 @@ export class AnimationController {
 
   setReduced(reduced) {
     this.reduced = reduced
+    this.face?.setReduced(reduced)
     if (reduced) {
       this.current?.stop()
       this.current = null
@@ -128,6 +113,8 @@ export class AnimationController {
   /** 切状态；reduced-motion 下只保留表情形态键，不播 clip */
   setState(state) {
     const clip = STATE_CLIP[state] || 'idle'
+    // 离开 speaking 时必须立刻交出嘴部控制权，否则口型目标会留在上一个状态
+    if (state !== 'speaking') this.face?.setSpeaking(false)
     if (this.currentState === clip) return
     this.currentState = clip
 
@@ -347,27 +334,57 @@ export class AnimationController {
     return this
   }
 
-  /* ---------------- 表情 / 形态键（保持既有语义） ---------------- */
+  /* ---------------- 表情 / 面部（统一委托 FaceController） ---------------- */
 
+  /**
+   * 切换表情。表情只影响嘴角与眉部，不会抬下颌或强制张口。
+   * @param {keyof typeof EXPRESSIONS|string} name
+   */
   setExpression(name) {
-    this.expression = EXPRESSION_MORPH[name] ? name : 'neutral'
-    this.applyExpression()
+    this.expression = EXPRESSIONS[name] ? name : 'neutral'
+    this.face?.setExpression(this.expression)
   }
 
-  /** 口型张嘴量（0~1），speaking 时由 useLipSync 驱动 */
+  /**
+   * 口型驱动入口：由 useLipSync 的 viseme + 音量强度调用。
+   * speaking=true 时嘴部通道归口型独占，可覆盖 Speak clip 烘焙的 O 型；
+   * speaking=false 时嘴部回落到自然闭合。
+   * @param {string} viseme REST/MBP/A/I/U/O/FV/OTHER
+   * @param {number} level 0~1 张嘴强度
+   * @param {boolean} [speaking]
+   */
+  setLipSync(viseme, level, speaking = true) {
+    if (!this.face) return
+    this.face.setSpeaking(speaking)
+    if (!speaking) return
+    this.mouthOpen = Math.min(1, Math.max(0, Number(level) || 0))
+    this.face.setViseme(viseme, this.mouthOpen)
+  }
+
+  /** 交还嘴部控制权（TTS 结束 / 打断 / 卸载时调用） */
+  clearLipSync() {
+    this.mouthOpen = 0
+    this.face?.setSpeaking(false)
+  }
+
+  /** 兼容旧接口：只有张嘴量时按 OTHER 口型表达 */
   setMouthOpen(value) {
-    this.mouthOpen = Math.min(1, Math.max(0, Number(value) || 0))
-    this.setMorph('Mouth_Open', this.mouthOpen)
+    this.setLipSync('OTHER', value, Number(value) > 0.001)
   }
 
+  /** 手动眨眼（0~1） */
   setBlink(value) {
-    this.setMorph('Blink_Both', Math.min(1, Math.max(0, Number(value) || 0)))
+    this.face?.setBlink(value)
   }
 
-  setMorph(name, value) {
-    const target = this.morphTargets[name]
-    if (!target) return
-    target.item.morphTargetInfluences[target.index] = value
+  /** 自动眨眼开关（Face Lab 手动调试用） */
+  setAutoBlink(value) {
+    this.face?.setAutoBlink(value)
+  }
+
+  /** 面部状态快照（Face Lab / 验收读取） */
+  getFaceState() {
+    return this.face ? this.face.getState() : null
   }
 
   /**
@@ -394,17 +411,6 @@ export class AnimationController {
     this.morph.reset()
   }
 
-  applyExpression() {
-    Object.keys(EXPRESSION_MORPH).forEach((name) => {
-      Object.entries(EXPRESSION_MORPH[name]).forEach(([morph, weight]) => {
-        if (name === this.expression) this.setMorph(morph, weight)
-        else if (morph !== 'Mouth_Open') this.setMorph(morph, 0)
-      })
-    })
-    // 口型优先级最高，避免被表情权重覆盖
-    this.setMorph('Mouth_Open', this.mouthOpen)
-  }
-
   /* ---------------- 内部 ---------------- */
 
   applyLoop(action, mode) {
@@ -415,6 +421,9 @@ export class AnimationController {
 
   update(dt) {
     if (!this.paused) this.mixer.update(dt)
+    // 面部合成必须在 mixer 之后：clip 每帧会重写面部形态键，
+    // 只有在其后统一覆盖，口型才能盖住 Speak clip 烘焙的 O 型张口。
+    this.face?.update(dt)
     // 关节 / 手指形态键平滑逼近目标值（放在 clip 之后，避免与口型/表情权重互相覆盖）
     this.morph.update(dt)
     // 骨骼实时驱动必须在 mixer 之后叠加，否则会被本帧 clip 姿势覆盖
@@ -425,6 +434,9 @@ export class AnimationController {
     this.mixer?.removeEventListener?.('finished', this.handleFinished)
     this.mixer?.stopAllAction()
     this.mixer?.uncacheRoot?.(this.model)
+    // 先立即归零面部，再做资源回收，避免卸载瞬间停在张嘴/眨眼中间帧
+    this.face?.resetFace(true)
+    this.face?.dispose()
     this.morph?.snapToZero()
     this.rig?.snapToRest?.()
     this.actions = {}
@@ -432,6 +444,5 @@ export class AnimationController {
     this.sequence = []
     this.current = null
     this.currentName = ''
-    this.morphTargets = {}
   }
 }

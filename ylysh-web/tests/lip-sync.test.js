@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import AgentAvatar from '../src/components/AgentAvatar.vue'
 import {
+  estimateViseme,
+  gateLevel,
   mouthShape,
   planDuration,
   planLevelAt,
+  rawRms,
   rmsToLevel,
   smoothLevel,
   spectrumToWide,
@@ -88,6 +91,45 @@ describe('口型驱动：从声音到张嘴量', () => {
 
   it('同一句话每次排出来的口型一致，不会随机抖', () => {
     expect(syllablePlan('今天记得吃药')).toEqual(syllablePlan('今天记得吃药'))
+  })
+})
+
+describe('口型驱动：动态静音门限与 Viseme 估算', () => {
+  it('原始 RMS：静音为 0，满幅接近 1', () => {
+    expect(rawRms(new Uint8Array([128, 128, 128, 128]))).toBe(0)
+    expect(rawRms(new Uint8Array([255, 0, 255, 0]))).toBeCloseTo(1, 2)
+    expect(rawRms([])).toBe(0)
+  })
+
+  it('动态门限：底噪被扣掉，环境噪声不再把嘴顶开', () => {
+    // 底噪 0.03 时，0.03 的输入必须判为 0（旧版固定阈值会给出非零张口量）
+    expect(gateLevel(0.03, 0.03)).toBe(0)
+    // 明显高于底噪的语音要给到接近满张
+    expect(gateLevel(0.2, 0.02)).toBeGreaterThan(0.8)
+    // 低于绝对静音下限一律 0
+    expect(gateLevel(0.008, 0)).toBe(0)
+    // 非法输入不抛错
+    expect(gateLevel(NaN, 0)).toBe(0)
+  })
+
+  it('Viseme 估算：低频重判圆唇，高频重判展唇，静音判 REST', () => {
+    const bins = ({ low = 0, mid = 0, high = 0 } = {}) => {
+      const arr = new Uint8Array(256)
+      for (let i = 1; i < arr.length; i += 1) {
+        const hz = (i * 48000) / 512
+        if (hz < 120 || hz > 4000) continue
+        if (hz <= 500) arr[i] = low
+        else if (hz < 1200) arr[i] = mid
+        else arr[i] = high
+      }
+      return arr
+    }
+
+    expect(estimateViseme(bins()).viseme).toBe('REST')
+    expect(estimateViseme(bins({ low: 240, mid: 40, high: 30 })).viseme).toBe('U')
+    expect(estimateViseme(bins({ low: 40, mid: 60, high: 240 })).viseme).toBe('I')
+    expect(estimateViseme(bins({ low: 90, mid: 220, high: 80 })).viseme).toBe('A')
+    expect(estimateViseme([]).viseme).toBe('REST')
   })
 })
 

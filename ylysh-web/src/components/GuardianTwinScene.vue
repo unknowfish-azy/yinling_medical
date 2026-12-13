@@ -92,6 +92,13 @@ defineExpose({
   setJoint: twin.setJoint,
   setHandPose: twin.setHandPose,
   resetJoints: twin.resetJoints,
+  // 面部控制（口型 / 眨眼 / 诊断），供 Face Lab 与业务侧按需调用
+  setLipSync: (viseme, level, speaking) => twin.setLipSync?.(viseme, level, speaking),
+  clearLipSync: () => twin.clearLipSync?.(),
+  setBlink: (value) => twin.setBlink?.(value),
+  setAutoBlink: (value) => twin.setAutoBlink?.(value),
+  getFaceController: () => twin.getFaceController?.(),
+  getFaceState: () => twin.getFaceState?.(),
   // 播放控制：播放 / 暂停 / 进度 / 速度 / 循环模式 / 多动作序列
   playAnimation: (...args) => twin.playAnimation?.(...args),
   pauseAnimation: () => twin.pauseAnimation?.(),

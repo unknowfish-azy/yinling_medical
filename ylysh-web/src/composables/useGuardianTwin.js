@@ -29,7 +29,7 @@ import {
 } from '../three/guardianTwin/sceneConfig'
 import { EffectRuntime, collectEnv } from '../three/guardianTwin/effects'
 import { twinError, twinLog, twinStage } from '../three/guardianTwin/twinLogger'
-import { lipLevel } from './useLipSync'
+import { lipActive, lipLevel, lipViseme } from './useLipSync'
 
 /** 模型地址：统一指向带骨架的正式伙伴模型 guardian-b（54 骨骼 / 10 动画 / 12 形态键） */
 const DEFAULT_MODEL = '/digital-human/guardian-b/guardian-b.min.glb'
@@ -118,6 +118,8 @@ export function useGuardianTwin() {
   let inited = false
   // 口型埋点节流：speaking 期间 lipLevel 持续变化，只记录峰值样本，避免刷屏
   let lastLipLogAt = 0
+  /** 嘴部当前是否由口型接管；false 时下一帧必须交还控制权（自然闭嘴） */
+  let lipDriven = false
   /** 播放快照同步节流（毫秒） */
   let lastPlaybackAt = 0
   const clock = new Clock()
@@ -442,12 +444,22 @@ export function useGuardianTwin() {
       twinError('effects', `效果层帧更新异常：${error?.message || error}`, {})
     }
     syncPlayback()
-    if (state.character.state === 'speaking' && lipLevel.value > 0) {
-      anim?.setMouthOpen(lipLevel.value)
+    // 口型：仅在「状态为 speaking 且确实有音频在驱动」时接管嘴部通道。
+    // lipActive 一旦为 false（暂停 / 打断 / 播报结束），立即交还控制权，
+    // 由 FaceController 把嘴平滑收回自然闭合，不再依赖「值大于 0 才写」的旧逻辑。
+    if (state.character.state === 'speaking' && lipActive.value) {
+      anim?.setLipSync(lipViseme.value, lipLevel.value, true)
+      lipDriven = true
       if (Date.now() - lastLipLogAt > 1500) {
         lastLipLogAt = Date.now()
-        twinLog('state', '口型跟随 lipLevel', { lipLevel: Number(lipLevel.value.toFixed(3)) })
+        twinLog('state', '口型跟随 lipLevel', {
+          lipLevel: Number(lipLevel.value.toFixed(3)),
+          viseme: lipViseme.value
+        })
       }
+    } else if (lipDriven) {
+      anim?.clearLipSync()
+      lipDriven = false
     }
     renderer.render(sceneRef.value, camera)
   }
@@ -573,6 +585,8 @@ export function useGuardianTwin() {
     orbit = null
     anim?.dispose()
     anim = null
+    // 场景回收后口型接管标志必须复位，否则重建后会误判为「仍由口型驱动」
+    lipDriven = false
     rig?.dispose()
     rig = null
     if (renderer) {
@@ -690,6 +704,44 @@ export function useGuardianTwin() {
 
   function resetJoints() {
     anim?.resetJoints()
+  }
+
+  /* ---------------- 面部控制（Face Lab / 业务侧按需调用） ---------------- */
+
+  /**
+   * 直接驱动口型。传 speaking=false 表示结束播报，嘴部交还给 FaceController 收回闭合。
+   * @param {string} viseme REST/MBP/A/I/U/O/FV/OTHER
+   * @param {number} level 0~1
+   * @param {boolean} [speaking]
+   */
+  function setLipSync(viseme, level, speaking = true) {
+    if (!anim) return
+    anim.setLipSync(viseme, level, speaking)
+    lipDriven = speaking && level > 0
+  }
+
+  /** 结束口型驱动并交还控制权 */
+  function clearLipSync() {
+    lipDriven = false
+    anim?.clearLipSync()
+  }
+
+  function setBlink(value) {
+    anim?.setBlink(value)
+  }
+
+  function setAutoBlink(value) {
+    anim?.setAutoBlink(value)
+  }
+
+  /** 面部控制器实例（Face Lab 手动调试用；生产页面不直接调用） */
+  function getFaceController() {
+    return anim?.face || null
+  }
+
+  /** 面部分量快照：可用键、缺失键、当前权重、表情与口型状态 */
+  function getFaceState() {
+    return anim?.getFaceState() || null
   }
 
   /* ---------------- 播放控制（展示页控制条 / 业务侧按需调用） ---------------- */
@@ -814,6 +866,13 @@ export function useGuardianTwin() {
     setJoint,
     setHandPose,
     resetJoints,
+    // 面部控制
+    setLipSync,
+    clearLipSync,
+    setBlink,
+    setAutoBlink,
+    getFaceController,
+    getFaceState,
     // 播放控制
     playAnimation,
     pauseAnimation,

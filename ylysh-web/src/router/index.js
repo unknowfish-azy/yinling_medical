@@ -313,6 +313,13 @@ const routes = [
     name: 'GuardianTwinShowcase',
     component: () => import('../views/GuardianTwinShowcase.vue'),
     meta: { title: '数字伙伴展示', standalone: true }
+  },
+  {
+    // Face Lab：面部动画专项调试（形态键 / 表情 / 口型 / TTS），仅验收使用，不接入业务流程
+    path: '/digital-human/face-lab',
+    name: 'DigitalHumanFaceLab',
+    component: () => import('../views/DigitalHumanFaceLab.vue'),
+    meta: { title: '面部调试 Face Lab', standalone: true }
   }
 ]
 
