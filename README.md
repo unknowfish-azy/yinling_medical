@@ -217,7 +217,7 @@ flowchart LR
 | 拍照上传 | 药盒/药品照片 OCR 识别（华为云 OCR），回写服药证据 |
 | SOS 求助 | 一键紧急呼叫，本地告警音 + SSE 实时上报，弱网下 `offlineSos` 队列重试 |
 | 位置与健康 | 位置轨迹卡片、生命体征面板展示（`ElderLocationCard`、`VitalsPanel`） |
-| PWA 支持 | `manifest.webmanifest` + Service Worker，可添加到主屏 |
+| PWA 支持 | `assets/manifest.webmanifest` + Service Worker，可添加到主屏 |
 
 ### 3.3 家属端（Web）
 

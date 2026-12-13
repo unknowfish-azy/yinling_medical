@@ -12,8 +12,8 @@ if (!fs.existsSync(path.join(dist, 'index.html'))) {
   process.exit(1)
 }
 
-// 只清理构建产物，icons 等 public 资源会在下一步从 dist 重新复制
-for (const name of ['assets', 'index.html', 'manifest.webmanifest', 'sw.js', 'icons']) {
+// 只清理构建产物，icons、manifest 等 public 资源位于 dist/assets 下，会随 assets 一并重新复制
+for (const name of ['assets', 'index.html', 'sw.js']) {
   fs.rmSync(path.join(target, name), { recursive: true, force: true })
 }
 fs.cpSync(dist, target, { recursive: true })

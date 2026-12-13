@@ -159,7 +159,7 @@ function notifyDesktop(title, body) {
   try {
     const notice = new Notification(title, {
       body,
-      icon: '/icons/icon-192.svg',
+      icon: '/assets/icons/icon-192.png',
       tag: 'yinling-sos'
     })
     notice.onclick = () => {
