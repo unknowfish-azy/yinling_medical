@@ -5,7 +5,7 @@
 | **文档名称** | rag-optimization-plan |
 | **版本** | V1.0（已实施，待回归复核） |
 | **编制日期** | 2026-12-11 |
-| **状态** | P0/P1 已实施完成；RAG 子集回归 146/146 通过；全量回归复核中 |
+| **状态** | P0/P1/P2 已实施完成、P3 预研设计完成；全量回归 **1478 tests / 0 失败 / 0 错误 / 2 skipped** |
 | **适用仓库** | `e:\ICT\Medical`（main 分支，基线 HEAD `8647e8c`） |
 | **范围** | RAG 检索与决策链路优化；**不含**知识库正文变更、医疗风险等级调整 |
 | **基线依据** | `scripts/rag/reports/rag_e2e_latest.md`、`care.rag` 配置（`application.yml`）、`src/test/.../service/rag/` 既有 16 个测试类 / 112 个 @Test |
@@ -58,8 +58,8 @@
 |---|---|---|---|
 | **P0** | 检索层精度：Multi-Query 意图分类、HyDE 按需触发、词表加权混合召回 | 直接作用于唯一短板（相关性 28.67%）；组件已存在，改动可控 | ✅ 已实施 |
 | **P1** | 决策层可追溯：Self-RAG 决策理由留痕、证据覆盖率阈值与拒答路由 | 已有 V48 表结构与 validator，缺理由字段与路由；影响可追溯性 | ✅ 已实施 |
-| **P2** | 图层增强：`LlmGraphEnricher` 定向抽取、实体归一化 | 收益需评估，可能引入噪声与成本 | ⛔ 未实施（列入后续） |
-| **P3** | 细粒度 late-interaction（ColBERT 类） | 需引入新检索范式与存储，成本高 | ⛔ 未实施（列入后续预研） |
+| **P2** | 图层增强：`LlmGraphEnricher` 定向抽取、实体归一化 | 收益需评估，可能引入噪声与成本 | ✅ 已实施（代码就绪，默认关，待灰度） |
+| **P3** | 细粒度 late-interaction（ColBERT 类） | 需引入新检索范式与存储，成本高 | ✅ 预研设计完成（不改主链路） |
 
 ---
 
@@ -95,7 +95,8 @@
 - **实现**：计算证据覆盖率，低于阈值判为 INSUFFICIENT，走既有 `UNKNOWN_ANSWER` 安全话术（不调用生成模型），并在 retrieval/trace 标记 `refused` 与 `coverage`。
 - **配置**：`care.rag.refusal.min-coverage=0.5`、`care.rag.refusal.mode=safe-refuse`。
 
-> **P2/P3 未实施**：P2 启用 `graph.llm-extract` 定向增强高价值主题关系；P3 预研 late-interaction。均不在本次范围。
+> **P2**：已实施（`LlmGraphEnricher` 定向抽取 + 实体归一化，`graph.llm-extract=false` 默认关，待灰度）。
+> **P3**：预研设计完成，见 [rag-p3-late-interaction-prestudy.md](file:///e:/ICT/Medical/docs/testing/rag-p3-late-interaction-prestudy.md)。
 
 ---
 
@@ -204,6 +205,17 @@
 3. `Plan` 扩字段后 `RagMultiQueryTest` 3 例失败（2 例默认 `SINGLE_FACT` 不扩路、1 例灰度未命中）→ 最小适配：补 `Intent.MULTI_HOP`、灰度置 100%，未删改任何既有断言。
 4. 测试细节修正：`setUp() throws Exception`；`queryForList` 泛型匹配改 `any(Object[].class)`；灰度 0 用例将 `vectorStore.ready()` 置 false 以真验证拦截。
 5. 兼容策略：所有 record 新增字段均提供旧参数重载构造，配置一律 `@Value` 字段注入，构造器签名未变，`Route`/`fuse` 保持原签名。
+
+### 9.3 P2 / P3 执行结果
+
+| 项 | 内容 | 结果 |
+|---|---|---|
+| P2 | `LlmGraphEnricher` 定向抽取 + 实体归一化（停用词/别名/证据校验/关系降级/超限/异常降级）；`KnowledgeGraphStore` 重建元数据纳入开关版本、规则边优先去重、悬空回退 | 已实施（`graph.llm-extract=false` 默认关） |
+| P2 测试 | `LlmGraphEnricherTest` 扩至 18 例；`LlmGraphEnricher` JaCoCo 行/分支/方法 **100%** | 通过 |
+| P2 配置 | `graph.llm-strict-relation`、`graph.llm-stop-words`、`graph.max-dangling-ratio` 补齐 | 完成 |
+| P3 | late-interaction（ColBERT 类）预研设计 | 完成，[设计文档](file:///e:/ICT/Medical/docs/testing/rag-p3-late-interaction-prestudy.md) |
+| P2 灰度 | 开启前灰度验证方案（影子 → 构建期分桶 → 检索期分桶 → 全量） | 已编制，[灰度方案](file:///e:/ICT/Medical/docs/testing/rag-p2.0-gray-release-plan.md) |
+| 全量回归 | `mvn -o -s .tmp\maven-https-settings.xml test` | **1478 tests / 0 失败 / 0 错误 / 2 skipped** |
 
 ---
 

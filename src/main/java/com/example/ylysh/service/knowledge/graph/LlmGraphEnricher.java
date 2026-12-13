@@ -93,10 +93,6 @@ public class LlmGraphEnricher {
         return Normalizer.normalize(text.trim(), Normalizer.Form.NFKC).replaceAll("\\s+", "");
     }
 
-    private Map<String, String> aliasMap() {
-        return aliasMap(null);
-    }
-
     private Set<String> stopWords() {
         if (stopWords == null) {
             Set<String> words = new LinkedHashSet<>(DEFAULT_STOP_WORDS);

@@ -218,6 +218,12 @@ public class CareAgentService {
         if (clarify != null) {
             return clarifyAnswer(clarify, ctx.elder(), ctx.targetId(), sessionId);
         }
+        // 写意图但没命中可执行工具：先追问缺的参数，禁止顺着角色/页面兜底去查读数，
+        // 否则「加入一包感冒冲剂」会被答成依从性分析（见 INTENT_ROUTING_BUG_AUDIT）
+        String writeClarify = AgentIntentPlanner.writeIntentClarify(question);
+        if (writeClarify != null) {
+            return clarifyAnswer(writeClarify, ctx.elder(), ctx.targetId(), sessionId);
+        }
         String sessionKey = ctx.sessionKey();
         AgentMemoryStore.Session memory = ctx.memory();
         Long targetId = ctx.targetId();
@@ -482,6 +488,16 @@ public class CareAgentService {
                     ? AgentIntentPlanner.clarify(question) : null;
             if (clarify != null) {
                 Map<String, Object> asking = clarifyAnswer(clarify, elder, targetId, sessionId);
+                sink.send(AgentStreamProtocol.EVENT_META, asking);
+                sink.send(AgentStreamProtocol.EVENT_RESET, Map.of());
+                emitChunks(String.valueOf(asking.get("reply")), sink);
+                sink.send(AgentStreamProtocol.EVENT_DONE, asking);
+                return;
+            }
+            // 与同步通道一致：写意图缺参先追问，不回落只读兜底
+            String writeClarify = AgentIntentPlanner.writeIntentClarify(question);
+            if (writeClarify != null) {
+                Map<String, Object> asking = clarifyAnswer(writeClarify, elder, targetId, sessionId);
                 sink.send(AgentStreamProtocol.EVENT_META, asking);
                 sink.send(AgentStreamProtocol.EVENT_RESET, Map.of());
                 emitChunks(String.valueOf(asking.get("reply")), sink);
@@ -1810,6 +1826,11 @@ public class CareAgentService {
         // 承接判定与复用规则都在 AgentIntentPlanner 里，离线评测用的是同一套，不能各写一份
         if (!followUpTools.isEmpty()) {
             return followUpTools;
+        }
+        // 写意图缺参：不回落任何只读兜底（角色兜底、关键词打分、综合体检都不允许），
+// 由调用方先追问参数；拿依从性/预警冒充「已添加」比不答更糟
+        if (AgentIntentPlanner.writeIntent(question)) {
+            return List.of();
         }
         // 角色自带的取数顺序优先于页面兜底：问「今天有什么要处理的」不该去查位置轨迹
         if (role != null && !role.fallbackTools().isEmpty()) {

@@ -385,6 +385,21 @@ class AgentIntentPlannerTest {
     }
 
     @Test
+    @DisplayName("写意图缺参先追问：不命中写工具时不能回落去查依从率")
+    void writeIntentNeedsParameters() {
+        assertTrue(AgentIntentPlanner.writeIntent("把阿司匹林加入我的药里"));
+        String clarify = AgentIntentPlanner.writeIntentClarify("把阿司匹林加入我的药里");
+        assertTrue(clarify != null && clarify.contains("还没有创建"),
+                "缺参时应先声明未执行并追问药品信息");
+        // 已命中 plan.create：放行给执行层按参数追问，不在这里拦截
+        assertNull(AgentIntentPlanner.writeIntentClarify("加入一包感冒冲剂在明天早上9点的用药"));
+        // 纯咨询、纯查询都不算写意图
+        assertNull(AgentIntentPlanner.writeIntentClarify("能否直接加入用药计划？"));
+        assertNull(AgentIntentPlanner.writeIntentClarify("她今天吃药了吗"));
+        assertFalse(AgentIntentPlanner.writeIntent("她今天吃药了吗"));
+    }
+
+    @Test
     @DisplayName("三个旧误拒：生过什么病、她的诊断是什么、吃这药是因为什么病")
     void historyQuestionsNotRefused() {
         assertFalse(AgentIntentPlanner.outOfScope("她过去生过什么病"));

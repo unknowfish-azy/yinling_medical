@@ -66,6 +66,8 @@ services:
       HUAWEI_SMS_ENABLED: ${HUAWEI_SMS_ENABLED}
       SWAGGER_ENABLED: ${SWAGGER_ENABLED}
       AGENT_MEMORY_PATH: ${AGENT_MEMORY_PATH}
+      # 部署期望的 Flyway 最高版本（r1_deploy.sh 读取；未设则自动探测）
+      EXPECTED_FLYWAY: ${EXPECTED_FLYWAY:-54}
       TZ: Asia/Shanghai
       # OPT-06：GC 日志与 OOM 堆转储（-Xms/-Xmx 仍在启动命令中，避免重复定义冲突）
       JAVA_TOOL_OPTIONS: >-

@@ -57,6 +57,12 @@ public class RiskModelService {
     private static final int TRAIN_WINDOW_DAYS = 90;
     /** 可训练的最小样本数 */
     private static final int MIN_SAMPLES = 12;
+    /**
+     * 重训建议门槛：设备事件与照片核验记录达到该量级时，新增的心率/跌倒/夜间开盒/取证维度
+     * 才可能学到真实信号；否则这 4 维只能得到零权重，重训等于原地踏步。
+     */
+    private static final int DEVICE_MIN_EVENTS = 30;
+    private static final int PHOTO_MIN_RECORDS = 20;
     /** 单次训练最多读取的设备事件数，防止误操作拖垮演示环境 */
     private static final int MAX_IOT_EVENTS = 20000;
 
@@ -154,9 +160,11 @@ public class RiskModelService {
             if (samples.size() < MIN_SAMPLES) {
                 lastError = "可训练样本仅 " + samples.size() + " 条，至少需要 " + MIN_SAMPLES
                         + " 条已确认/漏服记录，请先积累或导入演示数据";
+                log.warn("训练中止：{} 训练数据可得性：{}", lastError, dataReadiness());
                 result.put("trained", false);
                 result.put("message", lastError);
                 result.put("sampleCount", samples.size());
+                result.put("dataReadiness", dataReadiness());
                 return result;
             }
 
@@ -190,6 +198,7 @@ public class RiskModelService {
             result.put("versionStatus", status);
             result.put("gate", lastGate);
             result.put("model", trained);
+            result.put("dataReadiness", dataReadiness());
             result.put("card", card());
             result.put("message", "训练完成：" + trained.getDataset().getTotal() + " 条样本，测试集 AUC "
                     + trained.getMetrics().getAuc() + "，5 折 CV "
@@ -339,6 +348,8 @@ public class RiskModelService {
         data.put("featureKeys", RiskFeatures.KEYS);
         data.put("featureNames", RiskFeatures.NAMES);
         data.put("modalities", RiskFeatures.MODALITIES);
+        // 数据可得性独立于模型卡展示：即使当前模型可用，也要让人看到"重训条件是否成熟"
+        data.put("dataReadiness", dataReadiness());
         if (model != null) {
             data.put("model", model);
             data.put("featureCoverage", model.featureCoverage());
@@ -354,6 +365,8 @@ public class RiskModelService {
             notes.add("特征之间存在相关性，系数表示控制其他特征后的边际效应，不代表因果关系");
             notes.add("特征集 " + RiskFeatures.VERSION + "：11 维语音/行为 + 3 维设备（心率异常/跌倒/夜间开盒）"
                     + " + 1 维图像（取证不一致率）；缺失模态取 0 表示「无证据」，不是「低风险」");
+            notes.add("多模态重训条件见 dataReadiness：设备事件与照片核验记录达到门槛前，"
+                    + "新增维度只会得到零权重，不应据此宣称已具备多模态风险识别能力");
             data.put("notes", notes);
         } else {
             data.put("hint", lastError == null
@@ -382,6 +395,69 @@ public class RiskModelService {
             log.warn("读取设备事件失败，本次训练不含设备模态：{}", e.getMessage());
             return List.of();
         }
+    }
+
+    /**
+     * 训练数据可得性：按模态统计最近 90 天的可用样本量，并给出「现在该不该重训」的判断。
+     * <p>
+     * 存在的意义是把「模型没补上多模态」与「数据没到位」区分开。设备事件和照片核验记录
+     * 太少时，新增维度在训练集里没有方差，重训只会得到零权重却让人误以为已经用了多模态；
+     * 因此这里如实报告门槛是否达到，而不是静默出结果。
+     */
+    public Map<String, Object> dataReadiness() {
+        LocalDateTime from = LocalDateTime.now().minusDays(TRAIN_WINDOW_DAYS);
+        long labeledVoice = 0;
+        long photoVerified = 0;
+        long deviceEvents = 0;
+        try {
+            labeledVoice = voiceRecordService.count(Wrappers.<VoiceRecord>lambdaQuery()
+                    .ge(VoiceRecord::getCreatedAt, from)
+                    .in(VoiceRecord::getStatus, List.of(VoiceRecord.STATUS_CONFIRMED,
+                            VoiceRecord.STATUS_SUSPECTED, VoiceRecord.STATUS_SEVERE)));
+            photoVerified = voiceRecordService.count(Wrappers.<VoiceRecord>lambdaQuery()
+                    .ge(VoiceRecord::getCreatedAt, from)
+                    .isNotNull(VoiceRecord::getPhotoVerifyStatus));
+        } catch (Exception e) {
+            log.warn("读取语音上报数据失败，训练数据可得性按缺失处理：{}", e.getMessage());
+        }
+        if (iotEventMapper != null) {
+            try {
+                Number count = iotEventMapper.selectCount(Wrappers.<IotEvent>lambdaQuery()
+                        .ge(IotEvent::getCreateTime, from));
+                deviceEvents = count == null ? 0 : count.longValue();
+            } catch (Exception e) {
+                log.warn("读取设备事件失败，训练数据可得性按缺失处理：{}", e.getMessage());
+            }
+        }
+
+        boolean voiceReady = labeledVoice >= MIN_SAMPLES;
+        boolean deviceReady = deviceEvents >= DEVICE_MIN_EVENTS;
+        boolean photoReady = photoVerified >= PHOTO_MIN_RECORDS;
+        boolean retrainRecommended = voiceReady && deviceReady && photoReady;
+
+        Map<String, Object> voice = new LinkedHashMap<>();
+        voice.put("records", labeledVoice);
+        voice.put("threshold", MIN_SAMPLES);
+        voice.put("ready", voiceReady);
+        Map<String, Object> device = new LinkedHashMap<>();
+        device.put("events", deviceEvents);
+        device.put("threshold", DEVICE_MIN_EVENTS);
+        device.put("ready", deviceReady);
+        Map<String, Object> photo = new LinkedHashMap<>();
+        photo.put("verifiedRecords", photoVerified);
+        photo.put("threshold", PHOTO_MIN_RECORDS);
+        photo.put("ready", photoReady);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("windowDays", TRAIN_WINDOW_DAYS);
+        data.put("voiceBehavior", voice);
+        data.put("device", device);
+        data.put("photo", photo);
+        data.put("retrainRecommended", retrainRecommended);
+        data.put("message", retrainRecommended
+                ? "各模态数据量已达到重训门槛，可执行一次完整重训"
+                : "暂不建议重训：新增维度缺少足够样本，先接入设备/照片数据，否则重训不会带来真实收益");
+        return data;
     }
 
     public String summary() {

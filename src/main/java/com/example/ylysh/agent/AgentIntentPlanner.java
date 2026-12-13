@@ -70,6 +70,24 @@ public final class AgentIntentPlanner {
     private static final List<String> PLAN_TARGET_WORDS = List.of(
             "用药", "计划", "方案", "提醒", "清单", "闹钟");
 
+    /** 贴着动作的请求词：出现即算委托，用来区分「帮我加个药」与「能否加入用药计划」 */
+    private static final List<String> ADD_REQUEST_MARKERS = List.of(
+            "帮我加", "帮我添", "帮我新", "帮我放", "帮我记", "帮我开",
+            "帮我把", "帮忙加", "替我加", "麻烦加", "给我加");
+
+    /** 咨询式问法：问的是「能不能这么做」，不是让我去做 */
+    private static final List<String> CONSULT_MARKERS = List.of(
+            "能否", "能不能", "可不可以", "是否", "要不要", "该不该", "行不行", "可以吗");
+
+    /** 写操作动词：出现说明用户在要求「做事」，不是「查数」 */
+    private static final List<String> WRITE_VERBS = List.of(
+            "加入", "加到", "加进", "添加", "新增", "加上", "加个", "加一种", "加一味",
+            "开个", "开点", "改成", "改为", "改到", "删除", "删掉", "停用", "换药");
+
+    /** 剂型词：判「是不是在说药」，也用于写意图追问的话术选择 */
+    private static final List<String> MED_FORM_WORDS = List.of(
+            "药", "冲剂", "颗粒", "片", "胶囊", "口服液", "糖浆", "丸", "滴剂", "剂");
+
     /**
      * 否定式写操作：用户明确说"不用转工单""别建单"，不能因为句中含"转工单"就真的转单。
      * 注意中文的"要不要派单"是询问而不是否定，所以"不要"要排除前面是"要"的情况；
@@ -542,6 +560,42 @@ public final class AgentIntentPlanner {
         return "您是想了解她的服药情况，还是整体风险与异常？";
     }
 
+    /**
+     * 是否在要求写操作。
+     * <p>只凭动词判断，不要求已命中具体工具：用于「写意图但缺参」时先追问，
+     * 禁止顺着角色/页面兜底去查依从率、预警等读数。</p>
+     */
+    public static boolean writeIntent(String question) {
+        String text = normalize(question);
+        if (text.isEmpty() || isOutOfScopeNormalized(text) || NEGATED_LOOKUP.matcher(text).find()) {
+            return false;
+        }
+        if (!containsAny(text, WRITE_VERBS)) {
+            return false;
+        }
+        // 「能否/是否…加入用药计划」是可行性咨询，不是委托；带「帮我加」才算让我做
+        boolean consultOnly = containsAny(text, CONSULT_MARKERS)
+                && !containsAny(text, ADD_REQUEST_MARKERS);
+        return !consultOnly;
+    }
+
+    /**
+     * 写意图缺参时的追问话术；不需要拦截时返回 {@code null}。
+     * <p>已命中可执行写工具的情况放行，由执行层按工具参数追问，避免两处各问一遍。</p>
+     */
+    public static String writeIntentClarify(String question) {
+        if (!writeIntent(question) || !tools(question).isEmpty()) {
+            return null;
+        }
+        String text = normalize(question);
+        if (containsAny(text, MED_FORM_WORDS)) {
+            return "我可以帮您添加用药提醒。这条提醒还没有创建，需要先确认三项："
+                    + "药品通用名（如「感冒清热颗粒」）、单次剂量（如「1 包」）、"
+                    + "服用时间（如「明天 09:00」）。";
+        }
+        return "我可以帮您处理这项操作。目前还没有执行，需要先确认：要做的具体事情、涉及谁、什么时候。";
+    }
+
     /** 澄清时给前端的候选问法，帮助家属一句话把问题问清楚 */
     public static List<String> clarifySuggestions() {
         return List.of("她今天的服药情况怎么样？", "帮我评估一下她的风险");
@@ -707,15 +761,12 @@ public final class AgentIntentPlanner {
         // 咨询式提问（「能否直接加入用药计划？」）问的是能不能这么做，不是让我去做。
         // 请求词必须贴着「加」这个动作（帮我加/帮我把/麻烦加），
         // 否则「给我一个肯定答案，能否加入用药计划」会被误当成委托。
-        boolean addRequest = containsAny(text, "帮我加", "帮我添", "帮我新", "帮我放", "帮我记",
-                "帮我开", "帮我把", "帮忙加", "替我加", "麻烦加", "给我加");
-        boolean consultOnlyAdd = !addRequest
-                && containsAny(text, "能否", "能不能", "可不可以", "是否", "要不要",
-                "该不该", "行不行", "可以吗");
+        boolean addRequest = containsAny(text, ADD_REQUEST_MARKERS);
+        boolean consultOnlyAdd = !addRequest && containsAny(text, CONSULT_MARKERS);
         boolean planCreate = !consultOnlyAdd
                 && (containsAny(text, PLAN_CREATE_VERBS)
                 || (containsAny(text, PLAN_INSERT_VERBS) && containsAny(text, PLAN_TARGET_WORDS)))
-                && containsAny(text, "药", "冲剂", "颗粒", "片", "胶囊", "口服液", "糖浆", "丸", "滴剂", "剂")
+                && containsAny(text, MED_FORM_WORDS)
                 && !containsAny(text, "停", "删", "去掉", "不吃", "取消", "任务", "待办");
         // 多步编排：同时要计划、剂次/应服和提醒，才走一条龙；否则仍走单步 plan.create
         boolean workflowMedicationAsk = containsAny(text, "计划", "方案")

@@ -9,6 +9,7 @@ import com.example.ylysh.service.knowledge.graph.GraphRetriever;
 import com.example.ylysh.service.multimodal.MediaChunk;
 import com.example.ylysh.service.multimodal.MediaKind;
 import com.example.ylysh.service.multimodal.MediaVectorStore;
+import com.example.ylysh.service.rag.cache.RagSemanticCache;
 import com.example.ylysh.service.rag.sag2.Sag2FactChecker;
 import com.example.ylysh.service.rag.sag2.Sag2Retrieval;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -155,6 +157,8 @@ public class RagAnswerService {
     private final Sag2Retrieval sag2Retrieval;
     /** SAG2 事实一致性校验；为空时跳过 SAG2 专项核对，沿用既有 verifier 结论 */
     private final Sag2FactChecker sag2FactChecker;
+    /** 语义答案缓存（P1）；为空时（兼容构造）整层关闭，行为与接入前一致 */
+    private final RagSemanticCache semanticCache;
 
     /** SAG2 通道配置：auto（按开关）/ sag2（强制）/ vector（强制既有通道） */
     @Value("${care.sag2.channel:vector}")
@@ -164,6 +168,9 @@ public class RagAnswerService {
     @Value("${care.sag2.enabled:false}")
     private boolean sag2Enabled = false;
 
+    /**
+     * 生产构造器：在既有链路前后接入语义缓存（默认关闭，行为不变）。
+     */
     @Autowired
     public RagAnswerService(CareKnowledgeService knowledge, LlmClientService llmClient,
                             KnowledgeVectorStore vectorStore, AgentReasoningVerifier verifier,
@@ -171,7 +178,7 @@ public class RagAnswerService {
                             RagQueryPlanner planner, RagRetrievalValidator validator,
                             RagTraceStore traceStore, MediaVectorStore mediaVectorStore,
                             RagHydeGenerator hyde, Sag2Retrieval sag2Retrieval,
-                            Sag2FactChecker sag2FactChecker) {
+                            Sag2FactChecker sag2FactChecker, RagSemanticCache semanticCache) {
         this.knowledge = knowledge;
         this.llmClient = llmClient;
         this.vectorStore = vectorStore;
@@ -185,6 +192,21 @@ public class RagAnswerService {
         this.hyde = hyde;
         this.sag2Retrieval = sag2Retrieval;
         this.sag2FactChecker = sag2FactChecker;
+        this.semanticCache = semanticCache;
+    }
+
+    /**
+     * 13 参构造器（既有测试与显式降级使用）：语义缓存关闭，其余行为与 14 参一致。
+     */
+    public RagAnswerService(CareKnowledgeService knowledge, LlmClientService llmClient,
+                            KnowledgeVectorStore vectorStore, AgentReasoningVerifier verifier,
+                            RagMetrics metrics, GraphRetriever graphRetriever,
+                            RagQueryPlanner planner, RagRetrievalValidator validator,
+                            RagTraceStore traceStore, MediaVectorStore mediaVectorStore,
+                            RagHydeGenerator hyde, Sag2Retrieval sag2Retrieval,
+                            Sag2FactChecker sag2FactChecker) {
+        this(knowledge, llmClient, vectorStore, verifier, metrics, graphRetriever, planner,
+                validator, traceStore, mediaVectorStore, hyde, sag2Retrieval, sag2FactChecker, null);
     }
 
     /**
@@ -262,6 +284,17 @@ public class RagAnswerService {
                     List.of(), List.of(), List.of(),
                     retrieval("SKIP", "空问题，跳过检索", "rule", 0, List.of(), null, false, false,
                             traceId, false, 1.0, null));
+        }
+
+        // 语义缓存（P1，默认关闭）：命中即跳过检索与生成，latency 记为查缓存耗时
+        if (semanticCache != null) {
+            Optional<RagAnswer> cached = semanticCache.lookup(query, elderId);
+            if (cached.isPresent()) {
+                RagAnswer hit = cached.get();
+                metrics.record(hit.grounded(), !hit.citations().isEmpty(),
+                        sourced(hit.citations()), hit.fromLlm(), hit.latencyMs());
+                return hit;
+            }
         }
 
         RagQueryPlanner.Plan plan = plan(query);
@@ -364,7 +397,7 @@ public class RagAnswerService {
 
         String answer = appendCitations(draft, citations);
         long latency = System.currentTimeMillis() - start;
-        boolean sourced = citations.stream().anyMatch(item -> !text(item.get("chunkKey")).isEmpty());
+        boolean sourced = sourced(citations);
         metrics.record(grounded, !citations.isEmpty(), sourced, fromLlm, latency);
         metrics.recordRetrieval(decision, outcome.attempts(), !graph.empty(),
                 graph.paths().size(), completePaths(graph));
@@ -383,12 +416,22 @@ public class RagAnswerService {
                 verdict == null ? "" : verdict.reasonCode(),
                 false, verdict == null ? 1.0 : verdict.coverage())
                 .withUsage(promptTokens, completionTokens, llmModel, genLatencyMs, costUnits));
-        return new RagAnswer(answer, tier, fromLlm, grounded, latency, citations, hits.size(),
-                entities(hits, graph), relations(graph), paths(graph),
+        RagAnswer response = new RagAnswer(answer, tier, fromLlm, grounded, latency, citations,
+                hits.size(), entities(hits, graph), relations(graph), paths(graph),
                 retrieval(decision, verdict == null ? "" : issues(verdict), plan.source(),
                         outcome.attempts(), outcome.queries(), verdict, !graph.empty(),
                         outcome.duplicateAvoided(), traceId,
                         false, verdict == null ? 1.0 : verdict.coverage(), sag2Result));
+        // 只缓存可溯源答案：拒答/寒暄与无 chunkKey 的答案由缓存层自行判定并丢弃
+        if (semanticCache != null) {
+            semanticCache.store(query, elderId, response);
+        }
+        return response;
+    }
+
+    /** 引用里是否存在可回溯到 chunkKey 的溯源标注 */
+    private static boolean sourced(List<Map<String, Object>> citations) {
+        return citations.stream().anyMatch(item -> !text(item.get("chunkKey")).isEmpty());
     }
 
     /**
