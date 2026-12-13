@@ -10,16 +10,27 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * SAG2 本地索引库：SQLite + FTS5（trigram 分词，中文友好）。
  * <p>
  * 单写多读：所有写操作串行化，读操作走 {@code wm=wal} 快照，避免建库与查询互相阻塞。
  * 库文件由 {@link Sag2IndexBuilder} 维护，本类只负责落盘与检索。
+ * <p>
+ * 检索用「三元组 BM25 主召回 + 二元组补召回 + 单字兜底」三层混合：trigram 对两字词与换序表述
+ * 天然漏召回，补召回层用子串命中把这类候选捞回来，实现见 {@link Sag2LexicalQuery}。
  */
 @Slf4j
 public class Sag2IndexStore implements AutoCloseable {
+
+    /** 二元组补召回的单分：明显低于三元组主召回，只在主召回弱命中时补位 */
+    private static final double BIGRAM_SCORE = 0.2;
+    /** 单字兜底单分 */
+    private static final double CHAR_SCORE = 0.05;
 
     private static final String SOURCE_KNOWLEDGE = "knowledge";
 
@@ -226,10 +237,78 @@ public class Sag2IndexStore implements AutoCloseable {
 
     /**
      * BM25 检索：返回按相关度降序的命中（score 越大越好）。
-     * <p>查询词按空白切分后逐个加引号，避免 FTS5 操作符注入；无有效词时返回空列表。</p>
+     * <p>等价于单片段的 {@link #searchSegments(List, int)}。</p>
      */
     public synchronized List<Sag2Hit> search(String query, int limit) {
-        String match = toMatchQuery(query);
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        return searchSegments(List.of(query), limit);
+    }
+
+    /**
+     * 多片段混合检索（问题 + 扩词）。
+     * <p>片段分别切片后合并去重，避免拼接产生跨边界无效三元组：
+     * </p>
+     * <ol>
+     *   <li>三元组 BM25 主召回（走原生 {@code bm25()} 排序）；</li>
+     *   <li>二元组子串补召回（短词、换序表述），分数压在主召回之下；</li>
+     *   <li>主召回完全为空时，单字兜底，保证两字以内的问题不至于空手。</li>
+     * </ol>
+     */
+    public synchronized List<Sag2Hit> searchSegments(List<String> segments, int limit) {
+        int max = Math.max(1, limit);
+        if (segments == null || segments.isEmpty()) {
+            return List.of();
+        }
+        List<String> normalized = new ArrayList<>();
+        for (String segment : segments) {
+            String text = Sag2LexicalQuery.normalize(segment);
+            if (!text.isEmpty()) {
+                normalized.add(text);
+            }
+        }
+        if (normalized.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, Sag2Hit> merged = new LinkedHashMap<>();
+        List<String> shingles = Sag2LexicalQuery.gramsOf(normalized, 3, Sag2LexicalQuery.MAX_SHINGLES);
+        double trigramMax = 0.0;
+        if (!shingles.isEmpty()) {
+            for (Sag2Hit hit : searchShingles(
+                    Sag2LexicalQuery.matchExpression(normalized, Sag2LexicalQuery.MAX_SHINGLES), max)) {
+                trigramMax = Math.max(trigramMax, hit.score());
+                merged.putIfAbsent(hit.chunkId(), hit);
+            }
+        }
+        // 补召回与主召回量纲不同（BM25 原始分常达两位数，子串命中仅 0~1），
+        // 直接混合会让补召回几乎永远排不上号；按主召回最大分缩放，使「整串命中的补召回」能与最强三元组同量级。
+        double channelScale = trigramMax > 0.0 ? trigramMax : 1.0;
+        List<String> bigrams = Sag2LexicalQuery.gramsOf(normalized, 2, Sag2LexicalQuery.MAX_BIGRAMS);
+        if (!bigrams.isEmpty()) {
+            for (Sag2Hit hit : searchBySubstring(normalized, bigrams,
+                    BIGRAM_SCORE * channelScale)) {
+                merged.putIfAbsent(hit.chunkId(), hit);
+            }
+        }
+        if (shingles.isEmpty()) {
+            List<String> chars = Sag2LexicalQuery.gramsOf(normalized, 1, Sag2LexicalQuery.MAX_BIGRAMS);
+            if (!chars.isEmpty()) {
+                for (Sag2Hit hit : searchBySubstring(normalized, chars,
+                        CHAR_SCORE * channelScale)) {
+                    merged.putIfAbsent(hit.chunkId(), hit);
+                }
+            }
+        }
+
+        List<Sag2Hit> out = new ArrayList<>(merged.values());
+        out.sort(Comparator.comparingDouble(Sag2Hit::score).reversed());
+        return out.size() > max ? new ArrayList<>(out.subList(0, max)) : out;
+    }
+
+    /** 三元组 BM25 主召回 */
+    private List<Sag2Hit> searchShingles(String match, int limit) {
         if (match.isEmpty()) {
             return List.of();
         }
@@ -243,42 +322,83 @@ public class Sag2IndexStore implements AutoCloseable {
                 """;
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             ps.setString(1, match);
-            ps.setInt(2, Math.max(1, limit));
+            ps.setInt(2, limit);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    hits.add(new Sag2Hit(
-                            rs.getString("chunk_id"),
-                            rs.getString("title"),
-                            rs.getString("content"),
-                            rs.getString("source_id"),
-                            rs.getString("doc_path"),
-                            rs.getDouble("score")));
+                    hits.add(toHit(rs, rs.getDouble("score")));
                 }
             }
             return hits;
         } catch (SQLException e) {
-            log.warn("SAG2 BM25 检索失败，返回空结果：query={} err={}", query, e.getMessage());
+            log.warn("SAG2 三元组检索失败，返回空结果：err={}", e.getMessage());
             return List.of();
         }
     }
 
-    /** 把用户问题转成 FTS5 MATCH 表达式：逐词加引号，规避操作符与引号注入 */
-    private static String toMatchQuery(String query) {
-        if (query == null) {
-            return "";
+    /**
+     * 子串补召回：按给定 n 元组集合统计每个段落的命中比例打分。
+     * <p>用 {@code instr(lower(...))} 而非 {@code LIKE}，避免 n 元组里的 {@code % / _} 改变语义。</p>
+     */
+    private List<Sag2Hit> searchBySubstring(List<String> segments, List<String> grams,
+                                            double unitScore) {
+        if (grams.isEmpty()) {
+            return List.of();
         }
-        StringBuilder sb = new StringBuilder();
-        for (String term : query.trim().split("\\s+")) {
-            String cleaned = term.replace("\"", "").trim();
-            if (cleaned.isEmpty()) {
-                continue;
+        StringBuilder where = new StringBuilder();
+        for (String gram : grams) {
+            if (where.length() > 0) {
+                where.append(" OR ");
             }
-            if (sb.length() > 0) {
-                sb.append(' ');
-            }
-            sb.append('"').append(cleaned).append('"');
+            where.append("(instr(lower(c.title), lower(?)) > 0")
+                    .append(" OR instr(lower(c.content), lower(?)) > 0)");
         }
-        return sb.toString();
+        // 不在 SQL 侧排序或截断：通用 n 元组命中行数多，按命中数排序会让「命中多个通用词」的
+        // 噪声段落盖过只含稀有 n 元组的相关段落；全量取回后由 Java 按命中比例打分。
+        String sql = "SELECT c.chunk_id, c.title, c.content, c.source_id, c.doc_path"
+                + " FROM sag2_chunk c WHERE " + where;
+        List<Sag2Hit> hits = new ArrayList<>();
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            int index = 1;
+            for (String gram : grams) {
+                ps.setString(index++, gram);
+                ps.setString(index++, gram);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String title = rs.getString("title");
+                    String content = rs.getString("content");
+                    int matched = 0;
+                    for (String gram : grams) {
+                        if (contains(title, gram) || contains(content, gram)) {
+                            matched++;
+                        }
+                    }
+                    if (matched > 0) {
+                        hits.add(toHit(rs, unitScore * matched / grams.size()));
+                    }
+                }
+            }
+            return hits;
+        } catch (SQLException e) {
+            log.warn("SAG2 补召回失败，返回空结果：err={}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    /** 忽略大小写的子串包含 */
+    private static boolean contains(String text, String part) {
+        return text != null && part != null && !part.isEmpty()
+                && text.toLowerCase().contains(part.toLowerCase());
+    }
+
+    private static Sag2Hit toHit(ResultSet rs, double score) throws SQLException {
+        return new Sag2Hit(
+                rs.getString("chunk_id"),
+                rs.getString("title"),
+                rs.getString("content"),
+                rs.getString("source_id"),
+                rs.getString("doc_path"),
+                score);
     }
 
     public static String sourceTypeKnowledge() {

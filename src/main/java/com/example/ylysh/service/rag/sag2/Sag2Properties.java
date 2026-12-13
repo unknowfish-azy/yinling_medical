@@ -3,10 +3,13 @@ package com.example.ylysh.service.rag.sag2;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
 /**
  * SAG2（Embedding-Free Multi-Hop Retrieval with BM25 and Decision Models）配置。
  * <p>
- * 索引与检索全部在本地完成：{@code src/main/resources/sag2/sag2.db}（可配置）。
+ * 索引与检索全部在本地完成：默认 {@code data/sag2/sag2.db}（可配置，路径解析见 {@link Sag2Paths}）。
  * 默认 {@code enabled=false}、{@code channel=vector}，开启后按 {@code channel} 选择通道，
  * 任意时刻可回退到既有向量通道，不影响现有链路。
  */
@@ -14,14 +17,19 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "care.sag2")
 public class Sag2Properties {
 
+    /** 配置前缀：测试与文档据此校验 YAML 路径，避免前缀错位后静默取默认值 */
+    public static final String PREFIX = "care.sag2";
+
     /** 总开关；关闭时整个 SAG2 通道不参与检索 */
     private boolean enabled = false;
 
     /** 通道选择：vector（现状）/ sag2 / auto（按配置与灰度选择） */
     private String channel = "vector";
 
-    /** 索引库文件路径 */
-    private String indexPath = "${user.dir}/src/main/resources/sag2/sag2.db";
+    /** 索引库文件路径（原始配置值，相对路径按工作目录展开） */
+    private String indexPath = "data/sag2/sag2.db";
+    /** 解析后的绝对路径缓存；改配置即失效 */
+    private String resolvedIndexPath;
 
     /** 第 0 轮 BM25 粗召回条数 */
     private int topN = 20;
@@ -223,6 +231,18 @@ public class Sag2Properties {
 
     public void setIndexPath(String indexPath) {
         this.indexPath = indexPath;
+        this.resolvedIndexPath = null;
+    }
+
+    /**
+     * 解析后的索引库绝对路径：相对路径按工作目录展开，目录不可写时回退到临时目录。
+     * <p>结果缓存；调用 {@link #setIndexPath(String)} 后自动失效。</p>
+     */
+    public synchronized Path resolveIndexPath() {
+        if (resolvedIndexPath == null) {
+            resolvedIndexPath = Sag2Paths.resolve(indexPath).toString();
+        }
+        return Paths.get(resolvedIndexPath);
     }
 
     public int getTopN() {

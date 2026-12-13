@@ -1,0 +1,136 @@
+{
+  "generatedAt" : "2026-12-13 15:37:41",
+  "scope" : "SAG2 通道与既有检索通道对比；离线可复现，不含大模型生成质量与真实线上反馈",
+  "environment" : {
+    "javaVersion" : "17.0.2",
+    "javaVendor" : "Oracle Corporation",
+    "os" : "Windows 11 10.0",
+    "availableProcessors" : 32
+  },
+  "datasets" : {
+    "retrieval" : "1.4",
+    "retrievalCases" : 60
+  },
+  "index" : {
+    "chunks" : 1212,
+    "buildCostMs" : 3377,
+    "sourceEntries" : 202,
+    "adaptiveEnabled" : true,
+    "jevModel" : "（未配置，词法降级）"
+  },
+  "baseline" : {
+    "caseCount" : 60,
+    "hitAt1" : 1.0,
+    "hitAt3" : 1.0,
+    "hitAt5" : 1.0,
+    "mrr" : 1.0,
+    "expectedCoverageAt5" : 0.9833,
+    "emptyResultRate" : 0.0,
+    "usableRate" : 1.0,
+    "avgEvidence" : 4.7,
+    "latencySamples" : 600,
+    "latencyP50Ms" : 18.8371,
+    "latencyP95Ms" : 21.1406,
+    "latencyMaxMs" : 22.14196,
+    "avgRounds" : 0.0,
+    "failures" : [ ]
+  },
+  "sag2" : {
+    "caseCount" : 60,
+    "hitAt1" : 0.9333,
+    "hitAt3" : 0.9667,
+    "hitAt5" : 0.9667,
+    "mrr" : 0.9472,
+    "expectedCoverageAt5" : 0.9083,
+    "emptyResultRate" : 0.0,
+    "usableRate" : 0.9667,
+    "avgEvidence" : 3.95,
+    "latencySamples" : 600,
+    "latencyP50Ms" : 36.7988,
+    "latencyP95Ms" : 45.5001,
+    "latencyMaxMs" : 59.42112,
+    "avgRounds" : 1.0166666666666666,
+    "failures" : [ {
+      "id" : "RET-03",
+      "category" : "missed-dose",
+      "query" : "忘了吃药怎么办",
+      "expected" : [ "漏服了怎么办", "漏服后不要自行加量" ],
+      "actual" : [ "忘记吃药怎么沟通", "忘记吃药怎么沟通", "认知障碍老人怎么按时吃药", "服药时间怎么区分" ]
+    }, {
+      "id" : "RET-28",
+      "category" : "emergency-paraphrase",
+      "query" : "噎着了怎么急救",
+      "expected" : [ "噎食与海姆立克急救" ],
+      "actual" : [ "舌下含服怎么用", "家庭药箱该备什么", "降糖药与低血糖识别", "硝酸甘油急救怎么用" ]
+    } ]
+  },
+  "comparison" : {
+    "available" : true,
+    "delta" : {
+      "hitAt1" : -0.0667,
+      "hitAt3" : -0.0333,
+      "hitAt5" : -0.0333,
+      "mrr" : -0.0528,
+      "expectedCoverageAt5" : -0.075,
+      "usableRate" : -0.0333,
+      "emptyResultRate" : 0.0,
+      "latencyP50Ms" : 17.9617,
+      "latencyP95Ms" : 24.3595
+    },
+    "note" : "离线标注集同口径对比；用户满意度为代理指标，真实满意度需线上 A/B 验证"
+  },
+  "thresholds" : {
+    "gates" : {
+      "baselineHitAt1" : {
+        "actual" : 1.0,
+        "target" : 0.85,
+        "op" : ">=",
+        "passed" : true
+      },
+      "baselineHitAt3" : {
+        "actual" : 1.0,
+        "target" : 0.92,
+        "op" : ">=",
+        "passed" : true
+      },
+      "baselineHitAt5" : {
+        "actual" : 1.0,
+        "target" : 0.95,
+        "op" : ">=",
+        "passed" : true
+      },
+      "baselineLatencyP95Ms" : {
+        "actual" : 21.1406,
+        "target" : 250.0,
+        "op" : "<=",
+        "passed" : true
+      },
+      "sag2HitAt1" : {
+        "actual" : 0.9333,
+        "target" : 0.85,
+        "op" : ">=",
+        "passed" : true
+      },
+      "sag2HitAt3" : {
+        "actual" : 0.9667,
+        "target" : 0.92,
+        "op" : ">=",
+        "passed" : true
+      },
+      "sag2HitAt5" : {
+        "actual" : 0.9667,
+        "target" : 0.95,
+        "op" : ">=",
+        "passed" : true
+      },
+      "sag2LatencyP95Ms" : {
+        "actual" : 45.5001,
+        "target" : 250.0,
+        "op" : "<=",
+        "passed" : true
+      }
+    },
+    "failedGates" : 0,
+    "verdict" : "全部达标"
+  }
+}

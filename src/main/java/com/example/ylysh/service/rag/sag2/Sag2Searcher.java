@@ -22,8 +22,21 @@ public class Sag2Searcher {
         if (query == null || query.isBlank()) {
             return List.of();
         }
-        try (Sag2IndexStore store = new Sag2IndexStore(properties.getIndexPath())) {
+        try (Sag2IndexStore store = new Sag2IndexStore(properties.resolveIndexPath().toString())) {
             return store.search(query, limit);
+        }
+    }
+
+    /**
+     * 多片段混合检索（问题 + 扩词），片段分别切片后合并去重。
+     * <p>扩词单独成段，避免与问题文本拼接后产生跨边界无效三元组。</p>
+     */
+    public List<Sag2IndexStore.Sag2Hit> searchSegments(List<String> segments, int limit) {
+        if (segments == null || segments.isEmpty()) {
+            return List.of();
+        }
+        try (Sag2IndexStore store = new Sag2IndexStore(properties.resolveIndexPath().toString())) {
+            return store.searchSegments(segments, limit);
         }
     }
 

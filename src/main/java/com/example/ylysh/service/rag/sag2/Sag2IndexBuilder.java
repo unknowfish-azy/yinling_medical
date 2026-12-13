@@ -105,7 +105,7 @@ public class Sag2IndexBuilder {
     }
 
     private Sag2IndexStore open() {
-        return new Sag2IndexStore(properties.getIndexPath());
+        return new Sag2IndexStore(properties.resolveIndexPath().toString());
     }
 
     /** 收集知识切片：父块 + 子块，与向量通道口径一致 */
@@ -118,11 +118,12 @@ public class Sag2IndexBuilder {
         }
         for (RagChildChunk child : children) {
             KnowledgeChunk body = child.chunk();
+            // 子块复用父块标题：溯源与引用展示需要人可读的条目标题，而不是 question/title 这类字段名
             chunks.add(new Sag2Chunk(
                     RagChildChunk.childKey(child.parentKey(), child.field(), child.ordinal()),
                     Sag2IndexStore.sourceTypeKnowledge(),
                     body.key(),
-                    child.field(),
+                    body.title(),
                     child.text(),
                     DOC_CARE_KNOWLEDGE,
                     hash(child.text())));
