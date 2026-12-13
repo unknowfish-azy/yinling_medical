@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -579,12 +580,23 @@ public final class AgentIntentPlanner {
         return !consultOnly;
     }
 
+    /** 会真正改数据的工具：命中这些才把缺参交给执行层追问，普通读工具不放行 */
+    private static final Set<String> WRITE_TOOLS = Set.of(
+            "plan.create", "plan.update", "plan.delete", "workflow.medicationSetup",
+            "elder.profile.update", "device.bind", "device.unbind", "device.restart",
+            "device.calibrate", "family.unbind.request", "workorder.create", "alert.confirm",
+            "alert.dismiss", "sos.ack", "task.create", "reminder.send");
+
     /**
      * 写意图缺参时的追问话术；不需要拦截时返回 {@code null}。
-     * <p>已命中可执行写工具的情况放行，由执行层按工具参数追问，避免两处各问一遍。</p>
+     * <p>只有命中写工具才放行给执行层按参数追问；命中读工具不算「能做」，
+     * 否则「把阿司匹林加入我的药里」会因顺带查到计划清单而被放过去。</p>
      */
     public static String writeIntentClarify(String question) {
-        if (!writeIntent(question) || !tools(question).isEmpty()) {
+        if (!writeIntent(question)) {
+            return null;
+        }
+        if (tools(question).stream().anyMatch(WRITE_TOOLS::contains)) {
             return null;
         }
         String text = normalize(question);
