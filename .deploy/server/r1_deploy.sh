@@ -4,7 +4,7 @@
 #
 # 目标机 : 47.110.73.0  CentOS Linux 7 (Core)  kernel 3.10.0-1160.119.1.el7
 # 运行时 : Docker 26.1.4 / Docker Compose v2.27.1 / OpenJDK 17.0.21
-# 数据库 : MySQL 8.0.46，Flyway schema 版本 41
+# 数据库 : MySQL 8.0.46，Flyway schema 版本由 jar 内 db/migration 自动探测（不再硬编码）
 # 目录   : /opt/yinling（app / web / config / backups / releases / logs）
 #
 # 用法：
@@ -31,7 +31,9 @@ LOG_DIR=$APP_DIR/logs
 LOG=$LOG_DIR/deploy-$TS.log
 BK=${BK:-$APP_DIR/backups/deploy-$TS}
 BASE=${BASE:-http://127.0.0.1/backend}
-EXPECTED_FLYWAY=${EXPECTED_FLYWAY:-41}
+# Flyway 期望版本：优先显式传入；否则从当前 jar 的 db/migration 自动探测；
+# 探测失败（jar 缺失/非 zip/目录缺失）才回退硬编码，并输出诊断，避免硬编码漂移被静默吞掉。
+EXPECTED_FLYWAY=${EXPECTED_FLYWAY:-}
 EXPECTED_ENTRIES=${EXPECTED_ENTRIES:-202}
 STATE_DIR=${STATE_DIR:-$APP_DIR/state}
 BASELINE=$STATE_DIR/web-mount-baseline.tsv
@@ -197,13 +199,76 @@ preflight() {
     bad P10 "基线健康检查非 UP" "curl $BASE/actuator/health；docker logs --tail 200 yinling-api"
   fi
 
-  local db_pw fw_ver
+  local db_pw fw_ver jar_fw_max
   db_pw=$(grep '^DB_ROOT_PASSWORD=' "$APP_DIR/.env" | cut -d= -f2-)
   fw_ver=$(docker exec yinling-mysql mysql -uroot -p"$db_pw" -N \
     -e "select max(cast(version as unsigned)) from ylysh_db.flyway_schema_history where success=1;" \
     2>/dev/null | tr -d '[:space:]')
+  fw_ver=${fw_ver:-0}
+  # 期望版本：显式传入优先；否则从当前 jar 探测；探测失败回退 41 并显式告警
+  if [ -z "$EXPECTED_FLYWAY" ]; then
+    jar_fw_max=$(flyway_jar_max "$JAR" 41)
+    EXPECTED_FLYWAY=$jar_fw_max
+    if [ "$jar_fw_max" = "41" ]; then
+      say "P10b 诊断：未显式传入 EXPECTED_FLYWAY，且 jar 探测失败，回退默认 41（可能过期）"
+    else
+      say "P10b 诊断：期望版本由当前 jar 探测得出 V$jar_fw_max"
+    fi
+  fi
   [ "$fw_ver" = "$EXPECTED_FLYWAY" ] && ok P10b "Flyway 版本 $fw_ver" \
-    || bad P10b "Flyway 版本 ${fw_ver:-读取失败}，预期 $EXPECTED_FLYWAY" "确认是否执行过迁移"
+    || bad P10b "Flyway 版本 ${fw_ver:-读取失败}，预期 $EXPECTED_FLYWAY" \
+         "确认是否执行过迁移；jar 内版本见 P10f/P10g"
+
+  # 维度一：依赖存在性——迁移目录与脚本齐全、无缺号重号
+  local mdir gaps
+  mdir="$APP_DIR/src/db/migration"
+  if [ ! -d "$mdir" ]; then
+    # 生产机通常不保留源码，退回用 jar 内的迁移清单作为依赖存在性依据
+    if flyway_jar_versions "$JAR" >/dev/null 2>&1; then
+      ok P10e "迁移依赖存在（以 jar 内清单为准，共 $(flyway_jar_versions "$JAR" | wc -l) 项）"
+    else
+      bad P10e "迁移依赖缺失：$mdir 不存在且 jar 内未解析出 db/migration" \
+           "确认 jar 为完整 Spring Boot 产物；bash r1_deploy.sh check"
+    fi
+  else
+    gaps=$(flyway_seq_gaps "$mdir")
+    if [ -n "$gaps" ]; then
+      bad P10e "迁移版本序列异常：$(echo "$gaps" | tr '\n' ' ')" \
+           "补齐缺号或移除重复脚本；Flyway 对版本连续性敏感"
+    else
+      ok P10e "迁移依赖完整（$(find "$mdir" -maxdepth 1 -name 'V*__*.sql' | wc -l) 个脚本，无缺号重号）"
+    fi
+  fi
+
+  # 维度二：加载状态——jar 可读且能解析出迁移清单
+  local jar_vers jar_cnt
+  jar_vers=$(flyway_jar_versions "$JAR" 2>/dev/null)
+  if [ -z "$jar_vers" ]; then
+    bad P10f "jar 迁移清单不可解析（$JAR）" \
+         "确认 jar 完整：python3 -c \"import zipfile;zipfile.ZipFile('$JAR').testzip()\""
+  else
+    jar_cnt=$(echo "$jar_vers" | wc -l)
+    [ "$jar_cnt" -gt 0 ] && ok P10f "jar 迁移清单可解析（${jar_cnt} 项，最高 V$(echo "$jar_vers" | tail -1)）" \
+      || bad P10f "jar 迁移清单为空" "重新打包 app.jar"
+  fi
+
+  # 维度三：版本兼容性——DB 已应用版本不得高于待发布版本，并列出待应用项
+  if [ "${fw_ver:-0}" -gt "${EXPECTED_FLYWAY:-0}" ]; then
+    bad P10g "版本不兼容：DB 已应用 V$fw_ver 高于待发布 V$EXPECTED_FLYWAY" \
+         "DB 曾由更高版本应用，禁止降级发布（Flyway 会校验失败）"
+  else
+    local pending
+    pending=$(comm -23 <(flyway_jar_versions "$JAR" 2>/dev/null) \
+                       <(docker exec yinling-mysql mysql -uroot -p"$db_pw" -N \
+                           -e "select cast(version as unsigned) from ylysh_db.flyway_schema_history where success=1;" \
+                           2>/dev/null | tr -d '[:space:]' | sort -n -u) 2>/dev/null \
+             | tr '\n' ' ' | sed 's/ $//')
+    if [ -n "$pending" ]; then
+      ok P10g "版本兼容，待应用：${pending:-无}（DB V$fw_ver → 目标 V$EXPECTED_FLYWAY）"
+    else
+      ok P10g "版本兼容，无待应用迁移（DB V$fw_ver）"
+    fi
+  fi
 
   local err_cnt
   err_cnt=$(docker logs --since 10m yinling-api 2>&1 | grep -cE 'ERROR|Exception' || true)
@@ -332,6 +397,27 @@ switch_jar() {
   err_cnt=$(echo "$logs" | grep -cE 'ERROR|Exception' || true)
   [ "${err_cnt:-0}" -eq 0 ] || die "启动后 ERROR/Exception ${err_cnt} 条" 30
   ok S03 "启动日志正常，无 ERROR/Exception"
+
+  # 发布制品与期望版本一致性：新 jar 的迁移最高版本必须等于 EXPECTED_FLYWAY
+  local new_fw_max
+  new_fw_max=$(flyway_jar_max "$JAR" 0)
+  if [ "$new_fw_max" = "0" ]; then
+    die "新 jar 内迁移清单解析失败（$JAR）" 30
+  fi
+  [ "$new_fw_max" = "$EXPECTED_FLYWAY" ] \
+    && ok P10h "新 jar 迁移版本 V$new_fw_max 与期望 V$EXPECTED_FLYWAY 一致" \
+    || die "新 jar 迁移版本 V$new_fw_max 与期望 V$EXPECTED_FLYWAY 不一致" 30
+
+  # 启动后实测：Flyway 应已把库推进到期望版本（顺序依赖的最终闭环）
+  local db_pw post_ver
+  db_pw=$(grep '^DB_ROOT_PASSWORD=' "$APP_DIR/.env" | cut -d= -f2-)
+  post_ver=$(docker exec yinling-mysql mysql -uroot -p"$db_pw" -N \
+    -e "select max(cast(version as unsigned)) from ylysh_db.flyway_schema_history where success=1;" \
+    2>/dev/null | tr -d '[:space:]')
+  post_ver=${post_ver:-0}
+  [ "$post_ver" = "$EXPECTED_FLYWAY" ] \
+    && ok P10i "启动后 DB 版本 V$post_ver 已达期望 V$EXPECTED_FLYWAY" \
+    || die "启动后 DB 版本 V$post_ver 未达期望 V$EXPECTED_FLYWAY（迁移可能失败）" 30
 }
 
 # -----------------------------------------------------------------------------
@@ -342,6 +428,56 @@ switch_jar() {
 #       容器挂载仍指向旧 inode，宿主路径已指向新 inode，出现内容漂移；
 #       文件级 cp 无法修复既存漂移，必须重建容器重新挂载。
 # -----------------------------------------------------------------------------
+# -----------------------------------------------------------------------------
+# Flyway 迁移版本探测与依赖预检
+#
+# 背景：EXPECTED_FLYWAY 曾硬编码为 41，而迁移脚本已推进到 V53，
+#       预检必然误报 bad；且硬编码会随版本迭代持续漂移。
+#       现改为「显式传入 > 从 jar 探测 > 回退默认」，并补齐三个维度的预检：
+#         P10e 依赖存在性：迁移目录/脚本齐全，无缺号重号
+#         P10f 加载状态  ：jar 可读且能解析出迁移清单
+#         P10g 版本兼容性：DB 已应用版本 <= 待发布版本，并列出待应用项
+# -----------------------------------------------------------------------------
+# 打印 jar 内 db/migration 的全部版本号（升序，每行一个）；失败返回非 0
+flyway_jar_versions() {
+  local jar=${1:-$JAR} out
+  [ -f "$jar" ] || { echo "JAR_MISSING" >&2; return 1; }
+  out=$(unzip -l "$jar" 2>/dev/null \
+    | sed -n 's#.*BOOT-INF/classes/db/migration/V\([0-9][0-9]*\)__.*#\1#p' | sort -n -u)
+  [ -n "$out" ] || { echo "NO_MIGRATION_ENTRIES" >&2; return 1; }
+  printf '%s\n' "$out"
+}
+
+# 打印 jar 内待发布的最大迁移版本；探测失败回退传入的默认值
+flyway_jar_max() {
+  local jar=${1:-$JAR} def=${2:-0} versions
+  versions=$(flyway_jar_versions "$jar") || { echo "$def"; return 1; }
+  echo "$versions" | tail -1
+}
+
+# 从源码目录（仓库 .deploy/server/sql 或 classpath 源）探测版本，用于本地打包前自检
+flyway_src_max() {
+  local dir=${1:-}
+  [ -n "$dir" ] && [ -d "$dir" ] || { echo "0"; return 1; }
+  find "$dir" -maxdepth 1 -name 'V*__*.sql' -print 2>/dev/null \
+    | sed -n 's#.*/V\([0-9][0-9]*\)__.*#\1#p' | sort -n -u | tail -1
+}
+
+# 检查版本序列是否连续，输出缺口与重复（用于 P10e）
+flyway_seq_gaps() {
+  local dir=${1:-} prev=0 v
+  while read -r v; do
+    [ -z "$v" ] && continue
+    if [ "$prev" -ne 0 ] && [ "$v" -ne $((prev + 1)) ]; then
+      echo "缺号 V${prev}→V${v}"
+    fi
+    prev=$v
+  done < <(find "$dir" -maxdepth 1 -name 'V*__*.sql' -print 2>/dev/null \
+    | sed -n 's#.*/V\([0-9][0-9]*\)__.*#\1#p' | sort -n)
+  find "$dir" -maxdepth 1 -name 'V*__*.sql' -print 2>/dev/null \
+    | sed -n 's#.*/V\([0-9][0-9]*\)__.*#\1#p' | sort -n | uniq -d | sed 's/^/重号 V/'
+}
+
 web_compose_meta() {
   docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.project.config_files"}} {{index .Config.Labels "com.docker.compose.service"}}' yinling-web 2>/dev/null
 }
@@ -719,6 +855,7 @@ archive() {
     echo "jar_sha256=$(sha256sum "$JAR" | awk '{print $1}')"
     echo "deployed_from=${2:-manual}"
     echo "flyway_schema_version=$EXPECTED_FLYWAY"
+    echo "flyway_jar_max=$(flyway_jar_max "$JAR" 0)"
     echo "knowledge_entries=$EXPECTED_ENTRIES"
     echo "backup_dir=$BK"
   } > "$rel/REVISION"
