@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -41,9 +42,35 @@ class RagTraceStoreDecisionReasonTest {
         verify(jdbc).update(sql.capture(), args.capture());
         assertTrue(sql.getValue().contains("decision_reason"), "INSERT 必须包含 decision_reason");
         assertTrue(sql.getValue().contains("reason_code"), "INSERT 必须包含 reason_code");
+        // 生成用量列追加在决策字段之后，决策字段因此不再是最后两列
+        assertTrue(sql.getValue().contains("prompt_tokens"), "INSERT 必须包含 prompt_tokens");
+        assertTrue(sql.getValue().contains("cost_units"), "INSERT 必须包含 cost_units");
         Object[] values = args.getValue();
-        assertEquals("召回证据不足以覆盖问题关键实体，安全拒答", values[values.length - 2]);
-        assertEquals("LOW_COVERAGE", values[values.length - 1]);
+        // 按列名取值而非按下标：列顺序调整或新增列时断言不会跟着漂移
+        assertEquals("召回证据不足以覆盖问题关键实体，安全拒答", valueOf(sql.getValue(), values, "decision_reason"));
+        assertEquals("LOW_COVERAGE", valueOf(sql.getValue(), values, "reason_code"));
+        // 本例未带生成用量：token / 成本 / 耗时留空，模型名写空串便于区分「未走大模型」
+        assertNull(valueOf(sql.getValue(), values, "prompt_tokens"));
+        assertNull(valueOf(sql.getValue(), values, "completion_tokens"));
+        assertEquals("", valueOf(sql.getValue(), values, "gen_model"));
+        assertNull(valueOf(sql.getValue(), values, "gen_latency_ms"));
+        assertNull(valueOf(sql.getValue(), values, "cost_units"));
+    }
+
+    /** 解析 INSERT 的列清单，按列名取对应参数值 */
+    private static Object valueOf(String sql, Object[] values, String column) {
+        int open = sql.indexOf('(');
+        int close = open < 0 ? -1 : sql.indexOf(')', open);
+        if (close < 0) {
+            throw new AssertionError("INSERT 语句缺少列清单：" + sql);
+        }
+        String[] columns = sql.substring(open + 1, close).split(",");
+        for (int i = 0; i < columns.length; i++) {
+            if (columns[i].trim().equals(column)) {
+                return values[i];
+            }
+        }
+        throw new AssertionError("INSERT 缺少列：" + column);
     }
 
     @Test
