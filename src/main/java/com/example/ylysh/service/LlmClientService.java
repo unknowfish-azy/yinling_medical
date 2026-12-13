@@ -61,6 +61,10 @@ public class LlmClientService {
     private final LlmProviderChain chain;
     /** 传输层瞬断重试参数（P0），见 {@link LlmProperties.Retry} */
     private final LlmProperties.Retry retry;
+    /** 输入单价：每百万 token 费用，用于生成用量成本归集；0 表示不计价 */
+    private final double costPerMillionInput;
+    /** 输出单价：每百万 token 费用，口径同 {@link #costPerMillionInput} */
+    private final double costPerMillionOutput;
 
     // 口径说明：calls 是一次业务调用，attempts 是实际发出的请求数（含换源重试）
     private final AtomicLong calls = new AtomicLong();
@@ -89,6 +93,8 @@ public class LlmClientService {
                 properties.getCircuit().getFailureThreshold(),
                 properties.getCircuit().getCooldownSeconds());
         this.retry = properties.getRetry() == null ? new LlmProperties.Retry() : properties.getRetry();
+        this.costPerMillionInput = properties.getCostPerMillionInput();
+        this.costPerMillionOutput = properties.getCostPerMillionOutput();
     }
 
     private List<LlmProviderChain.Endpoint> buildEndpoints(LlmProperties properties) {
@@ -526,6 +532,14 @@ public class LlmClientService {
         log.debug("大模型流式生成完成，chars={}，耗时={}ms", content.length(),
                 System.currentTimeMillis() - start);
         return content.toString().trim();
+    }
+
+    /**
+     * 按配置单价估算一次生成的成本；单价为 0 时返回 0（只统计 token）。
+     */
+    public double costOf(int promptTokens, int completionTokens) {
+        return promptTokens * costPerMillionInput / 1_000_000.0
+                + completionTokens * costPerMillionOutput / 1_000_000.0;
     }
 
     /**

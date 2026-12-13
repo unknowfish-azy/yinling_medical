@@ -46,6 +46,8 @@ public class KnowledgeGraphStore {
     static final String META_BUILT_AT = "graph_built_at";
     /** 建图时的大模型增强开关：开关变化必须触发重建，否则增强打开后永远不生效 */
     static final String META_LLM_EXTRACT = "graph_llm_extract";
+    /** 建图时的增强灰度比例：灰度档位变化必须触发重建，否则新档位不生效 */
+    static final String META_ENRICH_GRAY_PERCENT = "graph_enrich_gray_percent";
 
     /** 单批写入边的条数：太大容易顶到 MySQL 包体上限，太小往返次数多 */
     private static final int EDGE_BATCH = 200;
@@ -65,9 +67,15 @@ public class KnowledgeGraphStore {
     @Value("${care.rag.graph.llm-extract:false}")
     private boolean llmExtract = false;
 
+    /** 增强灰度比例：0-100，按 chunk_key 稳定哈希分桶；0=不增强，100=全量 */
+    @Value("${care.rag.graph.enrich.gray-percent:0}")
+    private int enrichGrayPercent = 0;
+
     private volatile KnowledgeGraph graph = KnowledgeGraph.EMPTY;
     /** 上次建图时记录的增强开关值（"true"/"false"/空表示旧版本未记录） */
     private volatile String llmExtractAtBuild = "";
+    /** 上次建图时记录的增强灰度比例：-1 表示旧版本未记录，需重建一次 */
+    private volatile int enrichGrayPercentAtBuild = -1;
     private volatile String documentHash = "";
     private volatile String extractVersion = "";
     private volatile String lexiconVersion = "";
@@ -183,6 +191,7 @@ public class KnowledgeGraphStore {
         this.lexiconVersion = meta(META_LEXICON_VERSION);
         this.builtAt = meta(META_BUILT_AT);
         this.llmExtractAtBuild = meta(META_LLM_EXTRACT);
+        this.enrichGrayPercentAtBuild = parseGrayPercent(meta(META_ENRICH_GRAY_PERCENT));
         log.info("知识图谱加载完成：{} 个节点，{} 条边", nodes.size(), edges.size());
     }
 
@@ -200,10 +209,13 @@ public class KnowledgeGraphStore {
                 List<KnowledgeChunk> current = source == null ? List.of() : source;
                 String lexiconVer = safeLexiconVersion();
                 String hash = documentHash(current);
+                // 增强关闭时灰度档位无意义，不参与跳过判定，避免关开关时因档位变化空跑一次重建
+                boolean grayMatched = !llmExtract || enrichGrayPercent == enrichGrayPercentAtBuild;
                 if (!graph.empty() && hash.equals(documentHash)
                         && KnowledgeGraphExtractor.VERSION.equals(extractVersion)
                         && lexiconVer.equals(lexiconVersion)
-                        && String.valueOf(llmExtract).equalsIgnoreCase(llmExtractAtBuild)) {
+                        && String.valueOf(llmExtract).equalsIgnoreCase(llmExtractAtBuild)
+                        && grayMatched) {
                     return new BuildReport(graph.nodes().size(), graph.edges().size(),
                             current.size(), 0, System.currentTimeMillis() - start, true,
                             "文档、抽取器与词表均未变化，跳过重建");
@@ -218,9 +230,12 @@ public class KnowledgeGraphStore {
 
                 KnowledgeGraphExtractor.ReusePlan plan = KnowledgeGraphExtractor.planReuse(
                         current, existingChunkHashes());
-                // 开关由关转开时全部切片重抽：否则已建图的切片永远拿不到模型增强
+                // 开关由关转开、或灰度档位变化时全部切片重抽：
+                // 前者否则已建图的切片永远拿不到模型增强；后者否则新档位不生效，
+                // 且缩档时出档切片遗留的模型边也要一并清掉
                 boolean switchOn = llmExtract && !"true".equalsIgnoreCase(llmExtractAtBuild);
-                if (switchOn) {
+                boolean grayChanged = llmExtract && enrichGrayPercent != enrichGrayPercentAtBuild;
+                if (switchOn || grayChanged) {
                     plan = new KnowledgeGraphExtractor.ReusePlan(List.of(), current,
                             plan.deleted(), plan.hashes());
                 }
@@ -247,9 +262,10 @@ public class KnowledgeGraphStore {
                 log.info("知识图谱重建完成：{} 节点，{} 边（复用 {} 条，重抽 {} 条，删除 {} 条），耗时 {} ms",
                         extraction.nodes().size(), extraction.edges().size(), plan.reused().size(),
                         plan.reextract().size(), plan.deleted().size(), elapsed);
+                String reason = switchOn ? "大模型增强开关由关转开，已强制全量重抽"
+                        : grayChanged ? "图增强灰度比例变化，已强制全量重抽" : "";
                 return new BuildReport(extraction.nodes().size(), extraction.edges().size(),
-                        plan.reused().size(), plan.reextract().size(), elapsed, false,
-                        switchOn ? "大模型增强开关由关转开，已强制全量重抽" : "");
+                        plan.reused().size(), plan.reextract().size(), elapsed, false, reason);
             } catch (Exception e) {
                 // 构建失败不阻断问答：保留旧图（若有），本次返回失败报告
                 log.warn("知识图谱重建失败，检索退回关键词+向量：{}", e.getMessage());
@@ -271,6 +287,8 @@ public class KnowledgeGraphStore {
         data.put("lexiconVersion", lexiconVersion);
         data.put("llmExtract", llmExtract);
         data.put("llmExtractAtBuild", llmExtractAtBuild);
+        data.put("enrichGrayPercent", enrichGrayPercent);
+        data.put("enrichGrayPercentAtBuild", enrichGrayPercentAtBuild);
         data.put("builtAt", builtAt);
         data.put("enrich", Map.ofEntries(
                 Map.entry("candidates", enrichReport.candidates()),
@@ -281,6 +299,7 @@ public class KnowledgeGraphStore {
                 Map.entry("timedOut", enrichReport.timedOut()),
                 Map.entry("failed", enrichReport.failed()),
                 Map.entry("budgetSkipped", enrichReport.budgetSkipped()),
+                Map.entry("grayPercent", enrichGrayPercent),
                 Map.entry("elapsedMs", enrichReport.elapsedMs()),
                 Map.entry("concurrency", enrichConcurrency),
                 Map.entry("timeoutSeconds", enrichTimeoutSeconds),
@@ -434,6 +453,9 @@ public class KnowledgeGraphStore {
         }
         List<KnowledgeChunk> candidates = new ArrayList<>();
         for (KnowledgeChunk chunk : plan.reextract()) {
+            if (!inGrayScope(chunk.key())) {
+                continue;
+            }
             KnowledgeGraphExtractor.ChunkExtraction summary = extraction.chunks().get(chunk.key());
             if (summary == null || summary.entities().size() < 2) {
                 candidates.add(chunk);
@@ -527,6 +549,35 @@ public class KnowledgeGraphStore {
                 extraction.chunks());
     }
 
+    /**
+     * 灰度分桶：按 chunk_key 稳定哈希取模判断该切片是否落在增强范围内。
+     * <p>
+     * 同一 chunk_key 的判定跨构建、跨 JVM 一致，因此灰度档位不变时同一切片不会反复进出；
+     * 档位抬升只会新纳入一部分切片，档位下降则出档切片在下一次全量重抽时退回纯规则图。
+     */
+    private boolean inGrayScope(String chunkKey) {
+        int percent = Math.max(0, Math.min(100, enrichGrayPercent));
+        if (percent <= 0) {
+            return false;
+        }
+        if (percent >= 100) {
+            return true;
+        }
+        return Math.floorMod((chunkKey == null ? "" : chunkKey).hashCode(), 100) < percent;
+    }
+
+    /** 读取建图时记录的灰度比例：缺失或非法（旧版本未记录）返回 -1，触发一次重建 */
+    private static int parseGrayPercent(String value) {
+        if (value == null || value.isBlank()) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
     private void replaceNodes(List<KnowledgeGraphNode> nodes) {
         jdbc.update("DELETE FROM knowledge_graph_node");
         List<Object[]> batch = new ArrayList<>();
@@ -602,6 +653,7 @@ public class KnowledgeGraphStore {
         this.lexiconVersion = "";
         this.builtAt = "";
         this.llmExtractAtBuild = "";
+        this.enrichGrayPercentAtBuild = -1;
     }
 
     private Map<String, String> existingChunkHashes() {
@@ -644,11 +696,13 @@ public class KnowledgeGraphStore {
         this.lexiconVersion = lexiconVer;
         this.builtAt = String.valueOf(System.currentTimeMillis());
         this.llmExtractAtBuild = String.valueOf(llmExtract);
+        this.enrichGrayPercentAtBuild = enrichGrayPercent;
         upsertIndexMeta(META_DOCUMENT_HASH, hash);
         upsertIndexMeta(META_EXTRACT_VERSION, KnowledgeGraphExtractor.VERSION);
         upsertIndexMeta(META_LEXICON_VERSION, lexiconVer);
         upsertIndexMeta(META_BUILT_AT, builtAt);
         upsertIndexMeta(META_LLM_EXTRACT, llmExtractAtBuild);
+        upsertIndexMeta(META_ENRICH_GRAY_PERCENT, String.valueOf(enrichGrayPercent));
     }
 
     private void upsertIndexMeta(String key, String value) {

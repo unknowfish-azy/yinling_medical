@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -54,6 +55,11 @@ class KnowledgeGraphStoreTest {
     private static KnowledgeChunk chunk(String title, String content) {
         return new KnowledgeChunk(title, title, content, "用药安全", "《指南》", "医学会",
                 "2026-01-01", List.of("出血", "抗凝"), "B");
+    }
+
+    /** 打开增强并置为全量档位：默认 gray-percent=0 不会触发任何模型调用 */
+    private static void enableEnrich(KnowledgeGraphStore store) {
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichGrayPercent", 100);
     }
 
     @Test
@@ -196,6 +202,7 @@ class KnowledgeGraphStoreTest {
     @SuppressWarnings("unchecked")
     void enrichRespectsBudget() {
         KnowledgeGraphStore store = newStore();
+        enableEnrich(store);
         when(enricher.available()).thenReturn(true);
         when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
         org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichMaxCalls", 1);
@@ -238,6 +245,7 @@ class KnowledgeGraphStoreTest {
     @SuppressWarnings("unchecked")
     void enrichTimeoutDoesNotBlockBuild() {
         KnowledgeGraphStore store = newStore();
+        enableEnrich(store);
         when(enricher.available()).thenReturn(true);
         when(enricher.enrich(any(), any())).thenAnswer(invocation -> {
             Thread.sleep(3000);
@@ -263,6 +271,7 @@ class KnowledgeGraphStoreTest {
         store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
         int baseNodes = ((Number) store.stats().get("nodes")).intValue();
 
+        enableEnrich(store);
         when(enricher.available()).thenReturn(true);
         KnowledgeGraphNode llmNode = new KnowledgeGraphNode("entity:模型实体",
                 KnowledgeGraphNode.TYPE_ENTITY, "模型实体", "", List.of("模型实体"),
@@ -289,6 +298,7 @@ class KnowledgeGraphStoreTest {
         store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
         int baseNodes = ((Number) store.stats().get("nodes")).intValue();
 
+        enableEnrich(store);
         when(enricher.available()).thenReturn(true);
         KnowledgeGraphNode llmNode = new KnowledgeGraphNode("entity:模型实体",
                 KnowledgeGraphNode.TYPE_ENTITY, "模型实体", "", List.of("模型实体"),
@@ -315,6 +325,7 @@ class KnowledgeGraphStoreTest {
         store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
         int baseNodes = ((Number) store.stats().get("nodes")).intValue();
 
+        enableEnrich(store);
         when(enricher.available()).thenReturn(true);
         KnowledgeGraphNode llmNode = new KnowledgeGraphNode("entity:模型实体",
                 KnowledgeGraphNode.TYPE_ENTITY, "模型实体", "", List.of("模型实体"),
@@ -349,6 +360,7 @@ class KnowledgeGraphStoreTest {
         store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
         int baseEdges = ((Number) store.stats().get("edges")).intValue();
 
+        enableEnrich(store);
         when(enricher.available()).thenReturn(true);
         KnowledgeGraphNode llmNode = new KnowledgeGraphNode("entity:模型实体",
                 KnowledgeGraphNode.TYPE_ENTITY, "模型实体", "", List.of("模型实体"),
@@ -368,6 +380,292 @@ class KnowledgeGraphStoreTest {
 
         assertEquals(baseEdges + 1, ((Number) store.stats().get("edges")).intValue(),
                 "同身份模型边只应保留一条");
+    }
+
+    @Test
+    @DisplayName("G1 灰度=0：增强器可用也不调用，候选为 0")
+    @SuppressWarnings("unchecked")
+    void grayZeroSkipsEnrichEvenWhenAvailable() {
+        KnowledgeGraphStore store = newStore();
+        when(enricher.available()).thenReturn(true);
+        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+
+        store.rebuild(List.of(
+                chunk("A", "内容一，句中不含词表实体。"),
+                chunk("B", "内容二，句中不含词表实体。")));
+
+        verify(enricher, never()).enrich(any(), any());
+        Map<String, Object> enrich = (Map<String, Object>) store.stats().get("enrich");
+        assertEquals(0, enrich.get("candidates"));
+        assertEquals(0, enrich.get("called"));
+        assertEquals(0, store.stats().get("enrichGrayPercent"));
+        assertEquals(0, ((Number) store.stats().get("enrichGrayPercentAtBuild")).intValue(),
+                "建图后元数据应记录当前档位");
+    }
+
+    @Test
+    @DisplayName("G1 灰度=100：全部候选切片都调用增强")
+    @SuppressWarnings("unchecked")
+    void grayHundredEnrichesEveryCandidate() {
+        KnowledgeGraphStore store = newStore();
+        enableEnrich(store);
+        when(enricher.available()).thenReturn(true);
+        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+
+        store.rebuild(List.of(
+                chunk("A", "内容一，句中不含词表实体。"),
+                chunk("B", "内容二，句中不含词表实体。"),
+                chunk("C", "内容三，句中不含词表实体。")));
+
+        verify(enricher, times(3)).enrich(any(), any());
+        Map<String, Object> enrich = (Map<String, Object>) store.stats().get("enrich");
+        assertEquals(3, enrich.get("candidates"));
+        assertEquals(3, enrich.get("called"));
+        assertEquals(100, enrich.get("grayPercent"));
+    }
+
+    @Test
+    @DisplayName("G1 中间档位：按 chunk_key 稳定哈希确定性分桶，且只调用命中的切片")
+    @SuppressWarnings("unchecked")
+    void middleGrayBucketsDeterministically() {
+        KnowledgeGraphStore store = newStore();
+        when(enricher.available()).thenReturn(true);
+        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+        List<KnowledgeChunk> chunks = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            chunks.add(chunk("条目" + i, "内容" + i + "，句中不含词表实体。"));
+        }
+        int percent = 0;
+        int expected = 0;
+        for (int p = 1; p < 100; p++) {
+            int count = 0;
+            for (KnowledgeChunk item : chunks) {
+                if (Math.floorMod(item.key().hashCode(), 100) < p) {
+                    count++;
+                }
+            }
+            if (count > 0 && count < chunks.size()) {
+                percent = p;
+                expected = count;
+                break;
+            }
+        }
+        assertTrue(percent > 0, "应存在非全量的中间档位");
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichGrayPercent", percent);
+
+        store.rebuild(chunks);
+
+        Map<String, Object> enrich = (Map<String, Object>) store.stats().get("enrich");
+        assertEquals(expected, enrich.get("candidates"), "档位 " + percent + " 的候选数应与稳定哈希分桶一致");
+        assertEquals(expected, enrich.get("called"));
+        verify(enricher, times(expected)).enrich(any(), any());
+    }
+
+    @Test
+    @DisplayName("G1 边界：灰度 <0 视为 0，>100 视为 100，null 键不抛异常")
+    @SuppressWarnings("unchecked")
+    void grayPercentBoundariesAndNullKey() {
+        KnowledgeGraphStore store = newStore();
+        when(enricher.available()).thenReturn(true);
+        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichGrayPercent", -5);
+
+        store.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
+        verify(enricher, never()).enrich(any(), any());
+        assertEquals(0, ((Map<String, Object>) store.stats().get("enrich")).get("candidates"));
+
+        KnowledgeGraphStore upper = new KnowledgeGraphStore(new FakeJdbc(), new ObjectMapper(),
+                knowledge, enricher);
+        enableEnrich(upper);
+        org.springframework.test.util.ReflectionTestUtils.setField(upper, "enrichGrayPercent", 150);
+        when(enricher.available()).thenReturn(true);
+        upper.rebuild(List.of(chunk("A", "内容一，句中不含词表实体。")));
+        verify(enricher, times(1)).enrich(any(), any());
+
+        Object nullKeyInScope = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                upper, "inGrayScope", (Object) null);
+        assertEquals(true, nullKeyInScope, "灰度 100 时 null 键应安全落在增强范围内");
+        org.springframework.test.util.ReflectionTestUtils.setField(upper, "enrichGrayPercent", 0);
+        Object nullKeyOutOfScope = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                upper, "inGrayScope", (Object) null);
+        assertEquals(false, nullKeyOutOfScope, "灰度 0 时 null 键应安全落在增强范围外");
+    }
+
+    @Test
+    @DisplayName("G1 档位变化：强制全量重抽并更新元数据，档位稳定后恢复跳过")
+    void grayChangeForcesFullRebuild() {
+        KnowledgeGraphStore store = newStore();
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "llmExtract", true);
+        when(enricher.available()).thenReturn(true);
+        when(enricher.enrich(any(), any())).thenReturn(KnowledgeGraphExtractor.Extraction.empty());
+        List<KnowledgeChunk> chunks = List.of(
+                chunk("A", "内容一，句中不含词表实体。"),
+                chunk("B", "内容二，句中不含词表实体。"));
+
+        KnowledgeGraphStore.BuildReport first = store.rebuild(chunks);
+        assertFalse(first.reused());
+        assertTrue(store.rebuild(chunks).reused(), "档位未变应跳过");
+
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichGrayPercent", 100);
+        KnowledgeGraphStore.BuildReport raised = store.rebuild(chunks);
+        assertFalse(raised.reused(), "档位抬升必须触发重建");
+        assertEquals(0, raised.reusedChunks(), "档位变化时不复用旧边");
+        assertEquals(chunks.size(), raised.extractedChunks(), "档位变化时全部切片重抽");
+        assertTrue(raised.message().contains("灰度"), raised.message());
+        assertEquals(100, ((Number) store.stats().get("enrichGrayPercentAtBuild")).intValue(),
+                "重建后元数据应记录新档位");
+        assertTrue(store.rebuild(chunks).reused(), "档位稳定后恢复跳过");
+    }
+
+    @Test
+    @DisplayName("G1 开关关闭：灰度变化不触发重建")
+    void grayChangeIgnoredWhenEnrichDisabled() {
+        KnowledgeGraphStore store = newStore();
+        List<KnowledgeChunk> chunks = List.of(chunk("A", "内容一，句中不含词表实体。"));
+        store.rebuild(chunks);
+
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichGrayPercent", 100);
+        KnowledgeGraphStore.BuildReport report = store.rebuild(chunks);
+        assertTrue(report.reused(), "增强关闭时灰度变化不应触发重建：" + report.message());
+    }
+
+    @Test
+    @DisplayName("G1 异常分支：增强调用抛异常计入 failed，构建继续")
+    @SuppressWarnings("unchecked")
+    void enrichFailureCountsAsFailed() {
+        KnowledgeGraphStore store = newStore();
+        enableEnrich(store);
+        when(enricher.available()).thenReturn(true);
+        when(enricher.enrich(any(), any())).thenThrow(new RuntimeException("模型异常"));
+
+        KnowledgeGraphStore.BuildReport report = store.rebuild(
+                List.of(chunk("A", "内容一，句中不含词表实体。")));
+
+        assertFalse(report.reused());
+        Map<String, Object> enrich = (Map<String, Object>) store.stats().get("enrich");
+        assertEquals(1, enrich.get("candidates"));
+        assertEquals(1, enrich.get("called"));
+        assertEquals(0, enrich.get("succeeded"));
+        assertEquals(1, enrich.get("failed"));
+        assertEquals(0, enrich.get("produced"));
+    }
+
+    @Test
+    @DisplayName("G1 边界：元数据灰度值非法时按未记录处理（-1）")
+    void invalidStoredGrayPercentTreatedAsMissing() {
+        FakeJdbc metaOnly = new FakeJdbc();
+        metaOnly.update("INSERT INTO knowledge_index_meta (meta_key, meta_value) VALUES (?, ?)",
+                "graph_enrich_gray_percent", "abc");
+        KnowledgeGraphStore store = new KnowledgeGraphStore(metaOnly, new ObjectMapper(),
+                knowledge, enricher);
+
+        store.load();
+
+        assertEquals(-1, ((Number) store.stats().get("enrichGrayPercentAtBuild")).intValue());
+    }
+
+    @Test
+    @DisplayName("G1 边界：中间档位下 inGrayScope 对 null 键按空串落桶，不抛异常")
+    void inGrayScopeNullKeyAtMiddlePercent() {
+        KnowledgeGraphStore store = newStore();
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "enrichGrayPercent", 50);
+
+        Object inScope = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                store, "inGrayScope", (Object) null);
+
+        assertTrue((Boolean) inScope, "null 键在中间档位应按空串哈希落桶");
+    }
+
+    @Test
+    @DisplayName("G1 边界：parseGrayPercent 对 null 与空白一律返回 -1")
+    void parseGrayPercentNullAndBlank() {
+        KnowledgeGraphStore store = newStore();
+
+        assertEquals(-1, ((Number) org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                store, "parseGrayPercent", (Object) null)).intValue());
+        assertEquals(-1, ((Number) org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                store, "parseGrayPercent", "   ")).intValue());
+    }
+
+    @Test
+    @DisplayName("边界：任务查询传 null 或不存在的 id 都返回 null，不抛异常")
+    void taskLookupBoundary() {
+        KnowledgeGraphStore store = newStore();
+
+        assertNull(store.task(null));
+        assertNull(store.task("missing-task"));
+    }
+
+    @Test
+    @DisplayName("边界：seed(null) 注入空图，seed(非空) 直接替换内存图")
+    void seedHandlesNullAndGraph() {
+        KnowledgeGraphStore store = newStore();
+
+        store.seed(KnowledgeGraph.EMPTY);
+        assertTrue(store.graph().empty());
+        store.seed(null);
+        assertTrue(store.graph().empty());
+    }
+
+    @Test
+    @DisplayName("边界：rebuild(null) 视为空知识库，清空图并返回清空提示")
+    void rebuildNullSourceClearsGraph() {
+        KnowledgeGraphStore store = newStore();
+
+        KnowledgeGraphStore.BuildReport report = store.rebuild(null);
+
+        assertTrue(report.message().contains("清空"), report.message());
+        assertTrue(store.graph().empty());
+    }
+
+    @Test
+    @DisplayName("边界：enabled=false 时 ready 返回 false，init 不访问库表")
+    void disabledReadyAndInit() {
+        KnowledgeGraphStore store = newStore();
+        org.springframework.test.util.ReflectionTestUtils.setField(store, "enabled", false);
+
+        assertFalse(store.ready());
+        store.init();
+
+        assertTrue(store.graph().empty(), "关闭时 init 不应构建图");
+    }
+
+    @Test
+    @DisplayName("边界：enabled=true 时 init 从库表加载，空库加载后 ready 仍为 false")
+    void enabledInitLoadsGraph() {
+        KnowledgeGraphStore store = newStore();
+
+        store.init();
+
+        assertTrue(store.graph().empty(), "空库加载后图仍为空");
+        assertFalse(store.ready(), "空库加载后 ready 仍为 false");
+    }
+
+    @Test
+    @DisplayName("边界：增强器为 null 时跳过增强，规则构建照常")
+    void nullEnricherSkipsEnrich() {
+        KnowledgeGraphStore store = new KnowledgeGraphStore(jdbc, new ObjectMapper(), knowledge, null);
+
+        KnowledgeGraphStore.BuildReport report = store.rebuild(
+                List.of(chunk("A", "内容一，句中不含词表实体。")));
+
+        assertFalse(report.reused());
+        assertTrue(report.nodes() > 0, "增强器缺失不应影响规则抽取");
+    }
+
+    @Test
+    @DisplayName("边界：增强返回 null 结果按空处理，不中断构建")
+    void nullEnrichResultIsIgnored() {
+        KnowledgeGraphStore store = newStore();
+        enableEnrich(store);
+        when(enricher.available()).thenReturn(true);
+        when(enricher.enrich(any(), any())).thenReturn(null);
+
+        KnowledgeGraphStore.BuildReport report = store.rebuild(
+                List.of(chunk("A", "内容一，句中不含词表实体。")));
+
+        assertFalse(report.reused());
+        assertTrue(report.nodes() > 0, "null 增强结果不应影响规则抽取");
     }
 
     /** 内存假表：只实现 store 用到的语句，行为与 MySQL 语义保持一致 */

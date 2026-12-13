@@ -313,6 +313,8 @@ care:
         concurrency: ${CARE_RAG_GRAPH_ENRICH_CONCURRENCY:6}
         timeout-seconds: ${CARE_RAG_GRAPH_ENRICH_TIMEOUT_SECONDS:10}
         max-calls: ${CARE_RAG_GRAPH_ENRICH_MAX_CALLS:48}
+        # 灰度比例：按 chunk_key 稳定哈希分桶，0=不增强，100=全量；变化会触发全量重抽
+        gray-percent: ${CARE_RAG_GRAPH_ENRICH_GRAY_PERCENT:0}
     agentic:
       # 自主检索总开关：关闭后 planner/validator 使用 disabled 实现
       enabled: ${CARE_RAG_AGENTIC_ENABLED:true}
