@@ -1,0 +1,114 @@
+# 生产环境：所有敏感配置一律由环境变量注入，缺失即启动失败，避免误用演示默认值
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:200}
+      min-spare: ${TOMCAT_MIN_SPARE:10}
+
+spring:
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 必须显式提供连接串，禁止回退到本机演示库
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:5}
+      connection-timeout: 3000
+      max-lifetime: 1800000
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    baseline-version: 1
+    validate-on-migrate: true
+    table: flyway_schema_history
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+logging:
+  file:
+    name: ${LOG_FILE:./logs/yinling-medguard.log}
+  level:
+    root: ${LOG_LEVEL:info}
+    com.example.ylysh: ${APP_LOG_LEVEL:info}
+  logback:
+    rollingpolicy:
+      max-file-size: 50MB
+      max-history: 14
+
+# 生产密钥：无默认值，缺少 JWT_SECRET 时应用直接启动失败（JwtUtil 还会校验长度与默认值）
+jwt:
+  secret: ${JWT_SECRET}
+  expire-hours: ${JWT_EXPIRE_HOURS:12}
+
+huawei:
+  cloud:
+    region: ${HUAWEI_REGION:cn-north-4}
+    project-id: ${HUAWEI_PROJECT_ID:}
+    ak: ${HUAWEI_AK:}
+    sk: ${HUAWEI_SK:}
+    security-token: ${HUAWEI_SECURITY_TOKEN:}
+    sis:
+      endpoint: ${HUAWEI_SIS_ENDPOINT:https://sis-ext.cn-north-4.myhuaweicloud.com}
+    moderation:
+      endpoint: ${HUAWEI_MODERATION_ENDPOINT:https://moderation.cn-north-4.myhuaweicloud.com}
+    ocr:
+      region: ${HUAWEI_OCR_REGION:cn-north-4}
+    tts:
+      output-dir: ${HUAWEI_TTS_OUTPUT_DIR:}
+  # 短信通知：未配置凭据时自动回退为留痕模拟通道，不影响核心流程
+  sms:
+    enabled: ${HUAWEI_SMS_ENABLED:false}
+    endpoint: ${HUAWEI_SMS_ENDPOINT:https://smsapi.cn-north-4.myhuaweicloud.com}
+    app-key: ${HUAWEI_SMS_APP_KEY:}
+    app-secret: ${HUAWEI_SMS_APP_SECRET:}
+    sign-name: ${HUAWEI_SMS_SIGN_NAME:}
+    template-id: ${HUAWEI_SMS_TEMPLATE_ID:}
+
+iot:
+  signature:
+    # 生产环境必须开启设备签名校验
+    required: ${IOT_SIGNATURE_REQUIRED:true}
+  # 生产环境：匿名 SOS 强制设备签名，防止伪造呼救；限流按 IP + elderId 双维度
+  sos:
+    signature-required: ${IOT_SOS_SIGNATURE_REQUIRED:true}
+    rate-limit:
+      enabled: ${IOT_SOS_RATE_LIMIT_ENABLED:true}
+      limit: ${IOT_SOS_RATE_LIMIT:5}
+      window-seconds: ${IOT_SOS_RATE_LIMIT_WINDOW_SECONDS:60}
+      ip-limit: ${IOT_SOS_RATE_LIMIT_IP:10}
+      ip-window-seconds: ${IOT_SOS_RATE_LIMIT_IP_WINDOW_SECONDS:60}
+
+agent:
+  llm:
+    enabled: ${AGENT_LLM_ENABLED:false}
+    provider: ${AGENT_LLM_PROVIDER:auto}
+    endpoint: ${AGENT_LLM_ENDPOINT:}
+    api-key: ${AGENT_LLM_API_KEY:}
+    model: ${AGENT_LLM_MODEL:}
+    timeout-seconds: ${AGENT_LLM_TIMEOUT:20}
+    max-tokens: ${AGENT_LLM_MAX_TOKENS:500}
+
+risk:
+  model:
+    path: ${RISK_MODEL_PATH:./model/risk-model.json}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+
+# 生产环境默认关闭在线接口文档，仅在评审演示时通过 SWAGGER_ENABLED=true 临时开启
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
