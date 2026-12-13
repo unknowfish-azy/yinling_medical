@@ -119,6 +119,8 @@ target/classes/static/                （运行时 classpath 静态目录）
 
 ### 2.1 `index.html` 可配置参数逐项说明
 
+> 表格化速查版见 [index-html-config-reference.md](file:///E:/ICT/Medical/docs/index-html-config-reference.md)（25 个参数总表 + 分模块详表）。
+
 **适用范围与约定**
 
 - 适用对象：源码模板 [ylysh-web/index.html](file:///E:/ICT/Medical/ylysh-web/index.html) 与构建产物 [src/main/resources/static/index.html](file:///E:/ICT/Medical/src/main/resources/static/index.html)。
