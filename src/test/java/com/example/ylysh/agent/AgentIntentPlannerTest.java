@@ -365,6 +365,33 @@ class AgentIntentPlannerTest {
     }
 
     @Test
+    @DisplayName("新增用药动作词覆盖「加入/加进去/纳入/记上/添加/新增/加上/加个」八种说法")
+    void insertMedicationSynonymCoverage() {
+        List<String> phrases = List.of(
+                "加入一包感冒冲剂在明天早上9点的用药",
+                "把布洛芬加进去用药计划里",
+                "把二甲双胍纳入用药方案",
+                "把氨氯地平记上用药清单",
+                "帮我添加一种降压药",
+                "新增一个用药计划：阿托伐他汀 每晚一次",
+                "在用药提醒里加上一盒感冒颗粒",
+                "帮我加个降糖药的提醒");
+        for (String question : phrases) {
+            assertTrue(AgentIntentPlanner.tools(question).contains("plan.create"),
+                    "应识别为新增用药：" + question);
+        }
+    }
+
+    @Test
+    @DisplayName("「纳入/记上」落在非用药对象上不能被当成加药")
+    void insertSynonymNeedsMedicationTarget() {
+        for (String question : List.of("把老人纳入重点管理", "把这个月的情况记上", "加入家属群聊")) {
+            assertFalse(AgentIntentPlanner.tools(question).contains("plan.create"),
+                    "不是加药，不应该建计划：" + question);
+        }
+    }
+
+    @Test
     @DisplayName("原有动作词与「加上备注」的边界不变")
     void createVerbBoundaryKept() {
         assertTrue(AgentIntentPlanner.tools("帮我添加一种降压药").contains("plan.create"));

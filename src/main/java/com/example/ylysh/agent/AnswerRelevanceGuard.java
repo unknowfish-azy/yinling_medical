@@ -30,7 +30,27 @@ public final class AnswerRelevanceGuard {
 
     /** 对外声明的校验范围，供接口与文档如实标注 */
     public static final String SCOPE = "知识类答复是否引用命中条目、无命中时是否明确说查不到、"
-            + "答复与问题/命中条目是否有共同主题词；只做词面与结构校验，不判断医学正确性";
+            + "答复与问题/命中条目是否有共同主题词；非知识类答复在用户要求执行动作时，"
+            + "不得改答为数据汇报；只做词面与结构校验，不判断医学正确性";
+
+    /** 写操作动词：出现说明用户要的是「做事」，不是「看数据」 */
+    private static final List<String> ACTION_MARKERS = List.of(
+            "新增", "添加", "加入", "纳入", "记上", "加个", "加上", "创建", "新建", "建个",
+            "修改", "改成", "删除", "删掉", "停用", "换成", "转工单");
+
+    /**
+     * 处置回执：答复承认了动作状态（已做 / 未做 / 待确认）。
+     * 出现任意一条就认为答复在回应「做事」这件事，不再按数据汇报判负。
+     */
+    private static final List<String> ACTION_ACK_MARKERS = List.of(
+            "已添加", "已新增", "已创建", "已更新", "已修改", "已删除", "已停用", "已完成",
+            "已记录", "已提交", "已转", "已为您", "还没有创建", "尚未创建", "未创建", "没有创建",
+            "需要先确认", "请提供", "请确认", "无法执行", "不能直接", "不能自动");
+
+    /** 数据汇报词：出现说明答复在报指标，而不是在处置请求 */
+    private static final List<String> REPORT_MARKERS = List.of(
+            "依从率", "达标率", "近14天", "近 14 天", "近7天", "近 7 天", "近30天", "近 30 天",
+            "统计", "记录显示", "数据显示", "平均值", "命中", "共查询到");
 
     private static final List<String> REFUSAL_MARKERS = List.of(
             "未收录", "没有收录", "暂未", "暂无", "没有相关", "无相关", "未找到", "没有找到",
@@ -100,7 +120,7 @@ public final class AnswerRelevanceGuard {
         }
         Map<String, Object> knowledge = knowledgeOf(results);
         if (knowledge == null) {
-            return Verdict.skip();
+            return dataScopeVerdict(question, reply);
         }
         Map<String, Object> data = map(knowledge.get("data"));
         List<Map<String, Object>> hits = rows(data.get("hits"));
@@ -123,6 +143,25 @@ public final class AnswerRelevanceGuard {
             }
         }
         return new Verdict(reasons.isEmpty(), reasons, SCOPE);
+    }
+
+    /**
+     * 非知识类问答的相关性底线：用户要求「做事」时，答复去汇报数据就是答非所问。
+     * <p>
+     * 典型病例：「帮我新增一条用药计划」→「近 14 天依从率 0%」。这句话的数字确实来自数据库，
+     * {@link GroundingGuard} 会放行（有出处），但它根本没有回应「计划建没建」。
+     * <p>
+     * 三个条件同时成立才判负，避免误杀正常答复：问题含写操作动词、答复没有任何处置回执、
+     * 答复在汇报指标。像「已为您查询近 14 天依从率」有回执，会照常放行。
+     */
+    private static Verdict dataScopeVerdict(String question, String reply) {
+        if (containsAny(question, ACTION_MARKERS)
+                && !containsAny(reply, ACTION_ACK_MARKERS)
+                && containsAny(reply, REPORT_MARKERS)) {
+            return new Verdict(false,
+                    List.of("用户要求的是执行动作，答复却在汇报数据，没有回应请求本身"), SCOPE);
+        }
+        return Verdict.skip();
     }
 
     /**

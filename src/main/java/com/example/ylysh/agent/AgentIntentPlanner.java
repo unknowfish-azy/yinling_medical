@@ -63,9 +63,12 @@ public final class AgentIntentPlanner {
     /**
      * 「加入 / 加到」类动词：既可表示加进用药清单，也可表示把药放进水里、抽屉里，
      * 因此必须同时出现用药语境词（{@link #PLAN_TARGET_WORDS}）才判定为加药。
+     * <p>
+     * 「纳入 / 记上」同属这一类：单独出现多半是在说「纳入管理」「记上情况」，
+     * 只有落在用药清单 / 计划 / 提醒上才是新增用药。
      */
     private static final List<String> PLAN_INSERT_VERBS = List.of(
-            "加入", "加到", "加进", "添加至", "放进", "放到", "写进");
+            "加入", "加到", "加进", "添加至", "放进", "放到", "写进", "纳入", "记上");
 
     /** 用药语境词：与「加入」类动词搭配，才能确定说的是用药计划而不是容器 */
     private static final List<String> PLAN_TARGET_WORDS = List.of(
