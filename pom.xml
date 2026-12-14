@@ -26,6 +26,20 @@
         <huaweicloud.sdk.version>3.1.221</huaweicloud.sdk.version>
     </properties>
 
+    <!-- 阶段 0 POC：配置中心版本锁定。Spring Cloud Alibaba 2023.0.1.0 对齐
+         Spring Cloud 2023.0.x / Spring Boot 3.3.x（本项目为 3.3.5） -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.alibaba.cloud</groupId>
+                <artifactId>spring-cloud-alibaba-dependencies</artifactId>
+                <version>2023.0.1.0</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- Web + 参数校验 -->
         <dependency>
@@ -104,6 +118,13 @@
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+
+        <!-- 阶段 0 POC：Nacos 配置中心接入。仅在 spring.config.import 指定 nacos: 时启用，
+             未配置时退化为本地 application.yml（降级策略见 application-poc.yml） -->
+        <dependency>
+            <groupId>com.alibaba.cloud</groupId>
+            <artifactId>spring-cloud-starter-alibaba-nacos-config</artifactId>
         </dependency>
 
         <!-- 可观测性：健康检查、指标端点，供容器探针与演示监控使用 -->

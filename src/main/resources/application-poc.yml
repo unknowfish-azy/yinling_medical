@@ -1,0 +1,25 @@
+# 阶段 0 POC：Nacos 配置中心接入演示（仅在 spring.profiles.active=poc 时生效）
+#
+# 降级策略：
+#   spring.config.import 使用 optional: 前缀，Nacos 不可达或无对应 dataId 时
+#   启动不失败，配置值回落到本地 application.yml 的默认值。
+#   本地 application.yml 仍是「兜底真相源」，Nacos 只做动态覆盖。
+spring:
+  application:
+    name: yinling-medguard
+  cloud:
+    nacos:
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:public}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        # 拉取超时（毫秒）：POC 阶段取较小值，便于快速验证降级
+        timeout: 3000
+        # POC 阶段允许 dataId 缺失，避免因 Nacos 无对应配置而启动失败
+        import-check:
+          enabled: false
+  config:
+    import:
+      - optional:nacos:yinling-medguard.yml
