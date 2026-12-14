@@ -22,4 +22,7 @@ spring:
           enabled: false
   config:
     import:
+      # 演示用主配置（POC 自建示例）
       - optional:nacos:yinling-medguard.yml
+      # 阶段 1 已迁移的非核心配置（P1 + P2 选定批次，见 deploy/nacos/）
+      - optional:nacos:yinling-medguard-noncored.yml

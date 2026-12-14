@@ -1,0 +1,118 @@
+# ============================================================================
+# Stage 1 non-core configuration (P1 full + selected P2) - Nacos content
+# dataId: yinling-medguard-noncored.yml   group: DEFAULT_GROUP
+# ----------------------------------------------------------------------------
+# Migration principle (zero behavior change): every value below equals the
+# default in application.yml. Priority measured in
+# docs/architecture/config-center-e2e-verification-report.md:
+#   system property / env var > Nacos import > local application.yml > code default
+# So Nacos overrides the local default of the same key. Values are currently
+# identical, therefore migration changes no runtime behavior.
+# NOTE: keep this file ASCII-only. The Nacos client parses YAML with the
+# platform default charset, which breaks on non-ASCII comments under GBK.
+# ============================================================================
+eda:
+  worker:
+    enabled: true
+    threads: 8
+    batch-size: 4
+    poll-interval-ms: 1000
+    lease-seconds: 120
+  watchdog:
+    enabled: true
+    interval-ms: 15000
+  retry:
+    max-attempts: 3
+    backoff-seconds: 2
+  task:
+    default-timeout-seconds: 60
+    max-per-minute: 10
+  budget:
+    max-steps-per-task: 6
+    max-model-calls-per-task: 2
+    max-cost-units-per-task: 20
+    max-tasks-per-day: 5000
+  tool:
+    default-version: "1.0"
+    timeout-ms: 8000
+    # per-tool version override, format name=ver,name=ver; empty means none
+    versions: ""
+  eval:
+    max-cases: 60
+    execute-tools: true
+    tool-timeout-ms: 5000
+  evolution:
+    min-samples: 30
+    benefit-threshold: 0.03
+    accuracy-epsilon: 0.02
+    default-gray-percent: 20
+
+care:
+  knowledge:
+    semantic-min: 0.35
+  multimodal:
+    enabled: true
+  rag:
+    top-n: 4
+    multi-query:
+      enabled: true
+      max-queries: 3
+      weight: 0.6
+    bm25:
+      enabled: true
+      weight: 0.4
+    hyde:
+      enabled: true
+      trigger-mode: low-recall
+      trigger-hits: 2
+      gray-percent: 10
+      weight: 0.5
+      max-chars: 120
+    # graph build/enrich parameters (P1)
+    graph:
+      enabled: true
+      auto-build: true
+      max-hops: 2
+      max-nodes: 48
+      llm-extract: false
+      enrich:
+        concurrency: 6
+        timeout-seconds: 10
+        max-calls: 48
+        gray-percent: 0
+  # SAG2 (P2)
+  sag2:
+    enabled: false
+    channel: vector
+    top-n: 20
+    max-rounds: 3
+    coverage-threshold: 0.6
+    top-k: 4
+    rank:
+      bm25-weight: 1.0
+      jev-weight: 0.6
+      lexicon-weight: 0.3
+      round-decay: 0.8
+    adaptive:
+      enabled: true
+      small-max-chunks: 200
+      medium-max-chunks: 1000
+      small-top-n: 10
+      small-max-rounds: 2
+      medium-top-n: 20
+      medium-max-rounds: 3
+      large-top-n: 30
+      large-max-rounds: 4
+
+huawei:
+  cloud:
+    sms:
+      enabled: false
+
+# Feishu acceptance notification (P2): webhook/secret are sensitive and stay
+# in Secret/KMS, never in Nacos.
+ylysh:
+  acceptance:
+    feishu:
+      enabled: false
+      entry-base-url: http://localhost:8080/acceptance/

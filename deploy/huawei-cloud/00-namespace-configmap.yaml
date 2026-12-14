@@ -21,17 +21,16 @@ data:
   AGENT_LLM_ENABLED: "false"
   AGENT_LLM_PROVIDER: "auto"
   AGENT_LLM_ENDPOINT: "https://api.modelarts-maas.com/v1"
-  # 任务运行时
-  EDA_WORKER_THREADS: "8"
-  EDA_WORKER_POLL_MS: "1000"
-  EDA_WORKER_LEASE_SECONDS: "120"
-  EDA_RETRY_MAX_ATTEMPTS: "3"
-  EDA_TASK_TIMEOUT: "60"
-  EDA_MAX_STEPS: "6"
-  EDA_MAX_MODEL_CALLS: "2"
-  EDA_MAX_COST_UNITS: "20"
-  # 生产不跑工具级评测，避免对真实数据产生额外读压力
+  # ---------------------------------------------------------------------------
+  # 阶段 1 已迁移项：EDA 调参（EDA_WORKER_* / EDA_RETRY_* / EDA_TASK_* /
+  # EDA_MAX_* / EDA_EVOLUTION_MIN_SAMPLES）已迁移到 Nacos
+  # dataId=yinling-medguard-noncored.yml，此处不再注入，避免环境变量遮蔽 Nacos。
+  # 上述各项原 ConfigMap 取值与 application.yml 默认值一致，移除后行为不变；
+  # Nacos 不可达时同样回落到该默认值。
+  # 回滚方式：如需临时恢复环境变量通道，重新加回对应键即可（优先级高于 Nacos）。
+  #
+  # 注意：EDA_EVAL_EXECUTE 保留在此处，不迁移。生产为 false 而 application.yml
+  # 默认为 true，属环境差异值；若迁入 Nacos，生产 namespace 必须显式写 false。
   EDA_EVAL_EXECUTE: "false"
-  EDA_EVOLUTION_MIN_SAMPLES: "30"
   LOG_FILE: "/app/logs/yinling-medguard.log"
   TZ: "Asia/Shanghai"
