@@ -97,7 +97,9 @@ try {
     }
 
     $profileName = if ($env:APP_PROFILE) { $env:APP_PROFILE } else { 'prod' }
-    $serverPort = if ($env:SERVER_PORT) { [int]$env:SERVER_PORT } else { 8080 }
+    # dev/eval 默认 8081：与 application-dev.yml、application-eval.yml、前端 vite 代理同一口径
+    $defaultPort = if ($profileName -match 'dev|eval') { 8081 } else { 8080 }
+    $serverPort = if ($env:SERVER_PORT) { [int]$env:SERVER_PORT } else { $defaultPort }
 
     Write-Info "2/8 校验配置（profile=$profileName port=$serverPort）"
     $dbUrl = $env:DB_URL

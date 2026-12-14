@@ -3,7 +3,9 @@ services:
     image: mysql:8.0
     restart: unless-stopped
     environment:
-      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+      # 空密码库任何能连到 3306 的进程都能直接接管；演示也必须有口令。
+      # 口令与 api/worker 共用同一个 DB_PASSWORD，避免两边不一致导致连库 1045。
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-yinling-demo-only}
       MYSQL_DATABASE: ylysh_db
       TZ: Asia/Shanghai
     command:
@@ -15,7 +17,8 @@ services:
       - ./src/main/resources/sos_table.sql:/docker-entrypoint-initdb.d/02-sos-table.sql:ro
       - ./sql/demo_data.sql:/docker-entrypoint-initdb.d/03-demo-data.sql:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot"]
+      # 带口令探活：口令与 api 不一致时这里先失败，不用等到应用首次连库才暴露
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -27,14 +30,17 @@ services:
     restart: unless-stopped
     environment:
       # 默认 dev 演示模式；生产部署设为 prod 并显式注入 JWT_SECRET 与数据库凭据
+      # 本文件只用于本地演示；对外部署必须用 .deploy/server/docker-compose.yml（prod + 必填凭据）
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      # dev profile 默认监听 8081（对齐前端 vite 代理）；容器内保持 8080，端口映射与 nginx upstream 不变
+      SERVER_PORT: "8080"
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ylysh_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
       SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ""
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-yinling-demo-only}
       # prod 配置读取的变量名，与 application-prod.yml 保持一致
       DB_URL: ${DB_URL:-jdbc:mysql://mysql:3306/ylysh_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
       DB_USERNAME: ${DB_USERNAME:-root}
-      DB_PASSWORD: ${DB_PASSWORD:-}
+      DB_PASSWORD: ${DB_PASSWORD:-yinling-demo-only}
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please-32-bytes-min}
       HUAWEI_AK: ${HUAWEI_AK:-}
       HUAWEI_SK: ${HUAWEI_SK:-}
@@ -68,12 +74,14 @@ services:
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      # 与 api 保持同一端口与凭据，避免两个进程对同一套配置有两种解析结果
+      SERVER_PORT: "8080"
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ylysh_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
       SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ""
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-yinling-demo-only}
       DB_URL: ${DB_URL:-jdbc:mysql://mysql:3306/ylysh_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
       DB_USERNAME: ${DB_USERNAME:-root}
-      DB_PASSWORD: ${DB_PASSWORD:-}
+      DB_PASSWORD: ${DB_PASSWORD:-yinling-demo-only}
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please-32-bytes-min}
       # 异步任务（用药提醒播报）同样需要 SIS 凭证
       HUAWEI_AK: ${HUAWEI_AK:-}

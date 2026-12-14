@@ -119,6 +119,25 @@ const recognizing = ref(false)
 const imageKind = ref('box')
 let seq = 0
 
+/**
+ * 在途问答登记。切换老人或连发时上一句还没回来，旧答复会带着旧老人的内容
+ * 写进新老人的对话与会话记忆里；这里给每次请求编号并持有 AbortController，
+ * 切换老人时取消旧请求，响应回来先比对编号与老人，不一致直接丢弃。
+ */
+let requestSeq = 0
+let inflightRequest = null
+
+function abortInflight() {
+  if (!inflightRequest) return
+  inflightRequest.controller.abort()
+  inflightRequest = null
+}
+
+/** 响应是否已作废：编号被更新或老人已切换都算 */
+function isStaleRequest(requestId, elderId) {
+  return requestId !== requestSeq || activeElderId.value !== elderId
+}
+
 /** 当前页面打开的对象 id：让「这条改到 8 点」能落到具体那条计划/病例/记录上 */
 const CONTEXT_KEYS = [
   'planId', 'caseId', 'taskId', 'reminderId', 'followupId',
@@ -148,6 +167,9 @@ function clearObjectContext() {
 // 换老人时对象上下文、对话内容与会话记忆都要切换，否则会把上一位老人的记录和答复混到新老人身上
 watch(activeElderId, (value, old) => {
   if (!old || value === old) return
+  // 在途问答先作废：否则 A 的答复回来会写进 B 的对话和会话记忆
+  abortInflight()
+  sending.value = false
   clearAgentObject()
   messages.value = [createWelcomeMessage()]
   trace.value = []
@@ -672,40 +694,59 @@ async function handleSend(text, options = {}) {
   sending.value = true
   scrollToBottom()
 
+  // 老人与会话在发起瞬间冻结：等待期间切了老人，这次请求的答复与 sessionId
+  // 也只能记到发起时那位老人名下，不能跟着 activeElderId 漂到新老人身上
+  const requestElderId = activeElderId.value
+  const requestSessionId = sessionId.value || null
+  const requestId = ++requestSeq
+  abortInflight()
+  const controller = new AbortController()
+  inflightRequest = { id: requestId, elderId: requestElderId, controller }
+
   try {
     const context = buildPageContext()
     const data = viaVoice
       ? await voiceCommand({
         text: content,
-        elderId: activeElderId.value,
+        elderId: requestElderId,
         confirm: false,
-        sessionId: sessionId.value || null,
+        sessionId: requestSessionId,
         role: roleKey.value,
         page: route?.path || '',
         pageTitle: route?.meta?.title || '',
-        pageContext: context
+        pageContext: context,
+        signal: controller.signal
       })
       : await chatWithAgent({
         message: content,
-        elderId: activeElderId.value,
-        sessionId: sessionId.value || null,
+        elderId: requestElderId,
+        sessionId: requestSessionId,
         role: roleKey.value,
         page: route?.path || '',
         pageTitle: route?.meta?.title || '',
-        pageContext: context
+        pageContext: context,
+        signal: controller.signal
       })
+    // 已经切了老人或被新请求顶掉：这份答复属于上一轮，直接丢弃
+    if (isStaleRequest(requestId, requestElderId)) return
     if (data.sessionId) {
       sessionId.value = data.sessionId
-      sessionStorage.setItem(sessionKeyOf(activeElderId.value), data.sessionId)
+      sessionStorage.setItem(sessionKeyOf(requestElderId), data.sessionId)
     }
     memoryRounds.value = data.memoryRounds ?? memoryRounds.value
     applyVoiceResult(data)
   } catch (error) {
+    // 取消与过期响应都不是故障，不打扰用户
+    if (isStaleRequest(requestId, requestElderId)) return
+    if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError') return
     ElMessage.error(error?.friendlyMessage || error?.message || '智能体暂时不可用')
   } finally {
-    sending.value = false
-    scrollToBottom()
-    if (voiceMode.value) scheduleVoiceResume(500)
+    if (inflightRequest?.id === requestId) inflightRequest = null
+    if (!isStaleRequest(requestId, requestElderId)) {
+      sending.value = false
+      scrollToBottom()
+      if (voiceMode.value) scheduleVoiceResume(500)
+    }
   }
 }
 
@@ -1022,6 +1063,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  abortInflight()
   clearVoiceResume()
   stopVoiceInput()
 })

@@ -26,7 +26,8 @@ export async function chatWithAgent({
   page = '',
   pageTitle = '',
   role = '',
-  pageContext = null
+  pageContext = null,
+  signal = null
 }) {
   // page/pageTitle 为前端附带的页面上下文，后端据此优先编排当前页面相关的数据工具；
   // pageContext 是当前页面打开的对象 id（planId/caseId/taskId…），支持「把这条改到 8 点」这类指代；
@@ -40,7 +41,7 @@ export async function chatWithAgent({
     pageTitle,
     role,
     pageContext: pageContext || {}
-  })
+  }, { signal })
   return unwrap(response)
 }
 
@@ -56,7 +57,8 @@ export async function voiceCommand({
   page = '',
   pageTitle = '',
   role = '',
-  pageContext = null
+  pageContext = null,
+  signal = null
 }) {
   const response = await request.post('/api/agent/voice/command', {
     text,
@@ -67,7 +69,7 @@ export async function voiceCommand({
     pageTitle,
     role,
     pageContext: pageContext || {}
-  })
+  }, { signal })
   return unwrap(response)
 }
 

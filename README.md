@@ -52,10 +52,10 @@
 # 后端（JDK 17 + Maven 3.9 + MySQL 8）
 cp scripts/env.example scripts/env    # Windows: Copy-Item scripts\env.example scripts\env
 mvn -DskipTests package
-$env:APP_PROFILE='dev'; .\scripts\start-app.ps1   # 健康检查 :8080/actuator/health
+$env:APP_PROFILE='dev'; .\scripts\start-app.ps1   # 健康检查 :8081/actuator/health
 
 # 前端
-cd ylysh-web && npm install && npm run dev       # http://localhost:5173，/backend 代理到 :8080
+cd ylysh-web && npm install && npm run dev       # http://localhost:5173，/backend 代理到 :8081
 ```
 
 - **演示账号**：`sql/demo_data.sql`（老人端 elder4/5/6，密码 123456）；详见 [`docs/competition.md`](docs/competition.md)。
@@ -546,7 +546,7 @@ Medical/
 | Element Plus / ECharts | 2.9.x / 6.1.x | UI 组件与图表 |
 | Python（可选） | 3.8+ | 远程运维脚本 `scripts/remote_ops.py`，依赖 Paramiko |
 
-**系统要求**：Windows 10/11、macOS 12+ 或 Linux；后端需可监听 `8080`，前端开发服务器使用 `5173`；Docker 方式需 Docker Desktop 24+ 与 Compose v2。
+**系统要求**：Windows 10/11、macOS 12+ 或 Linux；后端需可监听 `8081`（dev/eval）或 `8080`（prod/容器），前端开发服务器使用 `5173`；Docker 方式需 Docker Desktop 24+ 与 Compose v2。
 
 ### 5.2 准备数据库
 
@@ -579,7 +579,7 @@ APP_PROFILE=dev ./scripts/start-app.sh
 java -jar target/yinling-medguard-1.0.0-SNAPSHOT.jar --spring.profiles.active=dev
 ```
 
-健康检查：`http://127.0.0.1:8080/actuator/health`
+健康检查：`http://127.0.0.1:8081/actuator/health`（dev/eval 默认 8081，prod 默认 8080，可用 `SERVER_PORT` 覆盖）
 
 配置优先级、退出码与排错说明见 [`docs/runbook-startup.md`](docs/runbook-startup.md)。
 
@@ -591,7 +591,7 @@ npm install
 npm run dev        # http://localhost:5173
 ```
 
-开发服务器会把 `/backend/**` 代理到 `http://localhost:8080`（见 `ylysh-web/vite.config.js`）。
+开发服务器会把 `/backend/**` 代理到 `http://localhost:8081`（dev/eval profile 的端口，见 `ylysh-web/vite.config.js`）。
 
 构建与产物同步：
 
@@ -612,7 +612,7 @@ docker compose up -d --build
 | API | http://localhost:8080 |
 | MySQL | 容器内 `mysql:3306` |
 
-> 根目录 `docker-compose.yml` 默认使用 `dev` 演示配置（空数据库密码），仅用于本地演示。生产环境必须切换到 `prod` 并注入 `JWT_SECRET`、数据库凭据与云服务密钥。
+> 根目录 `docker-compose.yml` 默认使用 `dev` 演示配置（数据库口令为演示值 `yinling-demo-only`，可用 `DB_PASSWORD` 覆盖；容器内仍监听 8080），仅用于本地演示。生产环境必须改用 `.deploy/server/docker-compose.yml` 的 `prod` 编排并注入 `JWT_SECRET`、数据库凭据与云服务密钥。
 
 ### 5.6 演示账号
 
@@ -784,7 +784,7 @@ Nginx 将 `/backend/**` 反向代理到后端（`nginx.conf`），并关闭 SSE 
 | `Access denied for user` | 账号/密码错误或无权限 | 核对 `scripts/env` 与 MySQL 授权 |
 | `JWT_SECRET 必须是...` | 未配置或仍是占位符 | 用 `openssl rand -base64 48` 生成 |
 | 端口 8080 被占用 | 旧实例未停止 | `stop-app.ps1` 或 `kill $(cat logs/app.pid)` |
-| 前端接口 404/502 | 后端未启动或代理目标错误 | 确认 8080 可访问，检查 `vite.config.js` 代理 |
+| 前端接口 404/502 | 后端未启动或代理目标错误 | 确认 dev/eval 的 8081 可访问（prod 为 8080），检查 `vite.config.js` 代理 |
 | 智能体回答退化为规则结果 | 未配置 `AGENT_LLM_*` | 配置大模型或接受本地规则引擎降级 |
 | 运维脚本认证失败 | 私钥未授权 / 用户名错误 | 核对 `authorized_keys`，或使用 `--ask-password` |
 | 运维脚本拒绝连接 | `known_hosts` 指纹不一致 | 更新 known_hosts，或 `--known-hosts` 指定正确文件 |

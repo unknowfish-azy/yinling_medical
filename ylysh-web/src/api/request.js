@@ -107,6 +107,10 @@ request.interceptors.request.use((config) => {
 request.interceptors.response.use(
   (response) => response,
   (error) => {
+    // 主动取消的请求（切老人、连发覆盖旧请求）不是故障，不弹提示
+    if (axios.isCancel(error) || error?.code === 'ERR_CANCELED') {
+      return Promise.reject(error)
+    }
     const message = friendlyMessage(error)
     error.friendlyMessage = message
     // 轮询类请求传 silentError: true，失败时不打扰用户

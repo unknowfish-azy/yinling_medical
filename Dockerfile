@@ -22,7 +22,8 @@ FROM eclipse-temurin:17-jre AS api
 WORKDIR /app
 COPY --from=api-build /app/target/*.jar app.jar
 ENV TZ=Asia/Shanghai \
-    SPRING_PROFILES_ACTIVE=dev
+    SPRING_PROFILES_ACTIVE=dev \
+    SERVER_PORT=8080
 EXPOSE 8080
 ENTRYPOINT ["java", "-Duser.timezone=Asia/Shanghai", "-jar", "/app/app.jar"]
 

@@ -1,4 +1,9 @@
 # 开发环境：本地或阿里云 MySQL
+server:
+  # 本机联调固定 8081：与 application-eval.yml、前端 vite.config.js 的代理目标一致，
+  # 只激活 dev 时也不会落到 8080 造成前端 502。容器/脚本需要别的端口时用 SERVER_PORT 覆盖。
+  port: ${SERVER_PORT:8081}
+
 spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
