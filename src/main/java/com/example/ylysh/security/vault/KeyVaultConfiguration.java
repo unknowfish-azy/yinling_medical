@@ -10,7 +10,8 @@ import org.springframework.context.annotation.Configuration;
  * 关闭时不存在任何密钥中台 Bean，现有功能不受影响。
  */
 @Configuration
-@EnableConfigurationProperties(KeyVaultProperties.class)
+@EnableConfigurationProperties({KeyVaultProperties.class,
+        KeyVaultHealthProperties.class, KeyVaultCleanupProperties.class})
 public class KeyVaultConfiguration {
 
     @Bean

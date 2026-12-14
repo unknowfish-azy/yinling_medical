@@ -506,3 +506,14 @@ security:
     seed-name: ${KEY_VAULT_SEED_NAME:migrated-settings}
     seed-endpoint: ${KEY_VAULT_SEED_ENDPOINT:}
     seed-model: ${KEY_VAULT_SEED_MODEL:}
+    # 有效性周期探测：失败自动禁用并写审计；未配置地址的凭证跳过
+    health:
+      enabled: ${KEY_VAULT_HEALTH_ENABLED:true}
+      cron: ${KEY_VAULT_HEALTH_CRON:0 10 4 * * ?}
+    # 临时文件定期清理：仅白名单目录，超过保留天数即删除
+    cleanup:
+      enabled: ${KEY_VAULT_CLEANUP_ENABLED:true}
+      cron: ${KEY_VAULT_CLEANUP_CRON:0 20 4 * * ?}
+      retention-days: ${KEY_VAULT_CLEANUP_RETENTION_DAYS:7}
+      # 留空时默认清理 java.io.tmpdir 下的 ylysh-temp/ylysh-export/ylysh-cache
+      directories: []
