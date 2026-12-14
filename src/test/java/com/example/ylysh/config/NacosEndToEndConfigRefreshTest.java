@@ -151,6 +151,10 @@ class NacosEndToEndConfigRefreshTest {
         application.setBannerMode(org.springframework.boot.Banner.Mode.OFF);
         String[] args = {
                 "--spring.config.import=nacos:" + importDataId,
+                // 命令行动态导入在 ConfigData 的 profile 阶段解析，该阶段先于
+                // application-dev.yml 加载，不能依赖 profile 里的开关与连接参数；
+                // 用命令行（最高优先级）显式开启，避免基线/prod 的 enabled:false 干扰。
+                "--spring.cloud.nacos.config.enabled=true",
                 "--spring.cloud.nacos.config.server-addr=" + NacosTestServer.SERVER_ADDR,
                 "--spring.cloud.nacos.config.username=nacos",
                 "--spring.cloud.nacos.config.password=nacos",
@@ -175,6 +179,8 @@ class NacosEndToEndConfigRefreshTest {
         // 其优先级高于 setDefaultProperties，因此必须用命令行参数覆盖，否则连接失败。
         String[] args = {
                 "--spring.config.import=nacos:" + dataId,
+                // 同 importedConfigVisibleInSpringEnvironment：显式开启 nacos 配置解析
+                "--spring.cloud.nacos.config.enabled=true",
                 "--spring.cloud.nacos.config.server-addr=" + NacosTestServer.SERVER_ADDR,
                 "--spring.cloud.nacos.config.username=nacos",
                 "--spring.cloud.nacos.config.password=nacos",

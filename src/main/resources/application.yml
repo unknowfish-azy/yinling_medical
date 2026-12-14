@@ -18,12 +18,12 @@ spring:
   cloud:
     nacos:
       config:
-        # 基线默认关闭 Nacos 配置中心：prod/eval 等未接入 Nacos 的环境不会创建
-        # NacosConfigManager、不会发起任何连接，直接用本地 application.yml 启动。
-        # 接入配置中心的 profile（dev/poc）显式设置 enabled: true 并补齐连接参数。
-        enabled: ${NACOS_CONFIG_ENABLED:false}
-        # starter 默认在缺少 spring.config.import 时启动失败；关闭后即便开启 enabled
-        # 但未声明导入，也不会中断启动（是否导入由 spring.config.import 决定）。
+        # 基线只关闭“缺少 spring.config.import 即启动失败”的检查，不预设 enabled：
+        # 是否启用 Nacos 由各 profile 自己决定——dev/poc 声明 spring.config.import 即启用；
+        # prod 显式 enabled: false，彻底关闭 Nacos 自动配置（不创建客户端、不连接）；
+        # eval 与 dev 同时启用，沿用 dev 的连接参数。
+        # 连接参数（地址/命名空间/分组/认证等）只放在真正接入的 profile，避免基线空地址
+        # 遮蔽 profile 或测试注入的连接参数。
         import-check:
           enabled: false
   datasource:
@@ -492,3 +492,17 @@ ylysh:
       max-attempts: 3
     # 验收逾期自动扫描（每小时一次），按需开启
     overdue-scan-enabled: ${ACCEPTANCE_OVERDUE_SCAN_ENABLED:false}
+
+# 密钥中台：第三方 API 凭证密文存储（AES-256-GCM + KEK/DEK）与中转服务
+# 默认关闭；开启必须同时提供 KEY_VAULT_KEK（32 字节 Base64），否则启动失败
+security:
+  key-vault:
+    enabled: ${KEY_VAULT_ENABLED:false}
+    kek: ${KEY_VAULT_KEK:}
+    # 中转服务内部令牌；留空时 /keyrelay/** 一律拒绝
+    relay-token: ${KEY_VAULT_RELAY_TOKEN:}
+    # 一次性种子凭证：把历史明文配置中的密钥迁入密文库（仅凭证表为空时生效）
+    seed-api-key: ${KEY_VAULT_SEED_API_KEY:}
+    seed-name: ${KEY_VAULT_SEED_NAME:migrated-settings}
+    seed-endpoint: ${KEY_VAULT_SEED_ENDPOINT:}
+    seed-model: ${KEY_VAULT_SEED_MODEL:}

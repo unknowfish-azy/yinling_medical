@@ -127,10 +127,25 @@
 | 阶段 1 | 配置台账、迁移脚本、单测 | **已完成**（本文档 + `deploy/nacos/` + 3 个测试类） |
 | 阶段 1 | ConfigMap 瘦身 | 部分完成，见 §5 |
 | 阶段 1 收尾 | P2 剩余静态项评估 | 建议保持本地，不迁 |
-| 阶段 2 | 动态刷新改造（`@Value` → `@ConfigurationProperties`/`@RefreshScope`/监听器） | 未开始 |
+| 阶段 2 | 动态刷新改造（`@Value` 字段热更注册器 + `ConfigChangeEvent` 事件机制） | **已完成**（实现 + 单测/集成/压测，见 §4.1） |
 | 阶段 3 | Nacos 生产实例、namespace 隔离、监控告警、回滚预案 | 未开始 |
 
 合计已迁移 **69 项**（P1 47 + P2 22）。
+
+### 4.1 阶段 2 交付明细（动态刷新）
+
+| 交付物 | 说明 |
+|---|---|
+| `config/RefreshableValueBeanPostProcessor` | `@Value` 字段热更注册器：扫描单例 Bean 的非 static/final `@Value` 字段，`EnvironmentChangeEvent` 时按原表达式经 `resolveEmbeddedValue` + `TypeConverter` 重注入；解析/转换失败保留旧值并告警 |
+| `config/ConfigChangeEvent` / `ConfigChangePublisher` / `ConfigChangeListener` | 项目级变更事件与回调扩展点（回调异常隔离） |
+| 单测 | `RefreshableValueBeanPostProcessorTest`：占位符/默认值/类型转换/嵌套默认值/失败保留旧值/原型与代理不注册/并发读+刷新 |
+| 集成测试 | `ConfigDynamicRefreshIntegrationTest`（Nacos 推送 → 字段 + `@ConfigurationProperties` 同步 + 事件捕获 + 非法值容错）、`NacosEndToEndConfigRefreshTest`、`NacosRealConfigImportTest`、`NacosNonCoreConfigMigrationTest`、`NacosConfigPriorityTest` |
+| 压测 | `DynamicRefreshPerformanceTest`：200 字段 × 100 轮，单次刷新耗时与注册表规模验证 |
+
+**关键约束（实测结论）**：命令行 `spring.config.import=nacos:...` 的动态导入在 ConfigData 的
+profile 阶段解析，该阶段先于 `application-dev.yml` 加载，因此不能依赖 profile 里的连接参数与
+开关；测试统一显式传 `--spring.cloud.nacos.config.enabled=true` 与 `--spring.cloud.nacos.config.server-addr=...`
+（命令行优先级最高），避免被基线或 `prod` 的 `enabled: false` 干扰。
 
 ## 5. ConfigMap 变更记录
 
@@ -151,7 +166,7 @@
 
 ## 6. 风险与后续
 
-1. **动态刷新能力**：EDA 参数当前为 `@Value` 注入，Nacos 变更后需重启才生效；阶段 2 改造为 `@ConfigurationProperties` 或增加监听器。
+1. ~~**动态刷新能力**~~（阶段 2 已消除）：`RefreshableValueBeanPostProcessor` 在 `EnvironmentChangeEvent` 时按原表达式重注入全部单例 `@Value` 字段，EDA 参数（`eda.*`）在内的 131 处字段注入均已具备不重启热更能力；构造器注入（59 处）无法回写，按批次 B 迁移到 `@ConfigurationProperties` 或 `@RefreshScope` 后方可热更。
 2. **配置编码**：Nacos 内容保持 ASCII；若必须含中文，需统一 JVM 字符集（验证报告 §8.1）。
 3. **多环境一致性**：`eda.eval.execute-tools` 类环境差异值需按 namespace 维护，禁止直接复用开发模板。
 4. **变更审计**：阶段 3 需接入 Nacos 配置变更历史与告警，保证可追溯。

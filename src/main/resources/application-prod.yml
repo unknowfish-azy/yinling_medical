@@ -28,6 +28,11 @@ spring:
     table: flyway_schema_history
   lifecycle:
     timeout-per-shutdown-phase: 20s
+  cloud:
+    nacos:
+      config:
+        # 生产环境未接入 Nacos：关闭自动配置，不创建 NacosConfigManager、不发起连接
+        enabled: false
 
 logging:
   file:

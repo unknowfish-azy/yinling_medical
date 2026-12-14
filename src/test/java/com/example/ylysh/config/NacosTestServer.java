@@ -43,13 +43,34 @@ final class NacosTestServer {
         }
     }
 
-    /** 发布配置，返回是否成功。 */
+    /**
+     * 发布配置，返回是否成功。
+     * <p>
+     * 发布后轮询开放接口直到配置可见：Open API 返回 {@code true} 只代表写入请求被接受，
+     * 紧接着启动的客户端可能仍读到空配置（表现为导入成功但属性为 null）。
+     * 用例 dataId 唯一，因此“可见”即为本用例刚写入的内容。
+     */
     static boolean publish(String dataId, String group, String content) {
         String form = "dataId=" + encode(dataId)
                 + "&group=" + encode(group)
                 + "&type=yaml"
                 + "&content=" + encode(content);
-        return post("/v1/cs/configs", form);
+        if (!post("/v1/cs/configs", form)) {
+            return false;
+        }
+        long deadline = System.currentTimeMillis() + 5_000;
+        while (System.currentTimeMillis() < deadline) {
+            if (get(dataId, group) != null) {
+                return true;
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
     }
 
     /**

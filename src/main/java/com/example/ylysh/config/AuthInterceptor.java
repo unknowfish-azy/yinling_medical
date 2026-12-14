@@ -32,6 +32,8 @@ public class AuthInterceptor implements HandlerInterceptor {
     private static final String IOT_REPORT_API = "/api/iot/report";
     /** 验收通知接口：服务间调用或社区/管理员登录态，禁止匿名访问 */
     private static final String ACCEPTANCE_API_PREFIX = "/acapi/acceptance-notify";
+    /** 密钥中转接口：服务间调用，内部令牌鉴权 */
+    private static final String KEY_RELAY_PREFIX = "/keyrelay/";
 
     private final JwtUtil jwtUtil;
     private final CommunityUserService communityUserService;
@@ -41,6 +43,10 @@ public class AuthInterceptor implements HandlerInterceptor {
     /** 验收通知服务间调用令牌；留空表示只接受社区/管理员登录态 */
     @Value("${app.acceptance.service-token:${ACCEPTANCE_SERVICE_TOKEN:}}")
     private String acceptanceServiceToken;
+
+    /** 密钥中转内部令牌；未配置时中转接口一律拒绝，避免出现无鉴权代理 */
+    @Value("${security.key-vault.relay-token:}")
+    private String keyRelayToken;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
@@ -52,6 +58,11 @@ public class AuthInterceptor implements HandlerInterceptor {
         // 验收通知接口独立鉴权：服务间令牌或社区/管理员登录态，绝不匿名放行
         if (request.getRequestURI().startsWith(ACCEPTANCE_API_PREFIX)) {
             return handleAcceptance(request, response);
+        }
+
+        // 密钥中转接口：仅服务端任务层持内部令牌调用，用户令牌与匿名一律拒绝
+        if (request.getRequestURI().startsWith(KEY_RELAY_PREFIX)) {
+            return handleKeyRelay(request, response);
         }
 
         // SOS 触发接口：设备端/老人端可匿名呼救，也允许携带令牌以便按归属校验。
@@ -204,6 +215,23 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
         UserContext.setUserId(userId);
         UserContext.setRole(role);
+        return true;
+    }
+
+    /**
+     * 密钥中转鉴权：只认内部令牌 {@code X-Key-Relay-Token}。
+     * 令牌未配置或不一致时一律 401，绝不允许匿名代理转发。
+     */
+    private boolean handleKeyRelay(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (keyRelayToken == null || keyRelayToken.isBlank()) {
+            return reject(response, 401, "密钥中转未启用或未配置内部令牌");
+        }
+        String token = request.getHeader("X-Key-Relay-Token");
+        if (token == null || !MessageDigest.isEqual(
+                token.getBytes(StandardCharsets.UTF_8), keyRelayToken.getBytes(StandardCharsets.UTF_8))) {
+            return reject(response, 401, "密钥中转内部令牌无效");
+        }
+        UserContext.setRole(UserContext.ROLE_SERVICE);
         return true;
     }
 

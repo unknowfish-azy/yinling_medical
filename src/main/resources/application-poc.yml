@@ -10,8 +10,7 @@ spring:
   cloud:
     nacos:
       config:
-        # POC 接入 Nacos：显式开启，连接参数全部在本 profile 声明
-        enabled: true
+        # POC 接入 Nacos：声明 spring.config.import 即启用，连接参数全部在本 profile
         server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
         # 公共命名空间 id 为空串（界面显示 public），不是字面量 public
         namespace: ${NACOS_NAMESPACE:}
