@@ -244,12 +244,12 @@ public class LlmGraphEnricher {
         int promptTokens = Math.max(0, response.promptTokens());
         int completionTokens = Math.max(0, response.completionTokens());
         return new Usage(promptTokens, completionTokens, Math.max(0, response.latencyMs()),
-                costOf(promptTokens, completionTokens));
+                estimatedCostOf(promptTokens, completionTokens));
     }
 
-    private double costOf(int promptTokens, int completionTokens) {
+    private double estimatedCostOf(int promptTokens, int completionTokens) {
         try {
-            return llmClient.costOf(promptTokens, completionTokens);
+            return llmClient.estimatedCostOf(promptTokens, completionTokens);
         } catch (Exception e) {
             // 单价未配置或客户端不支持计价时只统计 token，不影响增强结果
             return 0;
@@ -258,10 +258,10 @@ public class LlmGraphEnricher {
 
     /**
      * 单次增强调用的用量：输入/输出 token、模型耗时与估算成本。
-     * <p>成本口径与 {@link LlmClientService#costOf(int, int)} 一致（每百万 token 单价），
-     * 单价为 0 时成本为 0，只保留 token 统计。
+     * <p>成本口径与 {@link LlmClientService#estimatedCostOf(int, int)} 一致（每百万 token 单价），
+     * 单价为 0 时估算成本为 0，只保留 token 统计。
      */
-    public record Usage(int promptTokens, int completionTokens, long latencyMs, double cost) {
+    public record Usage(int promptTokens, int completionTokens, long latencyMs, double estimatedCost) {
 
         public static Usage none() {
             return new Usage(0, 0, 0, 0);

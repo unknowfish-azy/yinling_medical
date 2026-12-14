@@ -429,7 +429,7 @@ class LlmGraphEnricherTest {
                 json, List.of(), 120, 30, 88, "stop", null);
         org.mockito.Mockito.doReturn(result).when(llmClient)
                 .chat(anyList(), anyList(), anyDouble(), anyBoolean());
-        when(llmClient.costOf(120, 30)).thenReturn(0.5);
+        when(llmClient.estimatedCostOf(120, 30)).thenReturn(0.5);
 
         LlmGraphEnricher.EnrichOutcome outcome = enricher.enrichWithUsage(chunk(), lexicon);
 
@@ -437,7 +437,7 @@ class LlmGraphEnricherTest {
         assertEquals(30, outcome.usage().completionTokens());
         assertEquals(150, outcome.usage().tokens());
         assertEquals(88, outcome.usage().latencyMs());
-        assertEquals(0.5, outcome.usage().cost(), 1e-9);
+        assertEquals(0.5, outcome.usage().estimatedCost(), 1e-9);
         assertFalse(outcome.extraction().nodes().isEmpty(), "有实体产出");
     }
 

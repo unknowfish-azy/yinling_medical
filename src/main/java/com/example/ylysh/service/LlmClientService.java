@@ -570,8 +570,9 @@ public class LlmClientService {
 
     /**
      * 按配置单价估算一次生成的成本；单价为 0 时返回 0（只统计 token）。
+     * <p>结果为估算口径，不作为账单或结算依据。
      */
-    public double costOf(int promptTokens, int completionTokens) {
+    public double estimatedCostOf(int promptTokens, int completionTokens) {
         return promptTokens * costPerMillionInput / 1_000_000.0
                 + completionTokens * costPerMillionOutput / 1_000_000.0;
     }

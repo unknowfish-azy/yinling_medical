@@ -33,7 +33,7 @@
 | F3 | 图通道检索 | `GraphRetriever` 种子扩展 + 证据路径 + 融合排序 | 代码就绪，检索期开关见 F4（D1 支持运行时热更新） |
 | F4 | 检索期灰度分桶 | 按用户/查询分桶启用图通道（`retrieval-gray-percent`） | **已完成（G5）** |
 | F5 | 待复核导出 | `needsReview` 模型边导出与人工抽查 | **已完成（G3）** |
-| F6 | 成本观测 | `stats.enrich` 的调用数、Token、耗时 | **已完成（G4）** |
+| F6 | 成本观测 | `stats.enrich` 的调用数、Token、耗时、`estimatedCost`（估算口径） | **已完成（G4）** |
 
 ### 1.3 业务场景
 
@@ -349,7 +349,7 @@
 | 检索 | 准确率/召回/grounded/hallucination | 不低于基线 / ≤5% |
 | 稳定性 | 成功率 / 错误率 | ≥99.5% / ≤0.5% |
 | 稳定性 | 服务端 p95 / 图检索 P95 | ≤8000ms / ≤50ms |
-| 成本 | Token/调用/耗时 | 在预算内 |
+| 成本 | Token/调用/耗时；`estimatedCost` 仅作估算观测 | 在预算内 |
 | 人工 | needsReview 误报率 | ≤20% |
 | 安全 | 泛化词入图/无原文证据边 | =0 |
 
@@ -388,7 +388,7 @@
 | G1 | `care.rag.graph.enrich.gray-percent`（0–100，默认 0） | 候选切片按 `chunk_key` 稳定哈希分桶；档位写入元数据并纳入重建判据 | **已完成** |
 | G2 | 图检索专属评测脚本 `scripts/rag/graph_quality_test.py` | 202 条语料 + 场景用例，输出质量指标与对照 | **已完成** |
 | G3 | `needsReview`/模型边抽查导出 | 按 `props.source=llm`、`needsReview=true` 导出待复核节点/边，JSON + CSV | **已完成（代码+单测通过，未提交）** |
-| G4 | 增强成本观测 | `stats.enrich` 补齐 Token 与耗时，构建层累计单次调用用量 | **已完成（代码+单测通过，未提交）** |
+| G4 | 增强成本观测 | `stats.enrich` 补齐 Token、耗时与 `estimatedCost`，构建层累计单次调用用量 | **已完成（代码+单测通过，未提交）** |
 | G5 | 检索期灰度开关 `retrieval-gray-percent` | 按 `userId` 哈希分桶启用图通道，空 userId 按问题文本兜底 | **已完成（代码+单测通过，未提交）** |
 | D1 | 检索期档位运行时热更新接口（管理端原子改档 + 审计 + 来源留痕） | `POST /graph/config/retrieval-gray`；已在灰度方案 2.5 固化口径 | **已完成（代码+单测通过，未提交）** |
 | D4 | 白名单/排除名单（配置 + 管理端接口，账号级切流） | `retrieval-whitelist`/`retrieval-exclude`；白名单单独计数、排除不进对照 | **已完成（代码+单测通过，未提交）** |
@@ -429,9 +429,10 @@ care:
 | 2026-12-13 | G1 `enrich.gray-percent` 构建期哈希分桶 | 已完成（单测 31 例全绿，行覆盖 85.4%、分支 81.1%） |
 | 2026-12-13 | G2 图检索专属评测脚本 `scripts/rag/graph_quality_test.py` | 已完成（42 例 Python 单测全绿，覆盖 99%） |
 | 2026-12-14 | G3 needsReview 导出（`/review`、`/review.csv`，含 BOM 与转义） | 已完成（9 例单测；导出器行覆盖 98.6%、分支 84.6%） |
-| 2026-12-14 | G4 增强成本观测（`stats.enrich` 的 Token/耗时/成本，构建层累计） | 已完成（4 例单测；增强器行覆盖 97.5%、分支 98.0%） |
+| 2026-12-14 | G4 增强成本观测（`stats.enrich` 的 Token/耗时/`estimatedCost`，构建层累计） | 已完成（4 例单测；增强器行覆盖 97.5%、分支 98.0%） |
 | 2026-12-14 | G5 检索期分桶开关 `retrieval-gray-percent`（默认 0，按 userId 分桶） | 已完成（6 例单测；`GraphRetriever` 行覆盖 93.2%） |
 | 2026-12-14 | D1 档位运行时热更新接口 + D4 白名单/排除名单 + D5 用户维度统计与清零 | 已完成（新增 9 例单测；`GraphRetriever` 行覆盖 100%，全量 1542 测试全绿） |
+| 2026-12-14 | 成本估算口径（评审差异 D11）落地：图谱增强成本字段改名 `cost`→`estimatedCost`，估算方法 `costOf`→`estimatedCostOf`，文档注明估算口径且不接成本告警 | 已完成（代码+文档同步，未提交） |
 | — | P0 准备与基线冻结 | 未开始 |
 | — | P1 影子验证 | 未开始 |
 | — | P2 构建期灰度 | 未开始 |

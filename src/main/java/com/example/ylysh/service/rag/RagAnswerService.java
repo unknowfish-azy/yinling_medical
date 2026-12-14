@@ -405,7 +405,7 @@ public class RagAnswerService {
         int completionTokens = generated == null ? 0 : generated.completionTokens();
         long genLatencyMs = generated == null ? 0 : generated.latencyMs();
         double costUnits = generated == null ? 0
-                : llmClient.costOf(promptTokens, completionTokens);
+                : llmClient.estimatedCostOf(promptTokens, completionTokens);
         metrics.recordUsage(promptTokens, completionTokens, costUnits);
         traceStore.record(new RagTraceStore.Trace(traceId, "knowledge_ask", userId, elderId,
                 query, RagQueryPlanner.normalize(query), decision,

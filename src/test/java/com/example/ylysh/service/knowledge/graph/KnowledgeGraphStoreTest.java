@@ -258,12 +258,12 @@ class KnowledgeGraphStoreTest {
         assertEquals(30, enrich.get("completionTokens"));
         assertEquals(150, enrich.get("tokens"));
         assertEquals(88L, enrich.get("usageLatencyMs"));
-        assertEquals(0.5, ((Number) enrich.get("cost")).doubleValue(), 1e-9);
+        assertEquals(0.5, ((Number) enrich.get("estimatedCost")).doubleValue(), 1e-9);
         Map<String, Object> total = (Map<String, Object>) store.stats().get("enrichTotal");
         assertEquals(120L, total.get("promptTokens"));
         assertEquals(30L, total.get("completionTokens"));
         assertEquals(150L, total.get("tokens"));
-        assertEquals(0.5, ((Number) total.get("cost")).doubleValue(), 1e-9);
+        assertEquals(0.5, ((Number) total.get("estimatedCost")).doubleValue(), 1e-9);
     }
 
     @Test
@@ -279,7 +279,7 @@ class KnowledgeGraphStoreTest {
 
         Map<String, Object> total = (Map<String, Object>) store.stats().get("enrichTotal");
         assertEquals(0L, total.get("tokens"));
-        assertEquals(0.0, ((Number) total.get("cost")).doubleValue(), 1e-9);
+        assertEquals(0.0, ((Number) total.get("estimatedCost")).doubleValue(), 1e-9);
     }
 
     @Test

@@ -572,8 +572,10 @@ curl -s -X POST http://localhost:8080/api/agent/mcp \
 图谱独有切片在多概念（`seedCount≥2`）且无标题精确命中时置顶，否则插到第 2 位；列表已满且 `seedCount<2` 时不插入，最终仍按 `care.rag.top-n` 截断。
 生成上下文额外带 ≤400 字的"图谱关联"块（只列路径与标题），提示词第 7 条约束为"关联链路只用于组织资料，不得据此推断资料之外的新结论"。
 
-`/api/admin/knowledge/graph/stats` 的 `graph` 段含 G4 成本字段：单次构建 `enrich.{promptTokens,completionTokens,tokens,usageLatencyMs,cost}`，
-累计口径 `enrichTotal.{candidates,called,succeeded,produced,empty,timedOut,failed,budgetSkipped,elapsedMs,promptTokens,completionTokens,tokens,usageLatencyMs,cost}`；
+`/api/admin/knowledge/graph/stats` 的 `graph` 段含 G4 成本字段：单次构建 `enrich.{promptTokens,completionTokens,tokens,usageLatencyMs,estimatedCost}`，
+累计口径 `enrichTotal.{candidates,called,succeeded,produced,empty,timedOut,failed,budgetSkipped,elapsedMs,promptTokens,completionTokens,tokens,usageLatencyMs,estimatedCost}`；
+`estimatedCost` 为**估算口径**（按 `agent.llm.cost-per-million-input/output` 单价 × token 数计算，单价默认 0 时恒为 0），
+只用于成本观测与告警参考，**不作为账单或结算依据**；成本类告警只依据 `tokens`/`calls`，不引用 `estimatedCost` 阈值。
 顶层新增 G5 检索期灰度观测 `graphRetrieval`：`retrievalGrayPercent`（当前档位）、`retrievalGraySource`（`CONFIG`/`RUNTIME`）、
 `retrievalGrayUpdatedAt`（最近切档时间戳）、`retrievalRequests`（生产入口调用总数）、`retrievalGrayHits`（命中灰度数）、
 `retrievalGrayHitRate`（= hits / requests）；D5 用户维度 `retrievalUsers`（去重请求用户数）、`retrievalHitUsers`（去重命中用户数）、

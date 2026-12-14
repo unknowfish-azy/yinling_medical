@@ -125,7 +125,7 @@ public class KnowledgeGraphStore {
     private final AtomicLong enrichPromptTokensTotal = new AtomicLong();
     private final AtomicLong enrichCompletionTokensTotal = new AtomicLong();
     private final AtomicLong enrichLatencyMsTotal = new AtomicLong();
-    private final DoubleAdder enrichCostTotal = new DoubleAdder();
+    private final DoubleAdder enrichEstimatedCostTotal = new DoubleAdder();
     /** 异步重建任务：taskId → 状态，仅保留最近若干条，避免无界增长 */
     private final Map<String, RebuildTask> tasks = new ConcurrentHashMap<>();
 
@@ -315,7 +315,7 @@ public class KnowledgeGraphStore {
                 Map.entry("completionTokens", enrichReport.completionTokens()),
                 Map.entry("tokens", enrichReport.promptTokens() + enrichReport.completionTokens()),
                 Map.entry("usageLatencyMs", enrichReport.latencyMs()),
-                Map.entry("cost", enrichReport.cost())));
+                Map.entry("estimatedCost", enrichReport.estimatedCost())));
         data.put("danglingLlmRatio", lastLlmDanglingRatio);
         data.put("maxDanglingRatio", maxDanglingRatio);
         // 累计口径：candidates = called + budgetSkipped；called = succeeded + timedOut + failed
@@ -333,7 +333,7 @@ public class KnowledgeGraphStore {
                 Map.entry("completionTokens", enrichCompletionTokensTotal.get()),
                 Map.entry("tokens", enrichPromptTokensTotal.get() + enrichCompletionTokensTotal.get()),
                 Map.entry("usageLatencyMs", enrichLatencyMsTotal.get()),
-                Map.entry("cost", enrichCostTotal.sum())));
+                Map.entry("estimatedCost", enrichEstimatedCostTotal.sum())));
         return data;
     }
 
@@ -489,7 +489,7 @@ public class KnowledgeGraphStore {
         int promptTokens = 0;
         int completionTokens = 0;
         long usageLatencyMs = 0;
-        double cost = 0;
+        double estimatedCost = 0;
         if (!withinBudget.isEmpty()) {
             ExecutorService pool = Executors.newFixedThreadPool(Math.max(1, enrichConcurrency), runnable -> {
                 Thread thread = new Thread(runnable, "knowledge-graph-enrich");
@@ -515,7 +515,7 @@ public class KnowledgeGraphStore {
                             promptTokens += usage.promptTokens();
                             completionTokens += usage.completionTokens();
                             usageLatencyMs += usage.latencyMs();
-                            cost += usage.cost();
+                            estimatedCost += usage.estimatedCost();
                         }
                     } catch (TimeoutException e) {
                         // 单切片超时只放弃这一条，构建继续：超时比例由 stats 暴露
@@ -565,7 +565,7 @@ public class KnowledgeGraphStore {
         this.enrichReport = new EnrichReport(candidates.size(), withinBudget.size(), succeeded,
                 produced, succeeded - produced, timedOut, failed,
                 candidates.size() - withinBudget.size(), System.currentTimeMillis() - start,
-                promptTokens, completionTokens, usageLatencyMs, cost);
+                promptTokens, completionTokens, usageLatencyMs, estimatedCost);
         enrichCandidatesTotal.addAndGet(enrichReport.candidates());
         enrichCallsTotal.addAndGet(enrichReport.called());
         enrichSuccessTotal.addAndGet(enrichReport.succeeded());
@@ -578,12 +578,12 @@ public class KnowledgeGraphStore {
         enrichPromptTokensTotal.addAndGet(promptTokens);
         enrichCompletionTokensTotal.addAndGet(completionTokens);
         enrichLatencyMsTotal.addAndGet(usageLatencyMs);
-        enrichCostTotal.add(cost);
-        log.info("大模型图增强完成：候选 {}，调用 {}，成功 {}（有产出 {} / 空结果 {}），超时 {}，失败 {}，预算跳过 {}，耗时 {} ms，token {}/{}，成本 {}",
+        enrichEstimatedCostTotal.add(estimatedCost);
+        log.info("大模型图增强完成：候选 {}，调用 {}，成功 {}（有产出 {} / 空结果 {}），超时 {}，失败 {}，预算跳过 {}，耗时 {} ms，token {}/{}，估算成本 {}",
                 enrichReport.candidates(), enrichReport.called(), enrichReport.succeeded(),
                 enrichReport.produced(), enrichReport.empty(), enrichReport.timedOut(),
                 enrichReport.failed(), enrichReport.budgetSkipped(), enrichReport.elapsedMs(),
-                promptTokens, completionTokens, String.format("%.6f", cost));
+                promptTokens, completionTokens, String.format("%.6f", estimatedCost));
         return new KnowledgeGraphExtractor.Extraction(List.copyOf(nodes), List.copyOf(edges),
                 extraction.chunks());
     }
@@ -851,7 +851,7 @@ public class KnowledgeGraphStore {
      */
     public record EnrichReport(int candidates, int called, int succeeded, int produced, int empty,
                                int timedOut, int failed, int budgetSkipped, long elapsedMs,
-                               int promptTokens, int completionTokens, long latencyMs, double cost) {
+                               int promptTokens, int completionTokens, long latencyMs, double estimatedCost) {
 
         /** 未启用增强时的零值 */
         public static EnrichReport none() {

@@ -182,6 +182,7 @@ mvn -o -s .tmp\maven-https-settings.xml -B test
 1. **`LlmClientService.costOf(int,int)` 缺失导致编译断裂（已修复）**
    - 现象：`RagAnswerService` 调用 `llmClient.costOf(...)`，但所有 `LlmClientService` 构造分支均无该方法，`testCompile` 报 `cannot find symbol`。
    - 处理：在 [LlmClientService.java](file:///e:/ICT/Medical/src/main/java/com/example/ylysh/service/LlmClientService.java) 补齐 `costOf`，按 `agent.llm.cost-per-million-input/output`（每百万 token 单价）口径计算。
+   - 后续：按「成本估算口径」评审建议（D11）已将该估算方法改名为 `estimatedCostOf`（调用方 `RagAnswerService`、`LlmGraphEnricher` 同步更新）。
    - 说明：该修复是让工作区恢复可编译/可回归的必要动作，非 G1/G2 功能范围。
 
 2. **并行会话遗留的 `AgentIntentPlannerTest` 失败（已由对应任务修复）**
