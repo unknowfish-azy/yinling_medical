@@ -56,6 +56,7 @@ public final class AgentQuickLinks {
         register("plan.review", "在服用药安全", "/plan/safety", "相互作用与剂量合理性");
         register("dose.check", "在服用药安全", "/plan/safety", "剂量依据与冲突结论");
         register("stock.alerts", "查看药品库存", "/plan", "低库存药品与补药入口");
+        register("stock.query", "查看药品库存", "/plan", "每种药的余量与可用天数");
         register("stock.refill", "查看药品库存", "/plan", "补药工单进度");
         register("workflow.medicationSetup", "打开用药计划", "/plan", "按流程补齐用药方案");
 
@@ -66,6 +67,7 @@ public final class AgentQuickLinks {
         register("photo.verify", "查看服药记录", "/records", "服药照片与核验结论");
         register("dose.board", "查看应服看板", "/records", "今天该吃哪几次、吃了没有");
         register("dose.mark", "查看用药记录", "/records", "补记结果已写入记录");
+        register("dose.cancel", "查看应服看板", "/records", "已取消的那一顿不再计入应服");
         register("vital.summary", "查看健康跟踪", "/health-track", "体征趋势与复诊安排");
         register("vital.record", "查看健康跟踪", "/health-track", "新记录的体征");
         register("followup.list", "查看复诊日程", "/health-track", "下次复诊与要带的东西");
@@ -93,6 +95,7 @@ public final class AgentQuickLinks {
         register("reminder.list", "查看提醒记录", "/remind", "提醒是否送达、是否回应");
         register("reminder.send", "查看提醒与关怀", "/remind", "刚发出的提醒");
         register("family.members", "家庭协作", "/care", "成员分工与联系方式");
+        register("checkin.list", "查看报平安记录", "/home", "老人一键报平安与心情备注");
         register("family.overview", "家庭协作", "/care", "家庭协作总览");
         register("family.pendingBindings", "家庭协作", "/care", "待审批的绑定申请");
         register("family.approve", "家庭协作", "/care", "审批结果与成员列表");

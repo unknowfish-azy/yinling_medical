@@ -900,8 +900,9 @@ public final class AgentIntentPlanner {
         boolean followupReminderTalk = containsAny(text, "复诊提醒", "提醒复诊", "随访提醒", "复诊闹钟");
         boolean followupCancelAsk = !followupCompleteAsk && !followupReminderTalk
                 && containsAny(text, "复诊", "随访", "复查")
-                && containsAny(text, "取消复诊", "复诊取消", "取消这次复诊", "取消这条复诊",
-                "取消随访", "不去了", "不复诊了", "不复查了");
+                && (containsAny(text, "取消复诊", "复诊取消", "取消这次复诊", "取消这条复诊",
+                "取消随访", "不去了", "不复诊了", "不复查了")
+                || containsAny(text, "取消", "撤销"));
         boolean followupRestoreAsk = !followupReminderTalk
                 && (containsAny(text, "恢复复诊", "复诊恢复", "恢复这次复诊",
                 "恢复这条复诊", "恢复随访", "把复诊恢复", "重新安排复诊", "重新约复诊")
@@ -942,13 +943,20 @@ public final class AgentIntentPlanner {
                 && containsAny(text, "药", "吃", "服");
         boolean reminderListAsk = containsAny(text, "提醒记录", "发过提醒", "提醒过她", "提醒过",
                 "回执");
-        boolean stockAsk = containsAny(text, "库存", "还剩多少药", "快没药", "药快没", "够不够吃",
-                "药够", "够吃", "还够", "补药", "买药");
+        // 库存问法分两类：问「每种还剩多少」要全量总览，问「快没药/要不要补」才只列低库存
+        boolean stockDetailAsk = containsAny(text, "剩多少", "剩下", "还剩", "还有多少", "余量",
+                "够吃几天", "能吃几天", "能吃到");
+        boolean lowStockAsk = containsAny(text, "快没药", "药快没", "不够吃", "快吃完",
+                "补药", "买药", "低库存");
+        boolean stockAsk = !stockDetailAsk && (containsAny(text, "库存", "够不够吃", "药够", "够吃", "还够")
+                || lowStockAsk);
         // 通知收件箱：与"通知家属/社区"这类写操作区分
         boolean notifyAsk = containsAny(text, "通知", "消息", "未读", "收件箱")
                 && !containsAny(text, "通知家属", "通知家人", "通知社区", "发消息给家属");
         boolean membersAsk = containsAny(text, "谁在照护", "家庭成员", "家属成员", "绑定了几个人",
                 "主联系人", "还有谁", "照护的人");
+        // 老人端「一键报平安」的家属侧回看
+        boolean checkinAsk = containsAny(text, "报平安", "打卡", "签到");
         boolean sosAck = containsAny(text, "呼救", "sos")
                 && containsAny(text, "知晓", "知道了", "已处理", "处理一下", "标记", "处理掉");
         // 巡检预警：与记录里的"异常预警"分开，前者是主动巡检生成的待办清单
@@ -1029,6 +1037,15 @@ public final class AgentIntentPlanner {
                 "恢复绑定关系", "恢复绑定");
         boolean familyUnbindAsk = !deviceUnbindAsk && !familyUnbindCancelAsk
                 && containsAny(text, "解绑", "解除绑定", "退出家庭", "退出共同照护");
+        // 取消某一顿：只动这一剂，不是停用计划，也不是取消复诊/解绑
+        boolean doseCancelAsk = !followupCancelAsk && !familyUnbindCancelAsk && !familyUnbindAsk
+                && containsAny(text, "取消", "撤掉", "不吃了", "不吃这顿", "这顿不吃", "别吃", "停一顿")
+                && (containsAny(text, "药", "冲剂", "颗粒", "片", "粒", "袋", "丸", "胶囊",
+                "口服液", "糖浆", "滴剂") || containsAny(text, "这顿", "这一顿", "那顿"))
+                && (containsAny(text, "这顿", "这一顿", "那顿", "这一次", "早上", "上午",
+                "中午", "下午", "晚上", "点")
+                || java.util.regex.Pattern.compile("\\d{1,2}\\s*[点时:：]")
+                .matcher(text).find());
         boolean familyPendingAsk = containsAny(text, "绑定申请", "待审批", "谁申请加入",
                 "待确认的绑定", "谁要加入");
         boolean familyApproveAsk = containsAny(text, "通过绑定申请", "批准绑定", "同意加入",
@@ -1100,8 +1117,8 @@ public final class AgentIntentPlanner {
                 && !remindUpdate && !familyNotify && !taskCreate && !taskList && !taskComplete
                 && !trend && !vitalRecord && !planReview && !planCreate
                 && !doseBoardAsk && !recordListAsk && !vitalSummaryAsk && !followupAsk
-                && !reminderSendAsk && !reminderListAsk && !stockAsk && !notifyAsk
-                && !membersAsk && !sosAck && !planUpdateAsk
+                && !reminderSendAsk && !reminderListAsk && !stockAsk && !stockDetailAsk && !notifyAsk
+                && !membersAsk && !sosAck && !planUpdateAsk && !doseCancelAsk && !checkinAsk
                 && !alertListAsk && !alertConfirmAsk && !alertDismissAsk
                 && !caseAsk && !caregiverAsk && !travelAsk && !geofenceAsk && !geofenceSaveAsk
                 && !doseMarkAsk && !followupCreateAsk
@@ -1216,6 +1233,9 @@ public final class AgentIntentPlanner {
         if (reminderListAsk) {
             tools.add("reminder.list");
         }
+        if (stockDetailAsk) {
+            tools.add("stock.query");
+        }
         if (stockAsk) {
             tools.add("stock.alerts");
         }
@@ -1225,11 +1245,17 @@ public final class AgentIntentPlanner {
         if (membersAsk) {
             tools.add("family.members");
         }
+        if (checkinAsk) {
+            tools.add("checkin.list");
+        }
         if (sosAck) {
             tools.add("sos.ack");
         }
-        if (planUpdateAsk) {
+        if (planUpdateAsk && !doseCancelAsk) {
             tools.add("plan.update");
+        }
+        if (doseCancelAsk) {
+            tools.add("dose.cancel");
         }
         if (caseAsk && !caseExplainAsk && !caseTrendAsk && !caseTypeAsk && !caseTaskAsk) {
             tools.add("case.list");

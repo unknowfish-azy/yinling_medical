@@ -286,6 +286,44 @@ public class DoseTaskService {
     }
 
     /**
+     * 取消单个尚未结算的剂次：家属（或经家属确认的智能体）说「明天早上那顿不吃了」时用。
+     * <p>
+     * 与 {@link #cancelFuture} 的区别：这里只动这一剂，不碰用药计划与其他日期的剂次。
+     * 只允许从「待服」转「已取消」；已服/漏服/已跳过属于历史结论，不再回退改写依从率。
+     *
+     * @param taskId 剂次 id
+     * @param reason 取消原因，写入用药事实事件
+     * @return true 表示本次确实取消成功
+     */
+    public boolean cancelDose(Long taskId, String reason) {
+        if (taskId == null) {
+            return false;
+        }
+        DoseTask task = doseTaskMapper.selectById(taskId);
+        if (task == null || !Integer.valueOf(DoseTask.STATUS_PENDING).equals(task.getStatus())) {
+            return false;
+        }
+        DoseTask.assertCanTransit(task.getStatus(), DoseTask.STATUS_CANCELLED);
+        DoseTask update = new DoseTask();
+        update.setStatus(DoseTask.STATUS_CANCELLED);
+        update.setUpdatedAt(LocalDateTime.now());
+        // 条件更新：与「家属补记」并发时，不能把已经补记成已服的剂次再取消掉
+        int rows = doseTaskMapper.update(update, Wrappers.<DoseTask>lambdaUpdate()
+                .eq(DoseTask::getId, taskId)
+                .eq(DoseTask::getStatus, DoseTask.STATUS_PENDING));
+        if (rows == 0) {
+            return false;
+        }
+        task.setStatus(DoseTask.STATUS_CANCELLED);
+        String detail = reason == null || reason.isBlank() ? "家属取消单次用药" : reason;
+        recordEvent(task, MedicationEvent.TYPE_DOSE_CANCELLED,
+                MedicationEvent.SOURCE_FAMILY_CONFIRM, null, operatorRole(), 1.0,
+                MedicationEvent.VERIFICATION_VERIFIED, detail);
+        log.info("取消单次应服剂次 {}，药名 {}，日期 {}", taskId, task.getMedicineName(), task.getDueDate());
+        return true;
+    }
+
+    /**
      * 人工补记某一剂次（家属代确认「已经吃过了」或标记「这顿跳过」）。
      * 只允许在待服/漏服状态上改动，已服与已取消的不再被覆盖。
      */

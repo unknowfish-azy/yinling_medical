@@ -10,19 +10,23 @@ spring:
   cloud:
     nacos:
       config:
+        # POC 接入 Nacos：显式开启，连接参数全部在本 profile 声明
+        enabled: true
         server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
-        namespace: ${NACOS_NAMESPACE:public}
+        # 公共命名空间 id 为空串（界面显示 public），不是字面量 public
+        namespace: ${NACOS_NAMESPACE:}
         group: ${NACOS_GROUP:DEFAULT_GROUP}
-        username: ${NACOS_USERNAME:nacos}
-        password: ${NACOS_PASSWORD:nacos}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        file-extension: yml
+        # 开启监听，配置变更后触发 EnvironmentChangeEvent 刷新 @Value / @ConfigurationProperties
+        refresh-enabled: ${NACOS_REFRESH_ENABLED:true}
         # 拉取超时（毫秒）：POC 阶段取较小值，便于快速验证降级
-        timeout: 3000
+        timeout: ${NACOS_TIMEOUT:3000}
         # POC 阶段允许 dataId 缺失，避免因 Nacos 无对应配置而启动失败
         import-check:
           enabled: false
   config:
     import:
-      # 演示用主配置（POC 自建示例）
-      - optional:nacos:yinling-medguard.yml
       # 阶段 1 已迁移的非核心配置（P1 + P2 选定批次，见 deploy/nacos/）
-      - optional:nacos:yinling-medguard-noncored.yml
+      - optional:nacos:${NACOS_DATA_ID:yinling-medguard-noncored.yml}

@@ -22,7 +22,7 @@ public final class AgentRiskPolicy {
             "case.delete", "family.reject", "notify.route.delete", "workflow.medicationSetup");
 
     private static final Set<String> MEDIUM = Set.of(
-            "plan.update", "plan.create", "plan.updateRemind", "dose.mark",
+            "plan.update", "plan.create", "plan.updateRemind", "dose.mark", "dose.cancel",
             "followup.cancel", "workorder.create", "stock.refill", "alert.confirm",
             "geofence.delete", "notify.preference.update", "family.bind",
             "notify.test", "dose.materialize", "automation.create", "automation.delete",

@@ -141,6 +141,62 @@ public final class AgentToolSelector {
         return new ArrayList<>(selected);
     }
 
+    /**
+     * 能力域：同名域里的工具回答的是同一类问题，只要命中一个，就应该把同域其它工具一起下发。
+     * <p>
+     * 起因是实测里问「药都还剩下多少」只命中了用药计划工具：关键词规划命中了 plan.list，
+     * 库存工具因为不在候选集里，模型即使想查也没有手。按域补齐后，「查药」这一类问题
+     * 一定能看到库存、剂量、应服台账等全部同域工具。
+     */
+    static String domainOf(String toolName) {
+        if (toolName == null || toolName.isBlank()) {
+            return "";
+        }
+        int dot = toolName.indexOf('.');
+        String prefix = dot < 0 ? toolName : toolName.substring(0, dot);
+        return switch (prefix) {
+            case "plan", "dose", "record", "stock", "adherence" -> "medication";
+            case "elder", "family", "care", "caregiver" -> "family";
+            case "vital", "followup", "case", "medical", "report", "photo" -> "clinical";
+            case "device", "geofence", "location" -> "device";
+            case "notify", "alert" -> "notify";
+            case "knowledge", "trend", "risk", "memory" -> "insight";
+            case "task", "automation", "workflow" -> "task";
+            case "workorder", "sos" -> "community";
+            default -> prefix;
+        };
+    }
+
+    /**
+     * 按能力域把种子工具扩展到同域的全部候选工具。
+     *
+     * @param seeds      已确定要用的工具名
+     * @param candidates 当前角色可见的全部工具
+     * @return 同域工具名，顺序与候选一致
+     */
+    public static List<String> withDomainPeers(Collection<String> seeds, Collection<AgentTool> candidates) {
+        if (seeds == null || seeds.isEmpty() || candidates == null || candidates.isEmpty()) {
+            return List.of();
+        }
+        Set<String> domains = new LinkedHashSet<>();
+        for (String seed : seeds) {
+            String domain = domainOf(seed);
+            if (!domain.isBlank()) {
+                domains.add(domain);
+            }
+        }
+        if (domains.isEmpty()) {
+            return List.of();
+        }
+        List<String> result = new ArrayList<>();
+        for (AgentTool tool : candidates) {
+            if (tool != null && !tool.name().isBlank() && domains.contains(domainOf(tool.name()))) {
+                result.add(tool.name());
+            }
+        }
+        return result;
+    }
+
     /** 单个工具与问题的相关度；0 表示没有可解释的命中 */
     static int score(String question, AgentTool tool, Map<String, Integer> intentScores) {
         if (tool == null || question == null || question.isBlank()) {

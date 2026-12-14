@@ -177,11 +177,25 @@ public class AgentFamilyToolCatalog {
                 params(param("followupId", "integer", "复诊日程 id；不填时取最近一次待复诊")),
                 this::followupDetail).withCacheTtl(60));
 
+        tools.put("checkin.list", new AgentTool("checkin.list", "报平安记录",
+                "查看近 N 天老人一键报平安的记录与心情备注，"
+                        + "用于回答「她今天报平安了吗」「最近打卡正常吗」",
+                false,
+                params(param("days", "integer", "回看天数，1~30，默认 7")),
+                this::checkinList).withCacheTtl(30));
+
         tools.put("reminder.list", new AgentTool("reminder.list", "提醒记录",
                 "查看家属发起的服药提醒及老人是否已确认，用于回答「我提醒过她吗」「提醒她确认了吗」",
                 false,
                 params(param("limit", "integer", "最多返回条数，1~50，默认 20")),
                 this::reminderList).withCacheTtl(30));
+
+        tools.put("stock.query", new AgentTool("stock.query", "药品库存总览",
+                "逐种列出在服药的剩余数量、每次用量、每日用量与预计可用天数，"
+                        + "未登记库存的药也会标注出来；用于回答「药都还剩多少」「这些药够吃几天」",
+                false,
+                params(param("drug", "string", "只看某一味药，不填返回全部在服药")),
+                this::stockQuery).withCacheTtl(30));
 
         tools.put("stock.alerts", new AgentTool("stock.alerts", "低库存药品",
                 "按剩余库存与每日用量预测可用天数，列出即将用完的药，用于回答「药还够吗」「快没药了吗」",
@@ -320,6 +334,17 @@ public class AgentFamilyToolCatalog {
                         param("status", "string", "taken 已服（默认）/ skipped 跳过"),
                         param("taskId", "integer", "直接指定应服剂次 id，优先级最高")),
                 this::markDose).withCacheTtl(0));
+
+        tools.put("dose.cancel", new AgentTool("dose.cancel", "取消单次用药",
+                "按「药名 + 日期 + 时间」取消某一天某一顿的应服剂次，只影响这一剂，不改用药计划；"
+                        + "用于「明天早上那包感冒冲剂不吃了」这类请求，属于写操作，需用户确认后生效",
+                true,
+                params(param("drug", "string", "药品名称，如感冒冲剂"),
+                        param("date", "string", "日期 yyyy-MM-dd，支持今天/明天，默认今天"),
+                        param("time", "string", "这一顿的提醒时间 HH:mm，不填则按药名匹配最近一剂"),
+                        param("taskId", "integer", "直接指定应服剂次 id，优先级最高"),
+                        param("reason", "string", "取消原因，写入用药事实事件")),
+                this::cancelDose).withCacheTtl(0));
 
         tools.put("reminder.send", new AgentTool("reminder.send", "提醒老人服药",
                 "立即给老人端数字护士发一条提醒，老人端会朗读并在确认后回执；"
@@ -1292,6 +1317,63 @@ public class AgentFamilyToolCatalog {
                 data);
     }
 
+    private Map<String, Object> checkinList(Map<String, Object> args) {
+        Long elderId = elderId(args);
+        int days = clamp(intArg(args, "days"), 1, 30, 7);
+        List<Map<String, Object>> items = familyCareService.checkinViews(elderId, days);
+        String summary;
+        if (items.isEmpty()) {
+            summary = "近 " + days + " 天没有报平安记录。";
+        } else {
+            Map<String, Object> latest = items.get(0);
+            summary = "近 " + days + " 天共报平安 " + items.size() + " 次，最近一次在 "
+                    + latest.get("createdAt") + "，状态：" + latest.get("moodText") + "。";
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("days", days);
+        data.put("total", items.size());
+        data.put("items", items);
+        return result(summary, data);
+    }
+
+    private Map<String, Object> stockQuery(Map<String, Object> args) {
+        Long elderId = elderId(args);
+        String keyword = textArg(args, "drug");
+        List<Map<String, Object>> all = medicationStockService.stockOverview(elderId);
+        List<Map<String, Object>> items = keyword.isBlank() ? all : all.stream()
+                .filter(item -> String.valueOf(item.get("medicineName")).contains(keyword))
+                .toList();
+        if (items.isEmpty()) {
+            Map<String, Object> empty = new LinkedHashMap<>();
+            empty.put("total", 0);
+            empty.put("items", List.of());
+            return result(all.isEmpty()
+                    ? "当前没有启用中的用药计划，查不到药品库存。"
+                    : "没有找到「" + keyword + "」对应的在服药品。", empty);
+        }
+        String summary = "共 " + items.size() + " 种在服药品：" + items.stream()
+                .map(this::describeStock)
+                .collect(Collectors.joining("、")) + "。";
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("total", items.size());
+        data.put("unregistered", items.stream()
+                .filter(item -> Boolean.FALSE.equals(item.get("stockRegistered")))
+                .count());
+        data.put("items", items);
+        return result(summary, data);
+    }
+
+    /** 库存一句话描述：未登记库存时说清是「没登记」而不是「没药」 */
+    private String describeStock(Map<String, Object> item) {
+        Object name = item.get("medicineName");
+        if (!Boolean.TRUE.equals(item.get("stockRegistered"))) {
+            return name + "（未登记库存）";
+        }
+        Object daysLeft = item.get("daysLeft");
+        return name + "剩 " + item.get("stockQuantity")
+                + (daysLeft == null ? "" : "（约 " + daysLeft + " 天）");
+    }
+
     private Map<String, Object> stockAlerts(Map<String, Object> args) {
         Long elderId = elderId(args);
         int threshold = clamp(intArg(args, "threshold"), 1, 30, 5);
@@ -1871,6 +1953,86 @@ public class AgentFamilyToolCatalog {
         data.put("cancelledDoses", 0);
         return result("已更新「" + target + "」的库存"
                 + (stock == null ? "" : "为 " + stock) + "。", data);
+    }
+
+    /**
+     * 取消单次用药：只动「这一天这一顿」，不碰用药计划。
+     * <p>
+     * 定位顺序：taskId → 药名 + 日期 + 时间。原话里没给出结构化参数时，
+     * 从 query 里再解析一次日期与时间点，避免「明天早上9点」被当成今天。
+     */
+    private Map<String, Object> cancelDose(Map<String, Object> args) {
+        Long elderId = elderId(args);
+        Long taskId = longArg(args, "taskId");
+        String rawQuery = textArg(args, "query");
+        String drug = textArg(args, "drug");
+        LocalDate day = parseDate(textArg(args, "date"));
+        LocalTime at = parseTime(textArg(args, "time"));
+        if (day == null) {
+            day = parseDate(AgentTimeParser.futureDate(rawQuery));
+        }
+        if (day == null) {
+            day = LocalDate.now();
+        }
+        if (at == null && !rawQuery.isBlank()) {
+            at = AgentToolRegistry.parseClock(rawQuery);
+        }
+        if (drug.isBlank()) {
+            drug = guessDrug(elderId, rawQuery);
+        }
+
+        DoseTask task;
+        if (taskId != null) {
+            Long owner = doseTaskService.elderIdOf(taskId);
+            if (owner == null || !owner.equals(elderId)) {
+                return result("这条应服剂次不属于当前老人，无法取消。", Map.of("cancelled", false));
+            }
+            task = findTask(taskId, elderId);
+        } else {
+            if (drug.isBlank()) {
+                return result("请告诉我要取消哪味药的哪一顿，例如「明天早上 9 点的感冒冲剂」。",
+                        Map.of("cancelled", false));
+            }
+            final String drugKey = drug;
+            final LocalTime atKey = at;
+            List<DoseTask> candidates = doseTaskService.listBetween(elderId, day, day.plusDays(1)).stream()
+                    .filter(item -> item.getMedicineName() != null
+                            && item.getMedicineName().contains(drugKey))
+                    .filter(item -> Integer.valueOf(DoseTask.STATUS_PENDING).equals(item.getStatus()))
+                    .filter(item -> atKey == null || (item.getDueTime() != null
+                            && atKey.format(DOSE_TIME).equals(item.getDueTime().format(DOSE_TIME))))
+                    .toList();
+            if (candidates.isEmpty()) {
+                return result(day + " 没有找到「" + drugKey + "」待取消的应服剂次。",
+                        Map.of("cancelled", false));
+            }
+            if (candidates.size() > 1) {
+                return result("「" + drugKey + "」在 " + day + " 有 " + candidates.size()
+                                + " 顿待取消，请说明是几点那顿（可选时间："
+                                + candidates.stream().map(item -> item.getDueTime() == null ? "--:--"
+                                : item.getDueTime().format(DOSE_TIME)).collect(Collectors.joining("、")) + "）。",
+                        Map.of("cancelled", false,
+                                "candidates", candidates.stream().map(this::doseView).toList()));
+            }
+            task = candidates.get(0);
+        }
+
+        if (task == null) {
+            return result("没有找到这条应服剂次。", Map.of("cancelled", false));
+        }
+        String reason = textArg(args, "reason");
+        boolean cancelled = doseTaskService.cancelDose(task.getId(),
+                reason.isBlank() ? "家属通过智能体取消本次用药" : reason);
+        if (!cancelled) {
+            return result("这剂已经结算或取消，不能再改。", Map.of("cancelled", false));
+        }
+        auditLogService.record("agent.dose.cancel", "dose_task", task.getId(),
+                "智能体取消单次用药：" + task.getMedicineName() + " " + task.getDueDate(), elderId);
+        Map<String, Object> data = new LinkedHashMap<>(doseView(task));
+        data.put("cancelled", true);
+        return result("已取消 " + task.getDueDate()
+                + (task.getDueTime() == null ? "" : " " + task.getDueTime().format(DOSE_TIME))
+                + " 的「" + task.getMedicineName() + "」，其他顿次不受影响。", data);
     }
 
     private Map<String, Object> markDose(Map<String, Object> args) {

@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
@@ -49,6 +50,34 @@ final class NacosTestServer {
                 + "&type=yaml"
                 + "&content=" + encode(content);
         return post("/v1/cs/configs", form);
+    }
+
+    /**
+     * 删除服务端配置，用于用例清理。
+     * <p>测试用例复用固定 dataId 时，上一轮残留会让下一轮读到旧值；用例结束删除自己的 dataId 才能互不干扰。
+     */
+    static boolean remove(String dataId, String group) {
+        String form = "dataId=" + encode(dataId)
+                + "&group=" + encode(group)
+                + "&tenant=";
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(BASE + "/v1/cs/configs"))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .timeout(Duration.ofSeconds(5))
+                    .method("DELETE", HttpRequest.BodyPublishers.ofString(form, StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> response = CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+            return response.statusCode() == 200;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    /** 用例级唯一 dataId：同一 JVM、不同轮次、并发构建都不会复用同一 dataId。 */
+    static String uniqueDataId(String prefix) {
+        return "yinling-medguard-" + prefix + "-"
+                + UUID.randomUUID().toString().replace("-", "").substring(0, 12) + ".yml";
     }
 
     /** 读取配置内容，不存在时返回 null。 */

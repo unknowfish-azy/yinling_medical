@@ -791,6 +791,7 @@ function actionPath(tool) {
     'plan.update': '/plan',
     'plan.updateRemind': '/plan',
     'dose.mark': '/plan',
+    'dose.cancel': '/plan',
     'stock.refill': '/plan',
     'reminder.send': '/remind',
     'followup.create': '/health-track',

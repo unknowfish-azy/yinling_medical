@@ -267,14 +267,22 @@ public class CareAgentService {
         boolean explicitIntent = !AgentIntentPlanner.tools(question).isEmpty();
 
         // 通道一：大模型 Function Calling（华为云 ModelArts Studio 等）
-        // 只在意图不明确时交给模型自由选工具；意图明确时改为「本地先取数、模型只组织语言」，
-        // 否则模型不调工具或只调一半，家属拿到的仍是模板拼接或答非所问。
-        if (llmClient.isAvailable() && !explicitIntent) {
+        // 意图明确时默认也交给模型走一轮：本地规划只作为「必选工具」提示，
+        // 模型可以按同域工具自行补充（「药还剩多少」这类说法本地词表未必覆盖）。
+        // 但模型若一个必选工具都没调，说明它没看过数据就下了结论，本轮答复直接丢弃，
+        // 退回下面的本地规则引擎重算。可用 care.agent.llm-allow-extra-tools=false 回到旧行为。
+        boolean llmFirst = llmClient.isAvailable()
+                && (!explicitIntent
+                || (careThresholds != null && careThresholds.isLlmAllowExtraTools()));
+        if (llmFirst) {
             AgentRun run = runWithTools(question, memory, elder, targetId, confirmAction, pageTitle,
                     role, objectContext, plannedTools);
+            boolean plannedCovered = !explicitIntent
+                    || (run != null && ToolCoverage.meetsAny(plannedTools, run.tools()));
             // 意图明确要看用药清单，模型却一个用药工具都没调：这不是「数据不全」，
             // 是根本没去查就下了结论（实测会答「查不到用药」）。这条答复不可信，退回本地重算。
             if (run != null && run.reply() != null && !run.reply().isBlank()
+                    && plannedCovered
                     && !lookupIncomplete(role, plannedTools, run.tools())) {
                 reply = run.reply();
                 steps.addAll(run.steps());
@@ -521,12 +529,19 @@ public class CareAgentService {
             boolean explicitIntent = !AgentIntentPlanner.tools(question).isEmpty();
 
             // 通道一：大模型 Function Calling + 最终答复流式生成
-            // 与同步通道一致：意图明确时先由本地规划取数，模型只负责把事实讲成人话
-            if (llmClient.isAvailable() && !explicitIntent) {
+            // 与同步通道一致：意图明确时本地规划只是必选提示，模型可补充同域工具；
+            // 若一个必选工具都没调，退回本地规则引擎重算
+            boolean llmFirst = llmClient.isAvailable()
+                    && (!explicitIntent
+                    || (careThresholds != null && careThresholds.isLlmAllowExtraTools()));
+            if (llmFirst) {
                 AgentStreamRun run = runWithToolsStreaming(question, memory, elder, targetId,
                         confirmAction, pageTitle, role, objectContext, plannedTools, sink);
+                boolean plannedCovered = !explicitIntent
+                        || (run != null && ToolCoverage.meetsAny(plannedTools, run.tools()));
                 // 同上：该查用药却没查，宁可退回本地重算。已推出去的文字会被 reset 事件清掉。
                 if (run != null && run.reply() != null && !run.reply().isBlank()
+                        && plannedCovered
                         && !lookupIncomplete(role, plannedTools, run.tools())) {
                     reply = run.reply();
                     steps.addAll(run.steps());
@@ -1600,6 +1615,9 @@ public class CareAgentService {
                 .filter(tool -> AgentRole.allows(role, tool.name())
                         || explicitIntent.contains(tool.name()))
                 .toList();
+        // 意图只点名了一个工具，但同域其它工具往往才是真正能回答问题的那个：
+        // 「药还剩多少」命中用药计划工具，库存总览同域补齐后才可能被模型选中
+        explicitIntent.addAll(AgentToolSelector.withDomainPeers(new ArrayList<>(explicitIntent), candidates));
         LinkedHashSet<String> mustInclude = new LinkedHashSet<>();
         if (plannedTools != null) {
             mustInclude.addAll(plannedTools);
@@ -2299,6 +2317,10 @@ public class CareAgentService {
                     ? "要改通知的哪一项：通道、手机号、免打扰时段、最低级别，还是每小时上限？" : null;
             case "plan.update", "plan.updateRemind" -> parameters.get("planId") == null && drug.isBlank()
                     ? "要修改哪一味药？请说药名。" : null;
+            case "dose.cancel" -> parameters.get("taskId") == null && drug.isBlank()
+                    && text(parameters.get("query")).isBlank()
+                    ? "要取消哪一味药的哪一顿？请说药名和时间，例如「明天早上 9 点的感冒冲剂」。"
+                    : null;
             case "plan.create" -> drug.isBlank() ? "要新增什么药？" : null;
             case "workflow.medicationSetup"
                     -> drug.isBlank() ? "要编排哪种药？例如「阿司匹林，每天 8 点」。"
@@ -2507,6 +2529,14 @@ public class CareAgentService {
             return "将把" + (date.isBlank() ? "今天" : date)
                     + (time.isBlank() ? "" : " " + time) + "的「" + (drug.isBlank() ? "这顿药" : drug)
                     + "」补记为" + (skipped ? "跳过" : "已服") + "，确认后写入应服台账。";
+        }
+        if ("dose.cancel".equals(name)) {
+            String drug = text(parameters.get("drug"));
+            String date = text(parameters.get("date"));
+            String time = text(parameters.get("time"));
+            return "将取消" + (date.isBlank() ? "最近" : date)
+                    + (time.isBlank() ? "" : " " + time) + "的「" + (drug.isBlank() ? "这一剂药" : drug)
+                    + "」，只影响这一顿，用药计划不变。";
         }
         if ("reminder.send".equals(name)) {
             String drug = text(parameters.get("drug"));
@@ -2822,6 +2852,7 @@ public class CareAgentService {
         // 复诊改期/完成与报告转待办同样依赖原话里的日期和结论，确认后要能重新解析
         if (("plan.create".equals(tool.name()) || "followup.reschedule".equals(tool.name())
                 || "followup.complete".equals(tool.name()) || "case.createTask".equals(tool.name())
+                || "dose.cancel".equals(tool.name())
                 || "workflow.medicationSetup".equals(tool.name()))
                 && parameters != null && parameters.get("query") != null) {
             stored.putIfAbsent("query", parameters.get("query"));
@@ -3012,6 +3043,7 @@ public class CareAgentService {
             case "vital.record" -> "确认后我就把这次测量记进体征趋势。";
             case "plan.update" -> "确认后我就按上面的内容更新用药计划。";
             case "dose.mark" -> "确认后我就把这一顿记进应服台账，依从率会同步更新。";
+            case "dose.cancel" -> "确认后我就只取消这一顿，用药计划和其他顿次都不变。";
             case "reminder.send" -> "确认后我就发到老人端并开始朗读，老人确认后你会收到回执。";
             case "followup.create" -> "确认后我就把复诊日程和当前用药快照一起保存。";
             case "followup.reschedule" -> "确认后我就把这次复诊改到新时间。";

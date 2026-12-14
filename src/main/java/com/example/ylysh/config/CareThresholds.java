@@ -104,6 +104,17 @@ public class CareThresholds {
     private int maxToolsPerCall;
 
     /**
+     * 意图明确时是否仍让大模型走 Function Calling。
+     * <p>
+     * 历史行为是「意图明确 → 本地先取数，模型只组织语言」，好处是省 token、不被模型带偏；
+     * 代价是本地词表没覆盖的说法（「药都还剩下多少」）会让模型完全失去查数据的机会。
+     * 打开后模型仍以本地规划的必选工具为底，可以自行追加同域工具；
+     * 若一个必选工具都没调用，本轮答复会被丢弃并退回本地规则引擎。
+     */
+    @Value("${care.agent.llm-allow-extra-tools:true}")
+    private boolean llmAllowExtraTools;
+
+    /**
      * 按药物关键性返回漏服判定的两个阈值（分钟）。
      *
      * @param criticality L1 / L2 / L3，未知按 L2 处理

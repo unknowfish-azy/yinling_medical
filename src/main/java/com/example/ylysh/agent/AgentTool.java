@@ -38,7 +38,7 @@ public record AgentTool(String name,
     public static final Set<String> MUTATING_TOOLS = Set.of(
             "workorder.create", "plan.updateRemind", "family.notify",
             "task.create", "task.complete", "vital.record", "plan.create",
-            "plan.update", "dose.mark", "reminder.send", "followup.create",
+            "plan.update", "dose.mark", "dose.cancel", "reminder.send", "followup.create",
             "stock.refill", "sos.ack", "notify.ack",
             "case.delete", "caregiver.submit", "geofence.save", "geofence.delete",
             "notify.preference.update", "family.approve", "family.reject",

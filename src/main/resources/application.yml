@@ -15,6 +15,17 @@ spring:
   profiles:
     # 本地/阿里云开发用 dev，华为云部署时改为 prod
     active: dev
+  cloud:
+    nacos:
+      config:
+        # 基线默认关闭 Nacos 配置中心：prod/eval 等未接入 Nacos 的环境不会创建
+        # NacosConfigManager、不会发起任何连接，直接用本地 application.yml 启动。
+        # 接入配置中心的 profile（dev/poc）显式设置 enabled: true 并补齐连接参数。
+        enabled: ${NACOS_CONFIG_ENABLED:false}
+        # starter 默认在缺少 spring.config.import 时启动失败；关闭后即便开启 enabled
+        # 但未声明导入，也不会中断启动（是否导入由 spring.config.import 决定）。
+        import-check:
+          enabled: false
   datasource:
     hikari:
       # 兜底连接字符集：即使部署时 DB_URL 漏写参数，也按 utf8mb4 建连
@@ -350,6 +361,10 @@ care:
     # 单次下发给模型的工具上限；工具总量接近一百个，收窄到 12 个可减少提示词与误选。
     # 设为 0 关闭裁剪，回到历史全量行为
     max-tools-per-call: ${CARE_AGENT_MAX_TOOLS_PER_CALL:12}
+    # 意图明确时是否仍让模型走 Function Calling：本地规划只作为必选工具提示，
+    # 模型可按同域工具自行补充；若一个必选工具都没调则退回本地规则引擎。
+    # 设为 false 回到历史行为（本地先取数，模型只组织语言）
+    llm-allow-extra-tools: ${CARE_AGENT_LLM_ALLOW_EXTRA_TOOLS:true}
     # 答复生成温度：越低越不容易自由发挥；0.2 在可读性与事实性之间取平衡
     llm:
       # 事实性作答温度：结论必须挂在真实数据上，取低值抑制自由发挥

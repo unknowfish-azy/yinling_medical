@@ -86,6 +86,62 @@ public class MedicationStockService {
     }
 
     /**
+     * 在服药品库存总览：与 {@link #alerts} 只返回「低于阈值」的药不同，
+     * 这里每种在服药都返回一行，未登记库存的也保留并标注，用于回答「药都还剩多少」。
+     * <p>
+     * 同名的多条计划视为同一味药的不同服药时段，剩余库存取首条记录，日用量为各时段之和。
+     * 返回按预计可用天数升序，未登记库存的排最后。
+     */
+    public List<Map<String, Object>> stockOverview(Long elderId) {
+        if (elderId == null) {
+            return List.of();
+        }
+        List<MedicationPlan> plans = medicationPlanService.listByElderId(elderId).stream()
+                .filter(plan -> Integer.valueOf(MedicationPlan.STATUS_ENABLED).equals(plan.getStatus()))
+                .filter(plan -> plan.getMedicineName() != null && !plan.getMedicineName().isBlank())
+                .toList();
+        if (plans.isEmpty()) {
+            return List.of();
+        }
+        Map<String, List<MedicationPlan>> grouped = plans.stream()
+                .collect(Collectors.groupingBy(MedicationPlan::getMedicineName,
+                        LinkedHashMap::new, Collectors.toList()));
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map.Entry<String, List<MedicationPlan>> entry : grouped.entrySet()) {
+            List<MedicationPlan> group = entry.getValue();
+            MedicationPlan first = group.get(0);
+            int unitsPerDose = Math.max(1, first.getUnitsPerDose() == null ? 1 : first.getUnitsPerDose());
+            int timesPerDay = group.size();
+            int dailyUse = unitsPerDose * timesPerDay;
+            Integer stock = first.getStockQuantity();
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("elderId", elderId);
+            item.put("medicineName", entry.getKey());
+            item.put("dosage", first.getDosage());
+            item.put("stockRegistered", stock != null);
+            item.put("stockQuantity", stock);
+            item.put("unitsPerDose", unitsPerDose);
+            item.put("timesPerDay", timesPerDay);
+            item.put("dailyUse", dailyUse);
+            item.put("daysLeft", stock == null || dailyUse <= 0 ? null : stock / dailyUse);
+            item.put("remindTimes", group.stream()
+                    .map(plan -> plan.getRemindTime() == null ? "" : plan.getRemindTime().toString())
+                    .filter(time -> !time.isBlank())
+                    .sorted()
+                    .toList());
+            item.put("planIds", group.stream()
+                    .map(MedicationPlan::getId)
+                    .filter(java.util.Objects::nonNull)
+                    .toList());
+            result.add(item);
+        }
+        result.sort(Comparator.comparingInt(item -> item.get("daysLeft") == null
+                ? Integer.MAX_VALUE : ((Number) item.get("daysLeft")).intValue()));
+        return result;
+    }
+
+    /**
      * 为低库存药品创建社区补药工单；24 小时内已有未完成工单时直接复用。
      *
      * @return 工单信息与 alreadyCreated 标记，老人或药品不存在时返回 null

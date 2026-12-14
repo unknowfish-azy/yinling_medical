@@ -10,6 +10,30 @@ spring:
     url: "jdbc:mysql://localhost:3306/ylysh_db?useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci&serverTimezone=Asia/Shanghai"
     username: root
     password: ${DB_PASSWORD:}
+  config:
+    # 本地开发接入 Nacos：optional 前缀保证 Nacos 未启动或该 dataId 不存在时导入失败被容忍，
+    # 应用继续用本地 application.yml 兜底，不因配置中心不可用而中断启动。
+    import:
+      - optional:nacos:${NACOS_DATA_ID:yinling-medguard-noncored.yml}
+  cloud:
+    nacos:
+      config:
+        # dev 接入 Nacos：显式开启，连接参数全部在本 profile 声明，不依赖基线
+        enabled: true
+        # 本地 Nacos；可用 NACOS_SERVER_ADDR 覆盖地址
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        # 命名空间：Nacos 公共命名空间 id 为空串（界面显示 public），不是字面量 public
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        file-extension: yml
+        # 开启监听，配置变更后触发 EnvironmentChangeEvent 刷新 @Value / @ConfigurationProperties
+        refresh-enabled: ${NACOS_REFRESH_ENABLED:true}
+        # 连接与拉取超时（毫秒），超时按 optional 降级，不阻断启动
+        timeout: ${NACOS_TIMEOUT:3000}
+        import-check:
+          enabled: false
 
 logging:
   level:
