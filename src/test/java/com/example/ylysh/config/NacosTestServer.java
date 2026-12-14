@@ -85,8 +85,7 @@ final class NacosTestServer {
         }
         try (Stream<Path> paths = Files.walk(root)) {
             paths.filter(Files::isRegularFile)
-                    .filter(p -> p.getParent() != null
-                            && "snapshot".equals(p.getParent().getFileName().toString()))
+                    .filter(NacosTestServer::isUnderSnapshotDir)
                     .forEach(p -> {
                         try {
                             Files.deleteIfExists(p);
@@ -97,6 +96,20 @@ final class NacosTestServer {
         } catch (IOException ignored) {
             // 快照目录不可用时按无快照处理
         }
+    }
+
+    /**
+     * 快照文件实际位于 {@code .../snapshot/<group>/<dataId>}（部分版本还有
+     * {@code encrypted-data-key/snapshot/...}），父目录是 group 而非 snapshot，
+     * 因此需要向上逐级判断是否处于 snapshot 目录下。
+     */
+    private static boolean isUnderSnapshotDir(Path file) {
+        for (Path current = file.getParent(); current != null; current = current.getParent()) {
+            if (current.getFileName() != null && "snapshot".equals(current.getFileName().toString())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean post(String path, String form) {

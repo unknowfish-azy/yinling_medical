@@ -74,8 +74,8 @@
 测试类：[NacosNonCoreConfigMigrationTest.java](../../src/test/java/com/example/ylysh/config/NacosNonCoreConfigMigrationTest.java)
 
 - dataId：`yinling-medguard-noncored.yml`（group `DEFAULT_GROUP`）
-- 内容模板：[deploy/nacos/yinling-medguard-noncored.yml](../deploy/nacos/yinling-medguard-noncored.yml)
-- 发布脚本：[deploy/nacos/publish-noncored-config.ps1](../deploy/nacos/publish-noncored-config.ps1)（含回读校验）
+- 内容模板：[deploy/nacos/yinling-medguard-noncored.yml](../../deploy/nacos/yinling-medguard-noncored.yml)
+- 发布脚本：[deploy/nacos/publish-noncored-config.ps1](../../deploy/nacos/publish-noncored-config.ps1)（含回读校验）
 
 | 用例 | 内容 | 结果 |
 | --- | --- | --- |
