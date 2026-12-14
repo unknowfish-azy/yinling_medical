@@ -1,5 +1,5 @@
 {
-  "generatedAt" : "2026-12-14 00:55:46",
+  "generatedAt" : "2026-12-14 08:43:56",
   "scope" : "SAG2 通道与既有检索通道对比；离线可复现，不含大模型生成质量与真实线上反馈",
   "environment" : {
     "javaVersion" : "17.0.2",
@@ -15,7 +15,7 @@
   "index" : {
     "chunks" : 1212,
     "sourceEntries" : 202,
-    "buildCostMs" : 3121,
+    "buildCostMs" : 3898,
     "jevModel" : "（未配置，词法降级）",
     "adaptiveEnabled" : true
   },
@@ -30,9 +30,9 @@
     "usableRate" : 1.0,
     "avgEvidence" : 4.7,
     "latencySamples" : 600,
-    "latencyP50Ms" : 17.5449,
-    "latencyP95Ms" : 20.4793,
-    "latencyMaxMs" : 21.0815,
+    "latencyP50Ms" : 17.5596,
+    "latencyP95Ms" : 20.4718,
+    "latencyMaxMs" : 21.7978,
     "avgRounds" : 0.0,
     "failures" : [ ]
   },
@@ -47,9 +47,9 @@
     "usableRate" : 1.0,
     "avgEvidence" : 3.95,
     "latencySamples" : 600,
-    "latencyP50Ms" : 29.6645,
-    "latencyP95Ms" : 39.5617,
-    "latencyMaxMs" : 57.636,
+    "latencyP50Ms" : 37.9212,
+    "latencyP95Ms" : 46.6857,
+    "latencyMaxMs" : 58.4564,
     "avgRounds" : 1.0167,
     "failures" : [ ]
   },
@@ -63,8 +63,8 @@
       "expectedCoverageAt5" : -0.0416,
       "usableRate" : 0.0,
       "emptyResultRate" : 0.0,
-      "latencyP50Ms" : 12.1196,
-      "latencyP95Ms" : 19.0824
+      "latencyP50Ms" : 20.3616,
+      "latencyP95Ms" : 26.2139
     },
     "note" : "离线标注集同口径对比；用户满意度为代理指标，真实满意度需线上 A/B 验证"
   },
@@ -89,7 +89,7 @@
         "passed" : true
       },
       "baselineLatencyP95Ms" : {
-        "actual" : 20.4793,
+        "actual" : 20.4718,
         "target" : 250.0,
         "op" : "<=",
         "passed" : true
@@ -113,7 +113,7 @@
         "passed" : true
       },
       "sag2LatencyP95Ms" : {
-        "actual" : 39.5617,
+        "actual" : 46.6857,
         "target" : 250.0,
         "op" : "<=",
         "passed" : true

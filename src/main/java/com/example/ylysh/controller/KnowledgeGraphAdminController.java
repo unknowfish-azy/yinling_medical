@@ -1,6 +1,7 @@
 package com.example.ylysh.controller;
 
 import com.example.ylysh.common.Result;
+import com.example.ylysh.common.UserContext;
 import com.example.ylysh.service.CareKnowledgeService;
 import com.example.ylysh.service.knowledge.graph.GraphRetriever;
 import com.example.ylysh.service.knowledge.graph.KnowledgeGraph;
@@ -45,6 +46,50 @@ public class KnowledgeGraphAdminController {
         Map<String, Object> data = new LinkedHashMap<>(graphStore.stats());
         data.put("graphRetrieval", graphRetriever.stats());
         return Result.ok(data);
+    }
+
+    /**
+     * G5/D1：运行时调整检索期灰度档位（0–100），立即生效，无需重启或重建图谱。
+     * <p>操作人与目标档位写入审计日志；切换档位后如需按档统计覆盖率，再调用 {@code /stats/reset} 清零观测。
+     */
+    @PostMapping("/api/admin/knowledge/graph/config/retrieval-gray")
+    public Result<Map<String, Object>> updateRetrievalGray(
+            @RequestParam("percent") int percent) {
+        try {
+            int current = graphRetriever.updateRetrievalGray(percent);
+            log.info("检索期灰度档位已由管理端热更新：operatorId={}, percent={}", UserContext.getUserId(), current);
+            return Result.ok(graphRetriever.stats());
+        } catch (IllegalArgumentException e) {
+            return Result.fail(e.getMessage());
+        }
+    }
+
+    /** G5/D4：设置白名单账号（逗号分隔 userId），这些账号 100% 命中图通道，单独计数不混入对照 */
+    @PostMapping("/api/admin/knowledge/graph/config/retrieval-whitelist")
+    public Result<Map<String, Object>> updateRetrievalWhitelist(@RequestParam("userIds") String userIds) {
+        List<Long> parsed = List.copyOf(graphRetriever.updateRetrievalWhitelist(userIds));
+        log.info("检索期白名单账号已更新：operatorId={}, userIds={}", UserContext.getUserId(), parsed);
+        Map<String, Object> data = new LinkedHashMap<>(graphRetriever.stats());
+        data.put("userIds", parsed);
+        return Result.ok(data);
+    }
+
+    /** G5/D4：设置排除账号（逗号分隔 userId），内部/测试账号不参与灰度对照且不计入观测 */
+    @PostMapping("/api/admin/knowledge/graph/config/retrieval-exclude")
+    public Result<Map<String, Object>> updateRetrievalExclude(@RequestParam("userIds") String userIds) {
+        List<Long> parsed = List.copyOf(graphRetriever.updateRetrievalExclude(userIds));
+        log.info("检索期排除账号已更新：operatorId={}, userIds={}", UserContext.getUserId(), parsed);
+        Map<String, Object> data = new LinkedHashMap<>(graphRetriever.stats());
+        data.put("userIds", parsed);
+        return Result.ok(data);
+    }
+
+    /** G5/D5：清零检索期观测（切换档位后按档重新统计时调用），不影响构建期数据 */
+    @PostMapping("/api/admin/knowledge/graph/stats/reset")
+    public Result<Map<String, Object>> resetRetrievalStats() {
+        graphRetriever.resetRetrievalStats();
+        log.info("检索期灰度观测已由管理端清零：operatorId={}", UserContext.getUserId());
+        return Result.ok(graphRetriever.stats());
     }
 
     /** 增量重建：未变更切片复用旧边，返回节点/边数与复用明细 */

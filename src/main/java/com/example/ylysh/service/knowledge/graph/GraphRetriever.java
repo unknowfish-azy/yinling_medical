@@ -8,14 +8,19 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.time.LocalDate;
+import java.util.stream.Collectors;
 
 /**
  * 图谱检索：实体链接 → 多跳遍历 → 带证据的关联链路。
@@ -49,13 +54,46 @@ public class GraphRetriever {
     /**
      * 检索期灰度比例：0–100，按 userId 稳定哈希分桶决定本次请求是否走图通道。
      * <p>0=图通道关闭（回滚位），100=全量；管理端调试与离线评测不受该开关限制。
+     * <p>初始值来自配置；运行中可通过管理端接口原地调整（{@link #updateRetrievalGray(int)}），
+     * 立即生效、无需重启或重建图谱。
      */
     @Value("${care.rag.graph.retrieval-gray-percent:0}")
-    private int retrievalGrayPercent = 0;
+    private volatile int retrievalGrayPercent = 0;
 
-    /** 检索期灰度观测：生产入口的调用总数与命中灰度数，用于核对分桶比例 */
+    /** 白名单账号：100% 命中图通道，用于演示与验收；单独计数，不混入普通用户的命中率 */
+    private volatile Set<Long> retrievalWhitelist = Set.of();
+
+    /** 排除账号：完全不参与检索期灰度对照（内部/测试账号），不计入任何观测 */
+    private volatile Set<Long> retrievalExclude = Set.of();
+
+    /** 当前档位来源：CONFIG=配置文件注入，RUNTIME=管理端运行时调整 */
+    private volatile String retrievalGraySource = "CONFIG";
+    /** 最近一次档位调整时间戳（毫秒） */
+    private volatile long retrievalGrayUpdatedAt = System.currentTimeMillis();
+
+    /** 检索期灰度观测：生产入口的调用总数、命中数与去重用户数，用于核对分桶比例与覆盖目标 */
     private final AtomicLong retrievalRequests = new AtomicLong();
     private final AtomicLong retrievalGrayHits = new AtomicLong();
+    /** 白名单命中与普通之外的排除账号计数，便于核对样本是否被污染 */
+    private final AtomicLong retrievalWhitelistHits = new AtomicLong();
+    private final AtomicLong retrievalExcluded = new AtomicLong();
+    /** 去重用户集合：请求用户、命中用户、当日活跃用户（对照统计只取普通用户） */
+    private final Set<Long> retrievalRequestUsers = ConcurrentHashMap.newKeySet();
+    private final Set<Long> retrievalHitUsers = ConcurrentHashMap.newKeySet();
+    private final Set<Long> retrievalActiveUsersToday = ConcurrentHashMap.newKeySet();
+    private volatile LocalDate retrievalStatDay = LocalDate.now();
+
+    /** 配置注入：白名单账号列表（逗号分隔的 userId），运行中可被 {@link #updateRetrievalWhitelist(String)} 覆盖 */
+    @Value("${care.rag.graph.retrieval-whitelist:}")
+    public void initRetrievalWhitelist(String csv) {
+        this.retrievalWhitelist = parseUserIds(csv);
+    }
+
+    /** 配置注入：排除账号列表（逗号分隔的 userId），运行中可被 {@link #updateRetrievalExclude(String)} 覆盖 */
+    @Value("${care.rag.graph.retrieval-exclude:}")
+    public void initRetrievalExclude(String csv) {
+        this.retrievalExclude = parseUserIds(csv);
+    }
 
     @Value("${care.rag.graph.max-nodes:48}")
     private int maxNodes = 48;
@@ -129,17 +167,31 @@ public class GraphRetriever {
     }
 
     /**
-     * 生产入口：先按 {@code userId} 分桶判断本次请求是否走图通道，命中才真正检索。
+     * 生产入口：白名单/排除名单优先，其余按 {@code userId} 分桶判断是否走图通道。
      * <p>管理端调试（{@link #search(String, int, int)}）与离线评测不经过灰度，保证验收工具不受开关影响。
      *
      * @param userId 当前用户 ID；为空时退化为按问题文本分桶，保证同一问题结果稳定
      */
     public Result search(String question, int topN, Long userId) {
+        if (userId != null && retrievalExclude.contains(userId)) {
+            // 内部/测试账号不进对照样本，也不产生任何观测数据
+            retrievalExcluded.incrementAndGet();
+            return Result.EMPTY;
+        }
+        if (userId != null && retrievalWhitelist.contains(userId)) {
+            // 白名单 100% 命中，但单独计数，避免抬高普通用户的实际命中率
+            retrievalWhitelistHits.incrementAndGet();
+            return search(question, topN);
+        }
         retrievalRequests.incrementAndGet();
+        recordRequestUser(userId);
         if (!inGrayScope(userId, question)) {
             return Result.EMPTY;
         }
         retrievalGrayHits.incrementAndGet();
+        if (userId != null) {
+            retrievalHitUsers.add(userId);
+        }
         return search(question, topN);
     }
 
@@ -159,16 +211,118 @@ public class GraphRetriever {
         return Math.floorMod(key, 100) < retrievalGrayPercent;
     }
 
-    /** 检索期灰度观测：调用总数、命中数与命中率，用于核对分桶比例是否符合配置 */
+    /**
+     * D1：运行时调整检索期灰度档位，立即生效，无需重启或重建图谱。
+     * <p>配置值仍作为进程启动时的初始值；运行中调整后重启会回到配置文件值。
+     *
+     * @throws IllegalArgumentException 取值不在 0–100 时抛出，由调用方转为参数错误
+     */
+    public int updateRetrievalGray(int percent) {
+        if (percent < 0 || percent > 100) {
+            throw new IllegalArgumentException("retrieval-gray-percent 必须在 0–100 之间");
+        }
+        int previous = this.retrievalGrayPercent;
+        this.retrievalGrayPercent = percent;
+        this.retrievalGraySource = "RUNTIME";
+        this.retrievalGrayUpdatedAt = System.currentTimeMillis();
+        log.info("检索期灰度档位已热更新：{} -> {}（操作入口：管理端）", previous, percent);
+        return percent;
+    }
+
+    /** D4：设置白名单账号（逗号分隔的 userId），立即生效；非法条目跳过并告警 */
+    public Set<Long> updateRetrievalWhitelist(String csv) {
+        Set<Long> parsed = parseUserIds(csv);
+        this.retrievalWhitelist = parsed;
+        log.info("检索期白名单账号已更新：{} 个（ids={}）", parsed.size(), parsed);
+        return parsed;
+    }
+
+    /** D4：设置排除账号（逗号分隔的 userId），立即生效；非法条目跳过并告警 */
+    public Set<Long> updateRetrievalExclude(String csv) {
+        Set<Long> parsed = parseUserIds(csv);
+        this.retrievalExclude = parsed;
+        log.info("检索期排除账号已更新：{} 个（ids={}）", parsed.size(), parsed);
+        return parsed;
+    }
+
+    /** D5：清空检索期观测（切换档位后按档重新统计时调用），不影响构建期数据 */
+    public void resetRetrievalStats() {
+        retrievalRequests.set(0);
+        retrievalGrayHits.set(0);
+        retrievalWhitelistHits.set(0);
+        retrievalExcluded.set(0);
+        retrievalRequestUsers.clear();
+        retrievalHitUsers.clear();
+        retrievalActiveUsersToday.clear();
+        retrievalStatDay = LocalDate.now();
+        log.info("检索期灰度观测已清零");
+    }
+
+    /** 检索期灰度观测：档位、命中率、去重用户覆盖与白名单/排除计数 */
     public Map<String, Object> stats() {
+        rolloverStatDayIfNeeded(LocalDate.now());
         long requests = retrievalRequests.get();
         long hits = retrievalGrayHits.get();
+        long requestUsers = retrievalRequestUsers.size();
+        long hitUsers = retrievalHitUsers.size();
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("retrievalGrayPercent", retrievalGrayPercent);
+        data.put("retrievalGraySource", retrievalGraySource);
+        data.put("retrievalGrayUpdatedAt", retrievalGrayUpdatedAt);
         data.put("retrievalRequests", requests);
         data.put("retrievalGrayHits", hits);
         data.put("retrievalGrayHitRate", requests == 0 ? 0.0 : (double) hits / requests);
+        data.put("retrievalUsers", requestUsers);
+        data.put("retrievalHitUsers", hitUsers);
+        data.put("retrievalHitUserRate", requestUsers == 0 ? 0.0 : (double) hitUsers / requestUsers);
+        data.put("retrievalActiveUsersToday", retrievalActiveUsersToday.size());
+        data.put("retrievalWhitelistHits", retrievalWhitelistHits.get());
+        data.put("retrievalWhitelistSize", retrievalWhitelist.size());
+        data.put("retrievalExcluded", retrievalExcluded.get());
+        data.put("retrievalExcludeSize", retrievalExclude.size());
         return data;
+    }
+
+    private void recordRequestUser(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        rolloverStatDayIfNeeded(LocalDate.now());
+        retrievalRequestUsers.add(userId);
+        retrievalActiveUsersToday.add(userId);
+    }
+
+    private void rolloverStatDayIfNeeded(LocalDate today) {
+        if (today.equals(retrievalStatDay)) {
+            return;
+        }
+        synchronized (this) {
+            if (today.equals(retrievalStatDay)) {
+                return;
+            }
+            retrievalActiveUsersToday.clear();
+            retrievalStatDay = today;
+        }
+    }
+
+    private static Set<Long> parseUserIds(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return Set.of();
+        }
+        Set<Long> ids = Arrays.stream(csv.split(","))
+                .map(String::trim)
+                .filter(item -> !item.isEmpty())
+                .map(item -> {
+                    try {
+                        return Long.valueOf(item);
+                    } catch (NumberFormatException e) {
+                        log.warn("检索期账号名单存在非法 userId，已跳过：{}", item);
+                        return null;
+                    }
+                })
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        return Set.copyOf(ids);
     }
 
     /** 实体链接：节点 name/aliases 在问题中出现即建立种子，长别名优先、最多 8 个 */

@@ -324,7 +324,12 @@ care:
         gray-percent: ${CARE_RAG_GRAPH_ENRICH_GRAY_PERCENT:0}
       # 【G5】检索期分桶：按 userId 稳定哈希决定本次请求是否走图通道，0=关闭，100=全量
       # 与 enrich.gray-percent 是两套独立分桶，互不影响；管理端调试与离线评测不受此开关限制
+      # 初始值取配置，运行中可通过 /api/admin/knowledge/graph/config/retrieval-gray 热更新
       retrieval-gray-percent: ${CARE_RAG_GRAPH_RETRIEVAL_GRAY_PERCENT:0}
+      # 【G5/D4】白名单账号（逗号分隔 userId）：100% 命中图通道，单独计数不混入对照
+      retrieval-whitelist: ${CARE_RAG_GRAPH_RETRIEVAL_WHITELIST:}
+      # 【G5/D4】排除账号（逗号分隔 userId）：内部/测试账号不参与灰度对照，不计入观测
+      retrieval-exclude: ${CARE_RAG_GRAPH_RETRIEVAL_EXCLUDE:}
     agentic:
       # 自主检索总开关：关闭后 planner/validator 使用 disabled 实现
       enabled: ${CARE_RAG_AGENTIC_ENABLED:true}

@@ -718,8 +718,10 @@ public class AgentToolRegistry {
 
     private GraphRetriever.Result searchKnowledgeGraph(String query) {
         try {
+            // G5：智能体工具同样受检索期灰度约束，未命中分桶时返回空，退回关键词检索
             GraphRetriever.Result result = graphRetriever == null
-                    ? GraphRetriever.Result.EMPTY : graphRetriever.search(query, 3);
+                    ? GraphRetriever.Result.EMPTY
+                    : graphRetriever.search(query, 3, UserContext.getUserId());
             return result == null ? GraphRetriever.Result.EMPTY : result;
         } catch (Exception e) {
             log.debug("图谱检索不可用，本次只用关键词：{}", e.getMessage());

@@ -14,6 +14,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -268,5 +269,84 @@ class GraphRetrieverTest {
         assertFalse(retriever.search("华法林出血", 4, 1L).empty(),
                 "检索灰度全开时不应受构建期增强比例影响");
         assertEquals(100, retriever.stats().get("retrievalGrayPercent"));
+    }
+
+    @Test
+    @DisplayName("G5/D1：档位可运行时热更新并留痕，非法取值被拒绝")
+    void retrievalGrayHotUpdate() {
+        ReflectionTestUtils.setField(retriever, "retrievalGrayPercent", 0);
+        assertTrue(retriever.search("华法林出血", 4, 1L).empty(), "初始 0 档应关闭图通道");
+
+        retriever.updateRetrievalGray(100);
+
+        assertFalse(retriever.search("华法林出血", 4, 1L).empty(), "热更新到 100 后应立即生效");
+        Map<String, Object> stats = retriever.stats();
+        assertEquals(100, stats.get("retrievalGrayPercent"));
+        assertEquals("RUNTIME", stats.get("retrievalGraySource"), "运行中调整后来源应为 RUNTIME");
+        assertThrows(IllegalArgumentException.class, () -> retriever.updateRetrievalGray(101));
+        assertThrows(IllegalArgumentException.class, () -> retriever.updateRetrievalGray(-1));
+    }
+
+    @Test
+    @DisplayName("G5/D4：白名单账号 100% 命中且单独计数，不混入普通命中率")
+    void retrievalWhitelistAlwaysHits() {
+        ReflectionTestUtils.setField(retriever, "retrievalGrayPercent", 0);
+        retriever.updateRetrievalWhitelist("7,8, bad ,9");
+
+        assertFalse(retriever.search("华法林出血", 4, 7L).empty(), "白名单账号在 0 档也必须命中");
+        assertTrue(retriever.search("华法林出血", 4, 1L).empty(), "非白名单账号仍按分桶判定");
+
+        Map<String, Object> stats = retriever.stats();
+        assertEquals(1L, stats.get("retrievalRequests"), "白名单请求不计入对照样本");
+        assertEquals(0L, stats.get("retrievalGrayHits"));
+        assertEquals(1L, stats.get("retrievalWhitelistHits"));
+        assertEquals(3, stats.get("retrievalWhitelistSize"), "非法条目应被跳过");
+    }
+
+    @Test
+    @DisplayName("G5/D4：排除账号不参与对照，不计入任何观测")
+    void retrievalExcludeSkipsObservation() {
+        ReflectionTestUtils.setField(retriever, "retrievalGrayPercent", 100);
+        retriever.updateRetrievalExclude("55");
+
+        assertTrue(retriever.search("华法林出血", 4, 55L).empty(), "排除账号即使全量档也不走图通道");
+        assertFalse(retriever.search("华法林出血", 4, 56L).empty());
+
+        Map<String, Object> stats = retriever.stats();
+        assertEquals(1L, stats.get("retrievalExcluded"));
+        assertEquals(1L, stats.get("retrievalRequests"), "排除账号不计入请求总数");
+        assertEquals(1L, stats.get("retrievalUsers"), "排除账号不计入去重用户数");
+    }
+
+    @Test
+    @DisplayName("G5/D5：stats 给出请求/命中去重用户数与当日活跃")
+    void retrievalStatsCountDistinctUsers() {
+        ReflectionTestUtils.setField(retriever, "retrievalGrayPercent", 100);
+
+        for (int i = 0; i < 5; i++) {
+            retriever.search("华法林出血", 4, 10L);
+            retriever.search("华法林出血", 4, 11L);
+        }
+
+        Map<String, Object> stats = retriever.stats();
+        assertEquals(2L, stats.get("retrievalUsers"), "同一用户重复请求只计一次");
+        assertEquals(2L, stats.get("retrievalHitUsers"));
+        assertEquals(1.0, (Double) stats.get("retrievalHitUserRate"), 0.0001);
+        assertEquals(2, stats.get("retrievalActiveUsersToday"));
+    }
+
+    @Test
+    @DisplayName("G5/D5：清零观测后重新统计，不影响构建期数据")
+    void resetRetrievalStats() {
+        ReflectionTestUtils.setField(retriever, "retrievalGrayPercent", 100);
+        retriever.search("华法林出血", 4, 10L);
+
+        retriever.resetRetrievalStats();
+
+        Map<String, Object> stats = retriever.stats();
+        assertEquals(0L, stats.get("retrievalRequests"));
+        assertEquals(0L, stats.get("retrievalGrayHits"));
+        assertEquals(0L, stats.get("retrievalUsers"));
+        assertEquals(100, stats.get("retrievalGrayPercent"), "清零不应改变当前档位");
     }
 }

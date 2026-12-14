@@ -17,6 +17,7 @@ import org.springframework.http.HttpHeaders;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -278,5 +279,58 @@ class KnowledgeGraphAdminControllerTest {
                 .contains("knowledge-graph-review.csv"));
         assertTrue(response.getBody().contains("待复核节点,entity:血压"));
         verify(reviewExporter, times(1)).toCsv(report);
+    }
+
+    @Test
+    @DisplayName("G5/D1：档位热更新接口校验范围并返回最新观测")
+    void updateRetrievalGrayEndpoint() {
+        when(graphRetriever.updateRetrievalGray(5)).thenReturn(5);
+        when(graphRetriever.stats()).thenReturn(Map.of("retrievalGrayPercent", 5));
+
+        Map<String, Object> data = controller.updateRetrievalGray(5).getData();
+
+        assertEquals(5, data.get("retrievalGrayPercent"));
+        verify(graphRetriever, times(1)).updateRetrievalGray(5);
+    }
+
+    @Test
+    @DisplayName("G5/D1：非法档位返回失败且不落值")
+    void updateRetrievalGrayRejectsOutOfRange() {
+        when(graphRetriever.updateRetrievalGray(101))
+                .thenThrow(new IllegalArgumentException("retrieval-gray-percent 必须在 0–100 之间"));
+
+        Result<Map<String, Object>> response = controller.updateRetrievalGray(101);
+
+        assertNull(response.getData());
+        assertEquals(1, response.getCode());
+        assertTrue(response.getMessage().contains("0–100"));
+    }
+
+    @Test
+    @DisplayName("G5/D4：白名单与排除名单接口回显解析后的账号")
+    void updateRetrievalAccountLists() {
+        when(graphRetriever.updateRetrievalWhitelist("7,8"))
+                .thenReturn(java.util.Set.of(7L, 8L));
+        when(graphRetriever.updateRetrievalExclude("9"))
+                .thenReturn(java.util.Set.of(9L));
+        when(graphRetriever.stats()).thenReturn(Map.of());
+
+        assertEquals(Set.of(7L, 8L), Set.copyOf((List<?>) controller.updateRetrievalWhitelist("7,8")
+                .getData().get("userIds")), "名单回显应按集合比较，不依赖顺序");
+        assertEquals(Set.of(9L), Set.copyOf((List<?>) controller.updateRetrievalExclude("9")
+                .getData().get("userIds")));
+    }
+
+    @Test
+    @DisplayName("G5/D5：清零接口调用重置并返回空观测")
+    void resetRetrievalStatsEndpoint() {
+        when(graphRetriever.stats()).thenReturn(Map.of(
+                "retrievalRequests", 0, "retrievalUsers", 0, "retrievalGrayPercent", 5));
+
+        Map<String, Object> data = controller.resetRetrievalStats().getData();
+
+        assertEquals(0, data.get("retrievalRequests"));
+        assertEquals(5, data.get("retrievalGrayPercent"), "清零不应改变档位");
+        verify(graphRetriever, times(1)).resetRetrievalStats();
     }
 }

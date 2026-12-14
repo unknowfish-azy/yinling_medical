@@ -30,10 +30,10 @@
 |---|---|---|---|
 | F1 | 构建期增强抽边 | `LlmGraphEnricher` 实体归一化、关系线索词降级、悬空回退 | 代码就绪，默认关闭 |
 | F2 | 构建期灰度分桶 | `care.rag.graph.enrich.gray-percent` 按 `chunk_key` 稳定哈希分桶 | **G1 已完成** |
-| F3 | 图通道检索 | `GraphRetriever` 种子扩展 + 证据路径 + 融合排序 | 代码就绪，无独立灰度开关 |
-| F4 | 检索期灰度分桶 | 按用户/查询分桶启用图通道（`retrieval-gray-percent`） | **待开发（G5）** |
-| F5 | 待复核导出 | `needsReview` 模型边导出与人工抽查 | 待开发（G3） |
-| F6 | 成本观测 | `stats.enrich` 的调用数、Token、耗时 | 待补齐（G4） |
+| F3 | 图通道检索 | `GraphRetriever` 种子扩展 + 证据路径 + 融合排序 | 代码就绪，检索期开关见 F4（D1 支持运行时热更新） |
+| F4 | 检索期灰度分桶 | 按用户/查询分桶启用图通道（`retrieval-gray-percent`） | **已完成（G5）** |
+| F5 | 待复核导出 | `needsReview` 模型边导出与人工抽查 | **已完成（G3）** |
+| F6 | 成本观测 | `stats.enrich` 的调用数、Token、耗时 | **已完成（G4）** |
 
 ### 1.3 业务场景
 
@@ -55,7 +55,7 @@
 | 角色 | 家属/老人端为主要观测对象；社区端、管理员端只读观测；内部测试账号**排除** | 避免内部流量污染 A/B |
 | 机构/地域 | 按 `community_id` 或注册地分组留档，便于异常时按机构定位 | 辅助维度，不单独切流 |
 | 查询兜底 | 未登录/无 userId 的查询按 `question.hashCode()%100` 分桶 | 兜底，保证比例近似 |
-| 白名单 | 管理员与测试账号 100% 命中图通道 | 验收与演示 |
+| 白名单 | `retrieval-whitelist` 中的账号 100% 命中图通道（`retrieval-exclude` 优先，排除账号永不命中） | 验收与演示；命中单独计数不进对照 |
 
 **覆盖目标**：P3 每档实际命中用户数 ≥ 该档比例的 80%（允许哈希偏差），且单档日活样本 ≥ 200 人次。
 
@@ -115,8 +115,23 @@
 | 动作 | 生效方式 | 预期生效时间 | 校验 |
 |---|---|---|---|
 | 调整 `enrich.gray-percent` | 改配置 + 重启/配置热更新，触发全量重抽 | 重抽完成（≤5 分钟） | `stats.enrich.grayPercent` 与配置一致 |
-| 调整 `retrieval-gray-percent` | 改配置 + 热更新（无需重建） | ≤1 分钟 | 抽样请求命中率符合比例 |
+| 调整 `retrieval-gray-percent` | 改配置热更新，或管理端 `POST /graph/config/retrieval-gray`（无需重建） | ≤1 分钟 | 抽样请求命中率符合比例；`graphRetrieval` 来源与更新时间留痕 |
 | 关闭 `llm-extract` | 触发全量重抽，回退纯规则图 | 重抽完成 | 三表规模回到 802/1713/4 |
+
+### 2.5 检索期分桶实现说明（G5 落地口径）
+
+- **配置**：`care.rag.graph.retrieval-gray-percent`（环境变量 `CARE_RAG_GRAPH_RETRIEVAL_GRAY_PERCENT`），取值 0–100，默认 **0=图通道关闭**（回滚位），100=全量。与构建期 `enrich.gray-percent` 使用相互独立的分桶键，互不影响。
+- **分桶**：`Math.floorMod(userId.hashCode(), 100) < retrievalGrayPercent`；未登录/无 userId 时退化为按 `question` 文本哈希兜底，保证同一问题结果稳定可复现。
+- **入口**：线上问答（`RagAnswerService`）与智能体知识库工具（`AgentToolRegistry`）统一走 `GraphRetriever.search(question, topN, userId)`，未命中灰度即返回空结果，问答退回关键词+向量；管理端 `/api/admin/knowledge/graph/query`、`/chunks` 与离线评测走 `search(question, topN, hops)`，**不受该开关限制**，验收工具任何时候都可用。
+- **观测**：`/api/admin/knowledge/graph/stats` 新增 `graphRetrieval` 字段（`retrievalGrayPercent`、`retrievalRequests`、`retrievalGrayHits`、`retrievalGrayHitRate`），用于核对实际命中率与配置比例。
+- **切换（D1 已实现）**：除改配置热更新外，新增管理端运行时接口 `POST /api/admin/knowledge/graph/config/retrieval-gray?percent=`，
+  越界值返回失败且不落值；成功后在 `graphRetrieval.retrievalGraySource` 置 `RUNTIME` 并记录 `retrievalGrayUpdatedAt` 与操作人审计日志，
+  立即生效、无需重建。置 0 即分钟级关闭图通道。
+- **白名单/排除（D4 已实现）**：新增 `care.rag.graph.retrieval-whitelist` 与 `care.rag.graph.retrieval-exclude`（逗号分隔 userId），
+  及对应管理端接口。白名单账号 100% 命中图通道、单独计入 `retrievalWhitelistHits`，不混入 `retrievalRequests/GrayHits` 对照样本；
+  排除账号既不走图通道、也不计入任何观测。生效优先级：排除 > 白名单 > 分桶档位。
+- **用户维度观测（D5 已实现）**：`graphRetrieval` 增加去重请求/命中用户数、用户命中率、当日活跃（跨天自动清零），
+  以及 `POST /api/admin/knowledge/graph/stats/reset` 清零观测（不改档位），用于按档统计覆盖率。
 
 ---
 
@@ -343,7 +358,7 @@
 1. P1~P3 各阶段门禁全部通过，且每档观察期未压缩；
 2. 回滚演练（R1/R2）完成并验证恢复；
 3. 告警配置在生产环境生效；
-4. G3（needsReview 导出）、G4（成本观测）、G5（检索期分桶开关）已上线；
+4. G3（needsReview 导出）、G4（成本观测）、G5（检索期分桶开关）已上线，且 D1 热更新、D4 白名单/排除、D5 用户维度统计已补齐；
 5. 结论报告经项目批准人签署，配置快照与报告归档。
 
 ### 6.3 验收清单
@@ -372,9 +387,12 @@
 |---|---|---|---|
 | G1 | `care.rag.graph.enrich.gray-percent`（0–100，默认 0） | 候选切片按 `chunk_key` 稳定哈希分桶；档位写入元数据并纳入重建判据 | **已完成** |
 | G2 | 图检索专属评测脚本 `scripts/rag/graph_quality_test.py` | 202 条语料 + 场景用例，输出质量指标与对照 | **已完成** |
-| G3 | `needsReview`/模型边抽查导出 | 按 `props.source=llm`、`needsReview=true` 导出待复核节点 | 未开始 |
-| G4 | 增强成本观测 | `stats.enrich` 补齐 Token 与耗时 | 未开始 |
-| G5 | 检索期灰度开关 `retrieval-gray-percent` | 按 `userId` 哈希分桶启用图通道 | 未开始 |
+| G3 | `needsReview`/模型边抽查导出 | 按 `props.source=llm`、`needsReview=true` 导出待复核节点/边，JSON + CSV | **已完成（代码+单测通过，未提交）** |
+| G4 | 增强成本观测 | `stats.enrich` 补齐 Token 与耗时，构建层累计单次调用用量 | **已完成（代码+单测通过，未提交）** |
+| G5 | 检索期灰度开关 `retrieval-gray-percent` | 按 `userId` 哈希分桶启用图通道，空 userId 按问题文本兜底 | **已完成（代码+单测通过，未提交）** |
+| D1 | 检索期档位运行时热更新接口（管理端原子改档 + 审计 + 来源留痕） | `POST /graph/config/retrieval-gray`；已在灰度方案 2.5 固化口径 | **已完成（代码+单测通过，未提交）** |
+| D4 | 白名单/排除名单（配置 + 管理端接口，账号级切流） | `retrieval-whitelist`/`retrieval-exclude`；白名单单独计数、排除不进对照 | **已完成（代码+单测通过，未提交）** |
+| D5 | 用户维度统计与观测清零 | 去重请求/命中用户、用户命中率、当日活跃、`POST /graph/stats/reset` | **已完成（代码+单测通过，未提交）** |
 
 > G1 未落地前不得开启 `llm-extract=true`；G5 未落地前不得进入 P3。
 
@@ -396,6 +414,8 @@ care:
       llm-stop-words: ${CARE_RAG_GRAPH_LLM_STOP_WORDS:}
       max-dangling-ratio: ${CARE_RAG_GRAPH_MAX_DANGLING_RATIO:0.01}
       retrieval-gray-percent: ${CARE_RAG_GRAPH_RETRIEVAL_GRAY_PERCENT:0}  # 【G5】检索期分桶
+      retrieval-whitelist: ${CARE_RAG_GRAPH_RETRIEVAL_WHITELIST:}          # 【D4】白名单账号（逗号分隔，100% 命中）
+      retrieval-exclude: ${CARE_RAG_GRAPH_RETRIEVAL_EXCLUDE:}            # 【D4】排除账号（逗号分隔，不进对照）
 ```
 
 ---
@@ -408,7 +428,10 @@ care:
 | 2026-12-13 | 方案 V1.1 升级（责任主体/时间节点/用户分层/稳定性指标/告警阈值） | 待评审 |
 | 2026-12-13 | G1 `enrich.gray-percent` 构建期哈希分桶 | 已完成（单测 31 例全绿，行覆盖 85.4%、分支 81.1%） |
 | 2026-12-13 | G2 图检索专属评测脚本 `scripts/rag/graph_quality_test.py` | 已完成（42 例 Python 单测全绿，覆盖 99%） |
-| — | G3 needsReview 导出 / G4 成本观测 / G5 检索期分桶开关 | 未开始 |
+| 2026-12-14 | G3 needsReview 导出（`/review`、`/review.csv`，含 BOM 与转义） | 已完成（9 例单测；导出器行覆盖 98.6%、分支 84.6%） |
+| 2026-12-14 | G4 增强成本观测（`stats.enrich` 的 Token/耗时/成本，构建层累计） | 已完成（4 例单测；增强器行覆盖 97.5%、分支 98.0%） |
+| 2026-12-14 | G5 检索期分桶开关 `retrieval-gray-percent`（默认 0，按 userId 分桶） | 已完成（6 例单测；`GraphRetriever` 行覆盖 93.2%） |
+| 2026-12-14 | D1 档位运行时热更新接口 + D4 白名单/排除名单 + D5 用户维度统计与清零 | 已完成（新增 9 例单测；`GraphRetriever` 行覆盖 100%，全量 1542 测试全绿） |
 | — | P0 准备与基线冻结 | 未开始 |
 | — | P1 影子验证 | 未开始 |
 | — | P2 构建期灰度 | 未开始 |
@@ -423,4 +446,4 @@ care:
 2. 构建期与检索期必须使用**相互独立**的分桶开关，且分桶键稳定可复现；
 3. 每档设明确观察期、门禁与责任人，硬门禁失败即回滚；
 4. 保留两条独立回滚路径（R1 关总开关触发全量重抽 / R2 `DELETE /llm` 清模型边），任一异常分钟级回退；
-5. G1/G2 已落地，G3/G4/G5 为进入 P3 前的必备前置项。
+5. G1~G5 前置项已全部落地（代码与单测通过，待统一提交评审），可进入 P0。

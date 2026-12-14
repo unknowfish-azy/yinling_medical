@@ -500,10 +500,16 @@ curl -s -X POST http://localhost:8080/api/agent/mcp \
 | GET | `/api/admin/knowledge/rag/stats` | 向量索引 + 图谱 + 链路指标（`index`/`graph`/`metrics`，仅管理员） |
 | POST | `/api/admin/knowledge/rag/rebuild` | 重建向量索引，未变更切片复用旧向量 |
 | GET | `/api/admin/knowledge/rag/traces?limit=20` | 近期检索决策轨迹（`limit` 收敛到 1~100） |
-| GET | `/api/admin/knowledge/graph/stats` | 图谱自检：节点/边数量、关系分布、版本、构建时间 |
+| GET | `/api/admin/knowledge/graph/stats` | 图谱自检：节点/边数量、关系分布、版本、构建时间、增强成本，以及 G5 检索期灰度观测 `graphRetrieval` |
 | POST | `/api/admin/knowledge/graph/rebuild` | 图谱增量重建，返回 `nodes`/`edges`/`reusedChunks`/`extractedChunks`/`elapsedMs`/`reused` |
-| GET | `/api/admin/knowledge/graph/query?q=华法林出血&hops=2&limit=4` | 验收调试：实体种子、关联边、完整路径与原文证据 |
-| GET | `/api/admin/knowledge/graph/chunks?q=` | 图谱命中的条目与链路（验收展示用） |
+| GET | `/api/admin/knowledge/graph/query?q=华法林出血&hops=2&limit=4` | 验收调试：实体种子、关联边、完整路径与原文证据（不受检索期灰度限制） |
+| GET | `/api/admin/knowledge/graph/chunks?q=` | 图谱命中的条目与链路（验收展示用，不受检索期灰度限制） |
+| GET | `/api/admin/knowledge/graph/review` | G3 待复核清单：模型节点/边总量与 `needsReview`/降级/无证据明细（JSON） |
+| GET | `/api/admin/knowledge/graph/review.csv` | G3 待复核清单 CSV 导出（带 BOM 与下载头，可直接用表格打开） |
+| POST | `/api/admin/knowledge/graph/config/retrieval-gray?percent=10` | D1：运行时调整检索期灰度档位（0–100），立即生效、无需重建；越界返回失败 |
+| POST | `/api/admin/knowledge/graph/config/retrieval-whitelist?userIds=7,8` | D4：设置白名单账号（100% 命中图通道，单独计数、不进对照） |
+| POST | `/api/admin/knowledge/graph/config/retrieval-exclude?userIds=9` | D4：设置排除账号（不走图通道、不计入任何观测） |
+| POST | `/api/admin/knowledge/graph/stats/reset` | D5：清零检索期灰度观测（计数与去重用户集合，不改当前档位） |
 
 `POST /api/knowledge/ask` 请求体（`question` 为空报"请输入问题"，最长 200 字）：
 
@@ -566,6 +572,21 @@ curl -s -X POST http://localhost:8080/api/agent/mcp \
 图谱独有切片在多概念（`seedCount≥2`）且无标题精确命中时置顶，否则插到第 2 位；列表已满且 `seedCount<2` 时不插入，最终仍按 `care.rag.top-n` 截断。
 生成上下文额外带 ≤400 字的"图谱关联"块（只列路径与标题），提示词第 7 条约束为"关联链路只用于组织资料，不得据此推断资料之外的新结论"。
 
+`/api/admin/knowledge/graph/stats` 的 `graph` 段含 G4 成本字段：单次构建 `enrich.{promptTokens,completionTokens,tokens,usageLatencyMs,cost}`，
+累计口径 `enrichTotal.{candidates,called,succeeded,produced,empty,timedOut,failed,budgetSkipped,elapsedMs,promptTokens,completionTokens,tokens,usageLatencyMs,cost}`；
+顶层新增 G5 检索期灰度观测 `graphRetrieval`：`retrievalGrayPercent`（当前档位）、`retrievalGraySource`（`CONFIG`/`RUNTIME`）、
+`retrievalGrayUpdatedAt`（最近切档时间戳）、`retrievalRequests`（生产入口调用总数）、`retrievalGrayHits`（命中灰度数）、
+`retrievalGrayHitRate`（= hits / requests）；D5 用户维度 `retrievalUsers`（去重请求用户数）、`retrievalHitUsers`（去重命中用户数）、
+`retrievalHitUserRate`（= hitUsers / users）、`retrievalActiveUsersToday`（当日活跃，跨天自动清零）；
+D4 账号维度 `retrievalWhitelistHits`/`retrievalWhitelistSize`（白名单命中与名单规模）、
+`retrievalExcluded`/`retrievalExcludeSize`（被排除账号数与名单规模）。白名单命中不计入 `retrievalRequests/GrayHits`，
+排除账号不计入任何观测。切档或需要按档统计后调用 `POST /graph/stats/reset` 清零。
+
+`/api/admin/knowledge/graph/review` 响应：`llmNodes`/`llmEdges`/`pendingCount`/`noEvidenceEdges`，
+以及 `nodes`（`key/name/type/chunkKey/snippet/reason`）与 `edges`（`fromKey/toKey/relation/chunkKey/snippet/reason`）；
+`reason` 取 `needsReview`（待复核节点）、`downgraded`（关系线索词降级边）、`noEvidence`（无原文证据边）。
+`review.csv` 输出带 BOM 的表格，表头为「类型,主体键,主体名,关系,客体键,切片,证据片段,原因」，单元格按 CSV 规则转义。
+
 兼容与降级：
 
 | 场景 | 行为 |
@@ -576,7 +597,7 @@ curl -s -X POST http://localhost:8080/api/agent/mcp \
 | `rag_retrieval_trace` 不可用 | 静默跳过落库（只告警一次），响应仍带完整 `retrieval` |
 | 智能体 `knowledge.search` | 关键词检索后合并图谱命中（最多 3 条），无命中时用 `expandedQuery` 确定性改写重试一次；`data` 增加 `entities`/`relations`/`paths`/`retrieval`，`citations` 字段不变 |
 
-配置项在 `application.yml` 的 `care.rag.{graph,agentic}`（`graph.enabled/auto-build/max-hops/max-nodes/llm-extract`、
+配置项在 `application.yml` 的 `care.rag.{graph,agentic}`（`graph.enabled/auto-build/max-hops/max-nodes/llm-extract/retrieval-gray-percent`、
 `agentic.enabled/max-attempts/llm-plan/llm-validate/trace-persist`）。改造细节、数据模型与实测指标见
 [graphrag-upgrade-2026-12-09.md](graphrag-upgrade-2026-12-09.md)。
 
