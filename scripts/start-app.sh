@@ -112,7 +112,13 @@ else
 fi
 
 PROFILE="${APP_PROFILE:-prod}"
-SERVER_PORT="${SERVER_PORT:-8080}"
+# dev/eval 默认 8081：与 application-dev.yml、application-eval.yml、前端 vite 代理同一口径
+if [[ "$PROFILE" == *dev* || "$PROFILE" == *eval* ]]; then
+  DEFAULT_PORT=8081
+else
+  DEFAULT_PORT=8080
+fi
+SERVER_PORT="${SERVER_PORT:-$DEFAULT_PORT}"
 
 # ---------------- 2. 配置校验 ----------------
 info "2/8 校验配置（profile=$PROFILE port=$SERVER_PORT）"
