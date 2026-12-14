@@ -3,7 +3,7 @@
 - 版本：V1.0
 - 日期：2026-12-14
 - 分支：`poc/config-center`
-- 关联文档：[成本评估](config-center-integration-cost-assessment.md)、[阶段 0 POC 报告](config-center-poc-report.md)、[端到端与优先级验证报告](config-center-e2e-verification-report.md)
+- 关联文档：[成本评估](config-center-integration-cost-assessment.md)、[阶段 0 POC 报告](config-center-poc-report.md)、[端到端与优先级验证报告](config-center-e2e-verification-report.md)、[阶段 2 动态刷新验证报告](config-center-dynamic-refresh-verification-report.md)
 
 ## 1. 迁移原则
 
@@ -146,6 +146,35 @@
 profile 阶段解析，该阶段先于 `application-dev.yml` 加载，因此不能依赖 profile 里的连接参数与
 开关；测试统一显式传 `--spring.cloud.nacos.config.enabled=true` 与 `--spring.cloud.nacos.config.server-addr=...`
 （命令行优先级最高），避免被基线或 `prod` 的 `enabled: false` 干扰。
+
+### 4.2 整体进度与下一阶段计划
+
+**已完成任务项**
+
+| 阶段 | 交付内容 | 状态 |
+| --- | --- | --- |
+| 阶段 0 | 版本锁定、降级策略、Nacos 环境搭建、刷新机制 POC、优先级实测 | 已完成 |
+| 阶段 1 | 69 项非核心配置迁移（P1 47 + P2 22）、迁移脚本、迁移/导入测试、ConfigMap 部分瘦身 | 已完成 |
+| 阶段 2 | `@Value` 字段热更注册器 + `ConfigChangeEvent` 事件机制，单测 9 / 集成 16 / POC 2 / 压测 1（共 28 例），全量回归通过 | 已完成 |
+
+**待推进的剩余任务**
+
+| 任务 | 说明 |
+| --- | --- |
+| 阶段 2 收尾-批次 B/C | 59 处构造器注入迁移到 `@ConfigurationProperties` / `@RefreshScope`，获得同等热更能力 |
+| 阶段 3 | 生产 Nacos 实例、namespace 隔离、监控告警、变更审计、回滚预案 |
+| 阶段 1 收尾 | P2 剩余静态项评估结论已出（建议保持本地）；`EDA_EVAL_EXECUTE` 需按 namespace 显式维护 |
+
+**整体进度：75%**（阶段 0/1/2 完成，共 4 个阶段；按迁移项维度为 69/73 ≈ 95%）。
+
+**下一阶段计划时间节点**
+
+| 时间 | 节点 |
+| --- | --- |
+| 2026-12-16 | 阶段 3 启动：生产 Nacos 实例交付、namespace 与账号权限申请 |
+| 2026-12-19 | 监控告警与配置变更审计接入 |
+| 2026-12-23 | 灰度切流演练（dev → prod namespace 只读验证） |
+| 2026-12-30 | 回滚预案演练与阶段 3 验收 |
 
 ## 5. ConfigMap 变更记录
 
