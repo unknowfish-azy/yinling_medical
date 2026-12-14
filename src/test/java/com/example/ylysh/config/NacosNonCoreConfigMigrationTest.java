@@ -131,11 +131,14 @@ class NacosNonCoreConfigMigrationTest {
                 "spring.cloud.nacos.config.import-check.enabled", "false",
                 "spring.cloud.nacos.config.timeout", "3000",
                 "spring.autoconfigure.exclude", AUTOCONFIG_EXCLUDE));
+        // 必须显式启用 nacos config：命令行动态导入时若未开启，spring.config.import 不生效
         String[] args = (localFile != null)
                 ? new String[]{"--spring.config.location=" + localFile,
                         "--spring.config.import=optional:nacos:" + dataId,
+                        "--spring.cloud.nacos.config.enabled=true",
                         "--spring.cloud.nacos.config.server-addr=" + serverAddr}
                 : new String[]{"--spring.config.import=optional:nacos:" + dataId,
+                        "--spring.cloud.nacos.config.enabled=true",
                         "--spring.cloud.nacos.config.server-addr=" + serverAddr};
         return application.run(args);
     }

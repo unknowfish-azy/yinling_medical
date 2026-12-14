@@ -98,4 +98,10 @@ public interface CommunityWorkOrderService extends IService<CommunityWorkOrder> 
 
     /** 指定时间段的工单指标：新建、完成、超时、平均接单/完成时长 */
     Map<String, Object> periodMetrics(LocalDateTime start, LocalDateTime end);
+
+    /**
+     * 按来源统计工单数量，用于分类字典的「分类统计」。
+     * source 为空时返回 0。
+     */
+    long countBySource(String source);
 }

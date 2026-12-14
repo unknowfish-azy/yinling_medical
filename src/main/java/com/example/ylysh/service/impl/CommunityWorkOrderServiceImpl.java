@@ -737,6 +737,15 @@ public class CommunityWorkOrderServiceImpl extends ServiceImpl<CommunityWorkOrde
         return data;
     }
 
+    @Override
+    public long countBySource(String source) {
+        if (source == null || source.isBlank()) {
+            return 0L;
+        }
+        return baseMapper.selectCount(Wrappers.<CommunityWorkOrder>lambdaQuery()
+                .eq(CommunityWorkOrder::getSource, source));
+    }
+
     private Map<String, Object> toVo(CommunityWorkOrder order, Long viewerId, boolean viewerAdmin,
                                      LocalDateTime now) {
         long remainingSeconds = order.getDeadline() == null ? 0

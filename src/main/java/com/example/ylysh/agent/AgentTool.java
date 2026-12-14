@@ -51,7 +51,10 @@ public record AgentTool(String name,
             "automation.create", "automation.delete", "automation.toggle",
             "alert.confirm", "alert.dismiss",
             "elder.profile.update", "device.bind", "device.unbind",
-            "device.restart", "device.calibrate", "workflow.medicationSetup");
+            "device.restart", "device.calibrate", "workflow.medicationSetup",
+            "community.workorder.create", "community.workorder.accept", "community.workorder.finish",
+            "community.workorder.escalate", "community.category.create", "community.category.update",
+            "community.category.delete");
     /**
      * 不需要额外参数的工具（大多数查询工具属于这一类）。
      */

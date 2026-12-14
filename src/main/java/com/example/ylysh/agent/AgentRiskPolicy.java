@@ -19,7 +19,8 @@ public final class AgentRiskPolicy {
 
     private static final Set<String> HIGH = Set.of(
             "family.unbind.request", "family.member.remove", "family.transferPrimary",
-            "case.delete", "family.reject", "notify.route.delete", "workflow.medicationSetup");
+            "case.delete", "family.reject", "notify.route.delete", "workflow.medicationSetup",
+            "community.workorder.escalate", "community.category.delete");
 
     private static final Set<String> MEDIUM = Set.of(
             "plan.update", "plan.create", "plan.updateRemind", "dose.mark", "dose.cancel",
@@ -27,7 +28,9 @@ public final class AgentRiskPolicy {
             "geofence.delete", "notify.preference.update", "family.bind",
             "notify.test", "dose.materialize", "automation.create", "automation.delete",
             "automation.toggle", "elder.profile.update", "device.bind", "device.unbind",
-            "device.restart", "device.calibrate");
+            "device.restart", "device.calibrate",
+            "community.workorder.create", "community.workorder.finish",
+            "community.category.create", "community.category.update");
 
     private AgentRiskPolicy() {
     }

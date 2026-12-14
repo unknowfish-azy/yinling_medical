@@ -151,6 +151,7 @@ class NacosEndToEndConfigRefreshTest {
         application.setBannerMode(org.springframework.boot.Banner.Mode.OFF);
         String[] args = {
                 "--spring.config.import=nacos:" + importDataId,
+                "--spring.cloud.nacos.config.enabled=true",
                 "--spring.cloud.nacos.config.server-addr=" + NacosTestServer.SERVER_ADDR,
                 "--spring.cloud.nacos.config.username=nacos",
                 "--spring.cloud.nacos.config.password=nacos",
@@ -175,6 +176,7 @@ class NacosEndToEndConfigRefreshTest {
         // 其优先级高于 setDefaultProperties，因此必须用命令行参数覆盖，否则连接失败。
         String[] args = {
                 "--spring.config.import=nacos:" + dataId,
+                "--spring.cloud.nacos.config.enabled=true",
                 "--spring.cloud.nacos.config.server-addr=" + NacosTestServer.SERVER_ADDR,
                 "--spring.cloud.nacos.config.username=nacos",
                 "--spring.cloud.nacos.config.password=nacos",
