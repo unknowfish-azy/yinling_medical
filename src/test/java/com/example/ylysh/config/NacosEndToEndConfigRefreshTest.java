@@ -11,16 +11,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.cloud.context.config.annotation.RefreshScope;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.env.MapPropertySource;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -43,6 +38,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class NacosEndToEndConfigRefreshTest {
 
     private static final String GROUP = "DEFAULT_GROUP";
+
+    /**
+     * 与真实应用一致的自动配置排除项：测试上下文不依赖 MySQL/Redis/Flyway/Security，
+     * 不排除时 Flyway 会按 application.yml 的 datasource 连接数据库，导致上下文启动失败。
+     */
+    private static final String AUTOCONFIG_EXCLUDE =
+            "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
+                    + "org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration,"
+                    + "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration,"
+                    + "org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,"
+                    + "org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration,"
+                    + "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration,"
+                    + "org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration,"
+                    + "org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration";
 
     /**
      * 每个用例使用独立 dataId：固定 dataId 会让上一用例留在服务端的值成为下一用例的初始状态，
@@ -137,22 +146,21 @@ class NacosEndToEndConfigRefreshTest {
     void importedConfigVisibleInSpringEnvironment() {
         assertTrue(NacosTestServer.publish(importDataId, GROUP, "poc:\n  e2e:\n    value: import-v1"));
 
-        // config data 导入属性必须放在最高优先级才会被 ConfigDataImporter 采用；
-        // 且必须早于 ConfigDataApplicationContextInitializer 注入到 Environment 最前。
-        new ApplicationContextRunner()
-                .withInitializer(context -> {
-                    Map<String, Object> commandLineArgs = new LinkedHashMap<>();
-                    commandLineArgs.put("spring.config.import", "nacos:" + importDataId);
-                    commandLineArgs.put("spring.cloud.nacos.config.server-addr", NacosTestServer.SERVER_ADDR);
-                    commandLineArgs.put("spring.cloud.nacos.config.username", "nacos");
-                    commandLineArgs.put("spring.cloud.nacos.config.password", "nacos");
-                    commandLineArgs.put("spring.cloud.nacos.config.import-check.enabled", "false");
-                    context.getEnvironment().getPropertySources()
-                            .addFirst(new MapPropertySource("commandLineArgs", commandLineArgs));
-                })
-                .withInitializer(new ConfigDataApplicationContextInitializer())
-                .run(context -> assertEquals("import-v1",
-                        context.getEnvironment().getProperty("poc.e2e.value")));
+        SpringApplication application = new SpringApplication(E2EApp.class);
+        application.setWebApplicationType(WebApplicationType.NONE);
+        application.setBannerMode(org.springframework.boot.Banner.Mode.OFF);
+        String[] args = {
+                "--spring.config.import=nacos:" + importDataId,
+                "--spring.cloud.nacos.config.server-addr=" + NacosTestServer.SERVER_ADDR,
+                "--spring.cloud.nacos.config.username=nacos",
+                "--spring.cloud.nacos.config.password=nacos",
+                "--spring.cloud.nacos.config.timeout=10000",
+                "--spring.cloud.nacos.config.import-check.enabled=false",
+                "--spring.autoconfigure.exclude=" + AUTOCONFIG_EXCLUDE
+        };
+        try (ConfigurableApplicationContext context = application.run(args)) {
+            assertEquals("import-v1", context.getEnvironment().getProperty("poc.e2e.value"));
+        }
     }
 
     @Test
@@ -171,16 +179,9 @@ class NacosEndToEndConfigRefreshTest {
                 "--spring.cloud.nacos.config.username=nacos",
                 "--spring.cloud.nacos.config.password=nacos",
                 "--spring.cloud.nacos.config.refresh-enabled=true",
+                "--spring.cloud.nacos.config.timeout=10000",
                 "--spring.cloud.nacos.config.import-check.enabled=false",
-                "--spring.autoconfigure.exclude",
-                "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
-                        + "org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration,"
-                        + "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration,"
-                        + "org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration,"
-                        + "org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration,"
-                        + "org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration,"
-                        + "org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration,"
-                        + "org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration"
+                "--spring.autoconfigure.exclude=" + AUTOCONFIG_EXCLUDE
         };
 
         try (ConfigurableApplicationContext context = application.run(args)) {
