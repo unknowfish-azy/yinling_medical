@@ -8,8 +8,8 @@
 | 状态 | **待评审**（评审通过后按阶段执行） |
 | 计划启动 | 2026-12-16（评审通过后次日），总周期约 4 周 |
 | 适用仓库 | `e:\ICT\Medical`（`yinling-medguard`） |
-| 前置文档 | [rag-p2.0-repair-plan.md](file:///e:/ICT/Medical/docs/testing/rag-p2.0-repair-plan.md)、[rag-p2.0-keypath-acceptance.md](file:///e:/ICT/Medical/docs/testing/rag-p2.0-keypath-acceptance.md)、[rag-p2.0-n1-model-replacement.md](file:///e:/ICT/Medical/docs/testing/rag-p2.0-n1-model-replacement.md)、[rag-p2.0-d7-d9-d14-verification.md](file:///e:/ICT/Medical/docs/testing/rag-p2.0-d7-d9-d14-verification.md) |
-| 关联交付 | [rag-p2.0-g1-g2-completion-report.md](file:///e:/ICT/Medical/docs/testing/rag-p2.0-g1-g2-completion-report.md) |
+| 前置文档 | [rag-p2.0-repair-plan.md](rag-p2.0-repair-plan.md)、[rag-p2.0-keypath-acceptance.md](rag-p2.0-keypath-acceptance.md)、[rag-p2.0-n1-model-replacement.md](rag-p2.0-n1-model-replacement.md)、[rag-p2.0-d7-d9-d14-verification.md](rag-p2.0-d7-d9-d14-verification.md) |
+| 关联交付 | [rag-p2.0-g1-g2-completion-report.md](rag-p2.0-g1-g2-completion-report.md) |
 
 ---
 
