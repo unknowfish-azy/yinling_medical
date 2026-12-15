@@ -3,7 +3,6 @@ package com.example.ylysh.eda;
 import com.example.ylysh.agent.AgentTool;
 import com.example.ylysh.agent.AgentToolRegistry;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -31,18 +30,11 @@ public class EdaToolCatalog {
             "medical.record", "dose.check", "photo.verify", "record.adherence", "risk.score");
 
     private final AgentToolRegistry registry;
-    private final String defaultVersion;
-    private final int defaultTimeoutMs;
-    private final Map<String, String> versionOverrides;
+    private final EdaProperties edaProperties;
 
-    public EdaToolCatalog(AgentToolRegistry registry,
-                          @Value("${eda.tool.default-version:1.0}") String defaultVersion,
-                          @Value("${eda.tool.timeout-ms:8000}") int defaultTimeoutMs,
-                          @Value("${eda.tool.versions:}") String versions) {
+    public EdaToolCatalog(AgentToolRegistry registry, EdaProperties edaProperties) {
         this.registry = registry;
-        this.defaultVersion = defaultVersion;
-        this.defaultTimeoutMs = Math.max(500, defaultTimeoutMs);
-        this.versionOverrides = parseVersions(versions);
+        this.edaProperties = edaProperties;
     }
 
     private static Map<String, String> parseVersions(String raw) {
@@ -74,9 +66,10 @@ public class EdaToolCatalog {
 
     private EdaToolSpec spec(AgentTool tool) {
         return new EdaToolSpec(tool,
-                versionOverrides.getOrDefault(tool.name(), defaultVersion),
+                parseVersions(edaProperties.getTool().getVersions())
+                        .getOrDefault(tool.name(), edaProperties.getTool().getDefaultVersion()),
                 riskOf(tool),
-                defaultTimeoutMs);
+                Math.max(500, edaProperties.getTool().getTimeoutMs()));
     }
 
     public static EdaRiskLevel riskOf(AgentTool tool) {

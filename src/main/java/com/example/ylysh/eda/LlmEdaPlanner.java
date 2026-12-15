@@ -4,7 +4,6 @@ import com.example.ylysh.service.LlmClientService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -28,16 +27,16 @@ public class LlmEdaPlanner implements EdaPlanner {
     private final EdaToolCatalog catalog;
     private final LlmClientService llmClient;
     private final ObjectMapper objectMapper;
-    private final int maxSteps;
+    private final EdaProperties edaProperties;
 
     public LlmEdaPlanner(EdaToolCatalog catalog,
                          LlmClientService llmClient,
                          ObjectMapper objectMapper,
-                         @Value("${eda.budget.max-steps-per-task:6}") int maxSteps) {
+                         EdaProperties edaProperties) {
         this.catalog = catalog;
         this.llmClient = llmClient;
         this.objectMapper = objectMapper;
-        this.maxSteps = Math.max(1, Math.min(8, maxSteps));
+        this.edaProperties = edaProperties;
     }
 
     @Override
@@ -58,8 +57,12 @@ public class LlmEdaPlanner implements EdaPlanner {
         return parse(content);
     }
 
+    private int maxSteps() {
+        return Math.max(1, Math.min(8, edaProperties.getBudget().getMaxStepsPerTask()));
+    }
+
     private String systemPrompt(String appendix) {
-        String base = "你是家庭用药照护的决策规划器。把用户问题拆成不超过 " + maxSteps + " 个工具调用。"
+        String base = "你是家庭用药照护的决策规划器。把用户问题拆成不超过 " + maxSteps() + " 个工具调用。"
                 + "只能使用给定工具名，不得编造参数；信息不足时可用工具默认参数。"
                 + "只输出 JSON：{\"steps\":[{\"tool\":\"工具名\",\"args\":{}}]}。"
                 + "问题涉及诊断结论、调整处方或停药时必须输出 {\"steps\":[]}。";
@@ -103,7 +106,7 @@ public class LlmEdaPlanner implements EdaPlanner {
             if (!seen.add(spec.name())) {
                 continue;
             }
-            if (steps.size() >= maxSteps) {
+            if (steps.size() >= maxSteps()) {
                 break;
             }
             Map<String, Object> args = objectMapper.convertValue(

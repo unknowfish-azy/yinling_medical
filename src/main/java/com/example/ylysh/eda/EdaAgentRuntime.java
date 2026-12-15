@@ -11,7 +11,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -49,12 +48,8 @@ public class EdaAgentRuntime {
     private final FamilyElderService familyElderService;
     private final AuditLogService auditLogService;
     private final ObjectMapper objectMapper;
+    private final EdaProperties edaProperties;
     private final ExecutorService toolPool;
-
-    private final int maxSteps;
-    private final int maxModelCalls;
-    private final int maxCostUnits;
-    private final int defaultTimeoutSeconds;
 
     public EdaAgentRuntime(EdaTaskService taskService,
                            EdaConfigResolver configResolver,
@@ -64,11 +59,7 @@ public class EdaAgentRuntime {
                            FamilyElderService familyElderService,
                            AuditLogService auditLogService,
                            ObjectMapper objectMapper,
-                           @Value("${eda.budget.max-steps-per-task:6}") int maxSteps,
-                           @Value("${eda.budget.max-model-calls-per-task:2}") int maxModelCalls,
-                           @Value("${eda.budget.max-cost-units-per-task:20}") int maxCostUnits,
-                           @Value("${eda.task.default-timeout-seconds:60}") int defaultTimeoutSeconds,
-                           @Value("${eda.worker.threads:8}") int threads) {
+                           EdaProperties edaProperties) {
         this.taskService = taskService;
         this.configResolver = configResolver;
         this.plannerRouter = plannerRouter;
@@ -77,12 +68,11 @@ public class EdaAgentRuntime {
         this.familyElderService = familyElderService;
         this.auditLogService = auditLogService;
         this.objectMapper = objectMapper;
-        this.maxSteps = maxSteps;
-        this.maxModelCalls = maxModelCalls;
-        this.maxCostUnits = maxCostUnits;
-        this.defaultTimeoutSeconds = defaultTimeoutSeconds;
+        this.edaProperties = edaProperties;
         AtomicInteger seq = new AtomicInteger();
-        this.toolPool = Executors.newFixedThreadPool(Math.max(2, threads), runnable -> {
+        // 线程池规模属结构性参数，启动时确定，不随配置刷新变化
+        this.toolPool = Executors.newFixedThreadPool(
+                Math.max(2, edaProperties.getWorker().getThreads()), runnable -> {
             Thread thread = new Thread(runnable, "eda-tool-" + seq.incrementAndGet());
             thread.setDaemon(true);
             return thread;
@@ -106,8 +96,11 @@ public class EdaAgentRuntime {
         }
 
         EdaRunConfig config = configResolver.resolve(task.getTaskNo());
-        int timeout = task.getTimeoutSeconds() == null ? defaultTimeoutSeconds : task.getTimeoutSeconds();
-        EdaBudget budget = new EdaBudget(maxSteps, maxModelCalls, maxCostUnits,
+        int timeout = task.getTimeoutSeconds() == null
+                ? edaProperties.getTask().getDefaultTimeoutSeconds() : task.getTimeoutSeconds();
+        EdaBudget budget = new EdaBudget(edaProperties.getBudget().getMaxStepsPerTask(),
+                edaProperties.getBudget().getMaxModelCallsPerTask(),
+                edaProperties.getBudget().getMaxCostUnitsPerTask(),
                 System.currentTimeMillis() + timeout * 1000L);
 
         int startAt = task.getResumeStep() == null ? 1 : Math.max(1, task.getResumeStep());
@@ -251,6 +244,7 @@ public class EdaAgentRuntime {
 
             EdaResultVerifier.Verdict verdict =
                     EdaResultVerifier.evaluate(executed, success, withData, highRisk);
+            int maxCostUnits = edaProperties.getBudget().getMaxCostUnitsPerTask();
             double costNorm = maxCostUnits <= 0 ? 0 : Math.min(1.0, budget.costUnits() / (double) maxCostUnits);
             double reward = EdaReward.compute(true, verdict.evidence(), verdict.verifyPass(),
                     verdict.riskPenalty(), 0, costNorm);
@@ -275,8 +269,8 @@ public class EdaAgentRuntime {
             cost.put("steps", budget.steps());
             cost.put("modelCalls", budget.modelCalls());
             cost.put("costUnits", budget.costUnits());
-            cost.put("maxSteps", maxSteps);
-            cost.put("maxCostUnits", maxCostUnits);
+            cost.put("maxSteps", edaProperties.getBudget().getMaxStepsPerTask());
+            cost.put("maxCostUnits", edaProperties.getBudget().getMaxCostUnitsPerTask());
             taskService.succeed(task, result, reward, cost);
         } catch (EdaBudget.Exceeded e) {
             boolean retryable = e.code() == EdaErrorCode.TIMEOUT;

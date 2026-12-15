@@ -1,6 +1,5 @@
 package com.example.ylysh.eda;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -18,18 +17,22 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Component
 public class EdaDailyBudget {
 
-    private final int maxTasksPerDay;
+    private final EdaProperties edaProperties;
     private final AtomicInteger used = new AtomicInteger();
     private volatile LocalDate day = LocalDate.now();
 
-    public EdaDailyBudget(@Value("${eda.budget.max-tasks-per-day:5000}") int maxTasksPerDay) {
-        this.maxTasksPerDay = Math.max(1, maxTasksPerDay);
+    public EdaDailyBudget(EdaProperties edaProperties) {
+        this.edaProperties = edaProperties;
+    }
+
+    private int maxTasksPerDay() {
+        return Math.max(1, edaProperties.getBudget().getMaxTasksPerDay());
     }
 
     /** 占一个任务名额；配额用完返回 false */
     public synchronized boolean tryAcquire() {
         rollIfNeeded();
-        if (used.get() >= maxTasksPerDay) {
+        if (used.get() >= maxTasksPerDay()) {
             return false;
         }
         used.incrementAndGet();
@@ -41,7 +44,7 @@ public class EdaDailyBudget {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("day", day.toString());
         view.put("used", used.get());
-        view.put("limit", maxTasksPerDay);
+        view.put("limit", maxTasksPerDay());
         return view;
     }
 

@@ -32,17 +32,17 @@ public class EdaWorker {
     private final AtomicInteger inFlight = new AtomicInteger();
     private final String workerId;
     private final int concurrency;
-    private final int batchSize;
+    private final EdaProperties edaProperties;
 
     public EdaWorker(EdaTaskService taskService,
                      EdaAgentRuntime runtime,
-                     @Value("${eda.worker.threads:8}") int threads,
-                     @Value("${eda.worker.batch-size:4}") int batchSize,
+                     EdaProperties edaProperties,
                      @Value("${HOSTNAME:local}") String hostname) {
         this.taskService = taskService;
         this.runtime = runtime;
-        this.concurrency = Math.max(1, threads);
-        this.batchSize = Math.max(1, batchSize);
+        // 线程池规模属结构性参数，启动时确定，不随配置刷新变化
+        this.concurrency = Math.max(1, edaProperties.getWorker().getThreads());
+        this.edaProperties = edaProperties;
         this.executor = Executors.newFixedThreadPool(concurrency, runnable -> {
             Thread thread = new Thread(runnable, "eda-worker-task");
             thread.setDaemon(true);
@@ -70,7 +70,8 @@ public class EdaWorker {
         }
         List<EdaTask> tasks;
         try {
-            tasks = taskService.claim(workerId, Math.min(free, batchSize));
+            tasks = taskService.claim(workerId,
+                    Math.min(free, Math.max(1, edaProperties.getWorker().getBatchSize())));
         } catch (Exception e) {
             log.warn("抢占任务失败，下个周期重试：{}", e.getMessage());
             return;
