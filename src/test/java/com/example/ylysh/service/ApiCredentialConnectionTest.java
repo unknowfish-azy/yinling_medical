@@ -1,0 +1,220 @@
+package com.example.ylysh.service;
+
+import com.example.ylysh.dto.ApiCredentialRequest;
+import com.example.ylysh.dto.ApiCredentialTestResult;
+import com.example.ylysh.entity.ApiCredential;
+import com.example.ylysh.entity.ApiCredentialAudit;
+import com.example.ylysh.mapper.ApiCredentialAuditMapper;
+import com.example.ylysh.mapper.ApiCredentialMapper;
+import com.example.ylysh.security.vault.KeyVaultCrypto;
+import com.example.ylysh.service.impl.ApiCredentialServiceImpl;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 连接测试（V-05）：OpenAI 兼容探测、404 回退 Anthropic、失败审计与空地址分支。
+ * <p>
+ * 使用本地 stub 上游，不接触真实第三方，测试密钥仅用于断言请求头注入。
+ */
+class ApiCredentialConnectionTest {
+
+    /** 测试专用假密钥，禁止在测试中使用真实凭证 */
+    private static final String SECRET = "sk-unittest-0000000000000000";
+    private static final String KEK = Base64.getEncoder().encodeToString(new byte[32]);
+
+    private ApiCredentialMapper mapper;
+    private ApiCredentialAuditMapper auditMapper;
+    private ApiCredentialServiceImpl service;
+    private HttpServer server;
+    private final AtomicReference<ApiCredential> saved = new AtomicReference<>();
+    private final AtomicReference<String> chatAuthorization = new AtomicReference<>();
+    private final AtomicReference<String> messagesApiKey = new AtomicReference<>();
+    private int chatStatus = 200;
+    private int messagesStatus = 200;
+
+    @BeforeEach
+    void setUp() {
+        mapper = mock(ApiCredentialMapper.class);
+        auditMapper = mock(ApiCredentialAuditMapper.class);
+        service = new ApiCredentialServiceImpl(mapper, auditMapper, new KeyVaultCrypto(KEK));
+        when(mapper.insert(any(ApiCredential.class))).thenAnswer(invocation -> {
+            ApiCredential entity = invocation.getArgument(0);
+            entity.setId(1L);
+            saved.set(entity);
+            return 1;
+        });
+        when(mapper.updateById(any(ApiCredential.class))).thenReturn(1);
+        when(mapper.selectById(1L)).thenAnswer(invocation -> saved.get());
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (server != null) {
+            server.stop(0);
+        }
+    }
+
+    private void startServer() throws IOException {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if (path.endsWith("/chat/completions")) {
+                chatAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+                respond(exchange, chatStatus);
+            } else if (path.endsWith("/messages")) {
+                messagesApiKey.set(exchange.getRequestHeaders().getFirst("x-api-key"));
+                respond(exchange, messagesStatus);
+            } else {
+                respond(exchange, 404);
+            }
+        });
+        server.start();
+    }
+
+    private void respond(HttpExchange exchange, int status) throws IOException {
+        byte[] bytes = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().add("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        exchange.getResponseBody().write(bytes);
+        exchange.close();
+    }
+
+    private String baseUrl() {
+        return "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+    }
+
+    private void createActive(String endpoint) {
+        ApiCredentialRequest request = new ApiCredentialRequest();
+        request.setName("deepseek");
+        request.setChannel("llm");
+        request.setEndpoint(endpoint);
+        request.setModel("deepseek-chat");
+        request.setSecret(SECRET);
+        service.create(request, "admin:1");
+        service.changeStatus(1L, ApiCredential.STATUS_ACTIVE, "admin:1");
+    }
+
+    @Test
+    @DisplayName("连通：走 /chat/completions，注入 Bearer，审计记 TEST/SUCCESS")
+    void testSuccessUsesChatCompletions() throws Exception {
+        startServer();
+        createActive(baseUrl());
+
+        ApiCredentialTestResult result = service.test(1L, "admin:1");
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.getHttpStatus()).isEqualTo(200);
+        assertThat(result.getMessage()).contains("chat/completions");
+        assertThat(chatAuthorization.get()).isEqualTo("Bearer " + SECRET);
+        verify(auditMapper).insert(ArgumentMatchers.argThat(
+                (ApiCredentialAudit audit) -> "TEST".equals(audit.getAction())
+                        && "SUCCESS".equals(audit.getResult())
+                        && audit.getDetail().contains("endpoint=")));
+    }
+
+    @Test
+    @DisplayName("回退：chat 404 时改走 /messages，用 x-api-key 注入")
+    void testFallsBackToMessagesOn404() throws Exception {
+        startServer();
+        chatStatus = 404;
+        messagesStatus = 200;
+        createActive(baseUrl());
+
+        ApiCredentialTestResult result = service.test(1L, "admin:1");
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.getMessage()).contains("messages");
+        assertThat(messagesApiKey.get()).isEqualTo(SECRET);
+    }
+
+    @Test
+    @DisplayName("失败：非 2xx 记 TEST/FAIL 审计")
+    void testFailureRecordsAudit() throws Exception {
+        startServer();
+        chatStatus = 401;
+        createActive(baseUrl());
+
+        ApiCredentialTestResult result = service.test(1L, "admin:1");
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getHttpStatus()).isEqualTo(401);
+        verify(auditMapper).insert(ArgumentMatchers.argThat(
+                (ApiCredentialAudit audit) -> "TEST".equals(audit.getAction())
+                        && "FAIL".equals(audit.getResult())));
+    }
+
+    @Test
+    @DisplayName("未配置接口地址：直接失败，不发起网络调用")
+    void testBlankEndpointFailsWithoutHttp() {
+        createActive(null);
+
+        ApiCredentialTestResult result = service.test(1L, "admin:1");
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getMessage()).contains("未配置接口地址");
+    }
+
+    @Test
+    @DisplayName("回退仍失败：chat 404 后 messages 非 2xx，整体失败且回退结果被保留")
+    void fallbackFailureReportsChatStatus() throws Exception {
+        startServer();
+        chatStatus = 404;
+        messagesStatus = 401;
+        createActive(baseUrl());
+
+        ApiCredentialTestResult result = service.test(1L, "admin:1");
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getHttpStatus()).isEqualTo(404);
+        assertThat(result.getMessage()).contains("chat/completions 返回 404");
+        assertThat(messagesApiKey.get()).isEqualTo(SECRET);
+    }
+
+    @Test
+    @DisplayName("不回退：chat 返回 500（非 404）时不再探测 messages")
+    void non404ErrorDoesNotFallback() throws Exception {
+        startServer();
+        chatStatus = 500;
+        createActive(baseUrl());
+
+        ApiCredentialTestResult result = service.test(1L, "admin:1");
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getHttpStatus()).isEqualTo(500);
+        assertThat(messagesApiKey.get()).isNull();
+    }
+
+    @Test
+    @DisplayName("禁用凭证：resolve 拒绝，连接测试直接抛异常")
+    void disabledCredentialRejectsTest() {
+        ApiCredentialRequest request = new ApiCredentialRequest();
+        request.setName("deepseek");
+        request.setChannel("llm");
+        request.setEndpoint("http://127.0.0.1:1/v1");
+        request.setModel("deepseek-chat");
+        request.setSecret(SECRET);
+        service.create(request, "admin:1");
+
+        assertThatThrownBy(() -> service.test(1L, "admin:1"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("禁用");
+    }
+}

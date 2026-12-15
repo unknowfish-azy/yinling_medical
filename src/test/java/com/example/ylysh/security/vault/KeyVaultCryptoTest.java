@@ -52,6 +52,19 @@ class KeyVaultCryptoTest {
     }
 
     @Test
+    @DisplayName("密文被篡改：GCM 校验失败，解密抛异常")
+    void tamperedCipherCannotDecrypt() {
+        KeyVaultCrypto crypto = new KeyVaultCrypto(KEK);
+        KeyVaultCrypto.CipherPair pair = crypto.encrypt(SECRET);
+        byte[] raw = Base64.getDecoder().decode(pair.secretCipher());
+        raw[raw.length - 1] ^= 0x01;
+        String tampered = Base64.getEncoder().encodeToString(raw);
+
+        assertThatThrownBy(() -> crypto.decrypt(pair.dekCipher(), tampered))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     @DisplayName("掩码保留首尾，长度不足以掩码时整体打码")
     void maskKeepsPrefixAndSuffix() {
         KeyVaultCrypto crypto = new KeyVaultCrypto(KEK);
