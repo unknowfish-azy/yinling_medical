@@ -127,7 +127,7 @@
 | 阶段 1 | 配置台账、迁移脚本、单测 | **已完成**（本文档 + `deploy/nacos/` + 3 个测试类） |
 | 阶段 1 | ConfigMap 瘦身 | 部分完成，见 §5 |
 | 阶段 1 收尾 | P2 剩余静态项评估 | 建议保持本地，不迁 |
-| 阶段 2 | 动态刷新改造（`@Value` 字段热更注册器 + `ConfigChangeEvent` 事件机制） | **已完成**（实现 + 单测/集成/压测，见 §4.1） |
+| 阶段 2 | 动态刷新改造（`@Value` 字段热更注册器 + `ConfigChangeEvent` 事件机制；批次 B 构造器迁移 55 处 + 批次 C 报告归档） | **已完成**（实现 + 单测/集成/压测，见 §4.1） |
 | 阶段 3 | Nacos 生产实例、namespace 隔离、监控告警、回滚预案 | **进行中**（治理方案 + 治理脚本 + 告警规则 + 正式报告已交付，见 §4.3） |
 | 阶段 4 | 生产上线与验收（资源落地、应用接入、监控告警、灰度与回滚演练、发布门禁、验收） | **未启动**（计划已交付，见 §4.4） |
 
@@ -141,7 +141,8 @@
 | `config/ConfigChangeEvent` / `ConfigChangePublisher` / `ConfigChangeListener` | 项目级变更事件与回调扩展点（回调异常隔离） |
 | 单测 | `RefreshableValueBeanPostProcessorTest`：占位符/默认值/类型转换/嵌套默认值/失败保留旧值/原型与代理不注册/并发读+刷新 |
 | 集成测试 | `ConfigDynamicRefreshIntegrationTest`（Nacos 推送 → 字段 + `@ConfigurationProperties` 同步 + 事件捕获 + 非法值容错）、`NacosEndToEndConfigRefreshTest`、`NacosRealConfigImportTest`、`NacosNonCoreConfigMigrationTest`、`NacosConfigPriorityTest` |
-| 压测 | `DynamicRefreshPerformanceTest`：200 字段 × 100 轮，单次刷新耗时与注册表规模验证 |
+| 压测 | `DynamicRefreshPerformanceTest`：200 字段 × 100 轮，单次刷新耗时与注册表规模验证；报告见[阶段 2 压测报告](config-center-stage2-performance-report.md) |
+| 迁移记录 | 批次 B1/B2/B3 构造器迁移记录（`config-center-stage2-batch-b1-migration-record.md`、`config-center-stage2-batch-b2-migration-record.md`、`config-center-stage2-batch-b3-migration-record.md`） |
 
 **关键约束（实测结论）**：命令行 `spring.config.import=nacos:...` 的动态导入在 ConfigData 的
 profile 阶段解析，该阶段先于 `application-dev.yml` 加载，因此不能依赖 profile 里的连接参数与
@@ -157,12 +158,12 @@ profile 阶段解析，该阶段先于 `application-dev.yml` 加载，因此不�
 | 阶段 0 | 版本锁定、降级策略、Nacos 环境搭建、刷新机制 POC、优先级实测 | 已完成 |
 | 阶段 1 | 69 项非核心配置迁移（P1 47 + P2 22）、迁移脚本、迁移/导入测试、ConfigMap 部分瘦身 | 已完成 |
 | 阶段 2 | `@Value` 字段热更注册器 + `ConfigChangeEvent` 事件机制，单测 9 / 集成 16 / POC 2 / 压测 1（共 28 例），全量回归通过 | 已完成 |
+| 阶段 2 收尾 | 批次 B（B1 `eda.*` 13 处、B2 P2 22 处、B3 华为云凭据 20 处，共 55 处）构造器迁移至 `@ConfigurationProperties`；批次 C 压测报告与文档/台账归档 | 已完成 |
 
 **待推进的剩余任务**
 
 | 任务 | 说明 |
 | --- | --- |
-| 阶段 2 收尾-批次 B/C | 批次 B 已完成：B1 `eda.*` 13 处、B2 P2 参数 22 处、B3 华为云凭据 20 处，共 55 处迁移至 `@ConfigurationProperties`（B3 仅收敛不热更；P3 路径/密钥环类 4 处按方案不迁移）；批次 C 待启动 |
 | 阶段 3 | 方案与工具链已完成；生产侧执行项（实例、namespace、监控、演练）已移交阶段 4 |
 | 阶段 1 收尾 | P2 剩余静态项评估结论已出（建议保持本地）；`EDA_EVAL_EXECUTE` 需按 namespace 显式维护 |
 | 阶段 4 | 生产资源落地、应用 prod 接入、监控告警、灰度与回滚演练、发布门禁与验收（见 §4.4） |
@@ -225,7 +226,7 @@ profile 阶段解析，该阶段先于 `application-dev.yml` 加载，因此不�
 
 ## 6. 风险与后续
 
-1. ~~**动态刷新能力**~~（阶段 2 已消除）：`RefreshableValueBeanPostProcessor` 在 `EnvironmentChangeEvent` 时按原表达式重注入全部单例 `@Value` 字段，EDA 参数（`eda.*`）在内的 131 处字段注入均已具备不重启热更能力；构造器注入（59 处）无法回写，已按批次 B 迁移到 `@ConfigurationProperties`（B1 `eda.*`、B2 P2 参数、B3 华为云凭据仅收敛不热更；P3 路径/密钥环类 4 处按方案不迁移）。
+1. ~~**动态刷新能力**~~（阶段 2 已消除）：`RefreshableValueBeanPostProcessor` 在 `EnvironmentChangeEvent` 时按原表达式重注入全部单例 `@Value` 字段，EDA 参数（`eda.*`）在内的 131 处字段注入均已具备不重启热更能力；构造器注入（59 处）无法回写，已按批次 B 迁移到 `@ConfigurationProperties`（B1 `eda.*`、B2 P2 参数、B3 华为云凭据仅收敛不热更；P3 路径/密钥环类 4 处按方案不迁移）；批次 C 已完成压测报告与文档/台账归档。
 2. **配置编码**：Nacos 内容保持 ASCII；若必须含中文，需统一 JVM 字符集（验证报告 §8.1）。
 3. **多环境一致性**：`eda.eval.execute-tools` 类环境差异值需按 namespace 维护，禁止直接复用开发模板。
 4. **变更审计**：阶段 3 需接入 Nacos 配置变更历史与告警，保证可追溯。

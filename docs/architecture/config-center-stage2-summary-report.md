@@ -1,7 +1,7 @@
 # 配置中心阶段 2 总结报告：Spring @Value 动态刷新改造
 
-- 版本：V1.0
-- 日期：2026-12-14
+- 版本：V1.1
+- 日期：2026-12-15
 - 分支：`poc/config-center`
 - 关联文档：[改造方案](config-center-dynamic-refresh-plan.md)、[动态刷新验证报告](config-center-dynamic-refresh-verification-report.md)、[迁移台账](config-center-migration-ledger.md)
 
@@ -18,7 +18,8 @@
 | 兼容原有注入规则与默认值 | 已达成（`${key:default}`、嵌套占位符、失败保留旧值） |
 | 补齐单测/集成/边界/容错测试 | 已达成（28 例，见 §3） |
 | 功能验证与性能压测 | 已达成（全量回归 0 失败，单次刷新 ≈1.3 ms） |
-| 同步技术文档与改造说明 | 已达成（方案 / 验证报告 / 台账 / 本报告） |
+| 构造器注入迁移（批次 B/C） | 已达成（55 处迁移，业务回退语义保留、测试零改动） |
+| 同步技术文档与改造说明 | 已达成（方案 / 验证报告 / 压测报告 / 迁移记录 / 台账 / 本报告） |
 
 ## 2. 交付物清单
 
@@ -53,13 +54,15 @@
 | `config-center-dynamic-refresh-verification-report.md` | 验证报告：功能点 F1-F7、测试类明细、问题 I1-I6、性能实测、结论 |
 | `config-center-migration-ledger.md` | 迁移台账：阶段进度、阶段 2 交付明细、整体进度与下一阶段计划 |
 | `config-center-stage2-summary-report.md` | 本报告 |
+| `config-center-stage2-performance-report.md` | 动态刷新性能压测报告（200 字段 × 100 轮，单次 ≈1.3 ms，注册表无累积） |
+| `config-center-stage2-batch-b{1,2,3}-migration-record.md` | 批次 B1/B2/B3 构造器迁移记录（迁移清单、回退语义保留、验证结果） |
 
 ## 3. 测试结论
 
 | 项 | 结果 |
 | --- | --- |
 | 配置包回归 | `Tests run: 48, Failures: 0, Errors: 0, Skipped: 0` |
-| 全量回归（`mvn -o -B clean test`） | `Tests run: 1612, Failures: 0, Errors: 0, Skipped: 2`，BUILD SUCCESS |
+| 全量回归（`mvn -o -B clean test`） | 阶段 2 交付时 `Tests run: 1612`；批次 B 完成后 `Tests run: 1733 / 1737 / 1754`（B1/B2/B3），均 Failures 0 / Errors 0 / Skipped 2，BUILD SUCCESS |
 | 跳过项 | 2 项为外部依赖用例（Flyway 建库、OCR 基准），与本次改造无关 |
 | 功能验证 | `@Value` 字段与 `@ConfigurationProperties` 均在 Nacos 推送后读到新值；非法值保留旧值且可恢复 |
 | 性能压测 | 200 字段连续 100 轮刷新共 130 ms，**单次全量刷新 ≈1.3 ms**；注册数恒为 200，无对象堆积 |
@@ -71,7 +74,7 @@
 
 | 编号 | 问题 | 影响 | 处置建议 |
 | --- | --- | --- | --- |
-| L1 | 59 处**构造器注入**的 `@Value` 无法运行时回写 | 这部分配置仍不具备热更能力 | 按方案批次 B/C 迁移到 `@ConfigurationProperties`（推荐）或 `@RefreshScope`（次选）；P1 项（`eda.*` 等）优先 |
+| L1 | ~~59 处构造器注入的 `@Value` 无法运行时回写~~ | 已消除 | 批次 B 已完成：B1 `eda.*` 13 处、B2 P2 22 处、B3 华为云凭据 20 处，共 55 处迁移至 `@ConfigurationProperties`（B3 仅收敛不热更；P3 路径/密钥环类 4 处按方案不迁移） |
 | L2 | 敏感/路径/静态配置未纳入动态刷新 | `huawei.*` 凭据、`jwt.secret`、`voice.upload-dir`、`spring.application.name` 等变更后不热更 | 属既定口径（保留 Secret/KMS/环境变量），无需改造，但需在运维手册中明确 |
 | L3 | 命令行 `spring.config.import=nacos:...` 依赖显式开启 | ConfigData 的 profile 阶段解析早于 `application-dev.yml` 加载，profile 内开关不可见 | 已统一在测试与部署脚本中以命令行传 `--spring.cloud.nacos.config.enabled=true` 与 `server-addr`；生产部署脚本需保持该写法 |
 | L4 | 阶段 3 未启动 | 配置中心尚未具备生产级治理能力 | 阶段 3 方案与工具链已完成，生产上线与验收见阶段 4（2026-12-16 启动，台账 §4.2） |
@@ -79,6 +82,6 @@
 
 ## 5. 后续计划
 
-1. 批次 B：迁移 P1 构造器注入（`EdaAgentRuntime`、`EdaToolCatalog`、`EdaWorker`、`LlmEdaPlanner`、`EdaDailyBudget`、`AgentPersona`）到 `@ConfigurationProperties`。
-2. 批次 C：迁移 P2 剩余构造器注入，敏感项仅做收敛不热更。
-3. 阶段 3：生产 Nacos 实例交付、namespace 与账号权限、监控告警与变更审计、灰度切流与回滚演练。
+1. ~~批次 B~~ 已完成：B1 `eda.*` 13 处、B2 P2 参数 22 处、B3 华为云凭据 20 处，共 55 处迁移至 `@ConfigurationProperties`（B3 仅收敛不热更；P3 路径/密钥环类 4 处按方案不迁移）。
+2. ~~批次 C~~ 已完成：压测报告归档、台账与文档同步。
+3. 阶段 3：生产 Nacos 实例交付、namespace 与账号权限、监控告警与变更审计、灰度切流与回滚演练（方案与工具链已完成，生产执行项移交阶段 4）。

@@ -1,7 +1,7 @@
 # 阶段 2 动态刷新改造验证报告
 
-- 版本：V1.0
-- 日期：2026-12-14
+- 版本：V1.1
+- 日期：2026-12-15
 - 分支：`poc/config-center`
 - 关联文档：[改造方案](config-center-dynamic-refresh-plan.md)、[迁移台账](config-center-migration-ledger.md)、[阶段 2 总结报告](config-center-stage2-summary-report.md)
 
@@ -58,6 +58,7 @@
 - 单次全量刷新（200 个 `@Value` 字段）：**≈1.3 ms**（连续 100 轮共 130 ms）。
 - 连续 100 次刷新后注册数恒为 **200**，无对象堆积，无内存泄漏迹象。
 - 并发读 + 反复刷新用例无异常，最终值与最后一次刷新一致。
+- 批次 C 复跑（2026-12-15）：`DynamicRefreshPerformanceTest` 通过（详见[压测报告](config-center-stage2-performance-report.md)）。
 
 ## 5. 验证结论
 
@@ -65,5 +66,5 @@
 
 遗留事项（非本阶段范围）：
 
-1. 59 处**构造器注入**无法回写，需按方案批次 B/C 迁移到 `@ConfigurationProperties` 或 `@RefreshScope`。
+1. ~~59 处构造器注入无法回写~~ 已消除：批次 B 已迁移 55 处至 `@ConfigurationProperties`（B3 华为云凭据仅收敛不热更；P3 路径/密钥环类 4 处按方案不迁移）。
 2. 阶段 3（生产 Nacos 实例、namespace 隔离、监控告警、回滚预案）未启动，见台账 §4.2。
