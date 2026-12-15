@@ -1240,7 +1240,8 @@ spring:
     clean-disabled: true   # 严禁部署时清空业务库
 
 jwt:
-  secret: ${JWT_SECRET:yinling-medguard-dev-secret-key-change-me-please}
+  # 不设默认值：密钥必须由环境变量 JWT_SECRET 注入，避免仓库内置明文
+  secret: ${JWT_SECRET:}
   expire-hours: ${JWT_EXPIRE_HOURS:12}
 
 huawei:

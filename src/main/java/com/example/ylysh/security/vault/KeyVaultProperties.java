@@ -15,8 +15,14 @@ public class KeyVaultProperties {
     /** 总开关；关闭时密钥中台相关 Bean 一律不装配，不影响现有功能 */
     private boolean enabled = false;
 
-    /** 主密钥 KEK，Base64 编码的 32 字节；来源环境变量 KEY_VAULT_KEK */
+    /** 主密钥 KEK，Base64 编码的 32 字节；未配置 kekSecretName 时来源环境变量 KEY_VAULT_KEK */
     private String kek;
+
+    /**
+     * KEK 在 KMS 中的密钥名称；配置且 KMS 可用时 KEK 改从 KMS 读取，优先级高于本地 kek。
+     * 为空表示不使用 KMS。
+     */
+    private String kekSecretName;
 
     /** 中转服务内部令牌；来源环境变量 KEY_VAULT_RELAY_TOKEN */
     private String relayToken;

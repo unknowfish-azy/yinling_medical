@@ -75,7 +75,8 @@ mybatis-plus:
 
 # 家属端登录令牌：HS256，密钥至少 32 字节，生产环境用环境变量覆盖
 jwt:
-  secret: ${JWT_SECRET:yinling-medguard-dev-secret-key-change-me-please}
+  # 不设默认值：密钥必须由环境变量 JWT_SECRET 注入，避免仓库内置明文
+  secret: ${JWT_SECRET:}
   expire-hours: ${JWT_EXPIRE_HOURS:12}
 
 # 华为云：AK/SK 一律由环境变量注入，禁止写死；本地演示值仅放在 application-dev.yml
@@ -499,6 +500,8 @@ security:
   key-vault:
     enabled: ${KEY_VAULT_ENABLED:false}
     kek: ${KEY_VAULT_KEK:}
+    # KEK 的 KMS 密钥名称；配置且 security.kms.enabled=true 时 KEK 从 KMS 读取，优先级高于 kek
+    kek-secret-name: ${KEY_VAULT_KEK_SECRET_NAME:}
     # 中转服务内部令牌；留空时 /keyrelay/** 一律拒绝
     relay-token: ${KEY_VAULT_RELAY_TOKEN:}
     # 一次性种子凭证：把历史明文配置中的密钥迁入密文库（仅凭证表为空时生效）

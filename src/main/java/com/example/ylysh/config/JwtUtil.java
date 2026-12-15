@@ -23,16 +23,13 @@ import java.util.UUID;
 @Component
 public class JwtUtil {
 
-    /** 仓库内置的开发密钥，仅允许非生产环境使用 */
-    private static final String DEV_DEFAULT_SECRET = "yinling-medguard-dev-secret-key-change-me-please";
-
     /**
-     * 仓库里出现过的全部占位密钥（含 docker-compose 的默认值）。
+     * 仓库里出现过的占位密钥（如 docker-compose 的默认值）。
      * 它们已经公开在源码里，任何人拿到仓库都能自签管理员令牌，
      * 所以只按"长度 ≥ 32"判断强度是不够的——占位值同样满足长度要求。
+     * 应用默认密钥不再内置，必须由环境变量 JWT_SECRET 注入。
      */
     private static final Set<String> KNOWN_WEAK_SECRETS = Set.of(
-            DEV_DEFAULT_SECRET,
             "change-me-in-production-please-32-bytes-min");
 
     @Value("${jwt.secret}")
