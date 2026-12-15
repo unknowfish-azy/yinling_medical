@@ -181,6 +181,7 @@ spring:
 | 交付物 | 路径 | 状态 |
 | --- | --- | --- |
 | 治理方案 | `docs/architecture/config-center-stage3-governance-plan.md` | 已完成（本文） |
+| 阶段 3 总结报告 | `docs/architecture/config-center-stage3-summary-report.md` | 已完成 |
 | 治理脚本 | `deploy/nacos/nacos-governance.ps1` | 已完成（本地 Nacos 2.3.2 验证 `ns-list`/`audit`/`snapshot`/`rollback`） |
 | 告警规则 | `deploy/nacos/nacos-alert-rules.yaml` | 已完成（指标名需按实际版本核对） |
 | prod 接入开关 | `application-prod.yml`（`NACOS_ENABLED`） | 已完成 |

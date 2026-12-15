@@ -3,7 +3,7 @@
 - 版本：V1.0
 - 日期：2026-12-14
 - 分支：`poc/config-center`
-- 关联文档：[成本评估](config-center-integration-cost-assessment.md)、[阶段 0 POC 报告](config-center-poc-report.md)、[端到端与优先级验证报告](config-center-e2e-verification-report.md)、[阶段 2 动态刷新验证报告](config-center-dynamic-refresh-verification-report.md)、[阶段 2 总结报告](config-center-stage2-summary-report.md)、[阶段 3 治理方案](config-center-stage3-governance-plan.md)
+- 关联文档：[成本评估](config-center-integration-cost-assessment.md)、[阶段 0 POC 报告](config-center-poc-report.md)、[端到端与优先级验证报告](config-center-e2e-verification-report.md)、[阶段 2 动态刷新验证报告](config-center-dynamic-refresh-verification-report.md)、[阶段 2 总结报告](config-center-stage2-summary-report.md)、[阶段 3 治理方案](config-center-stage3-governance-plan.md)、[阶段 3 总结报告](config-center-stage3-summary-report.md)
 
 ## 1. 迁移原则
 
