@@ -58,18 +58,29 @@ final class NacosTestServer {
         if (!post("/v1/cs/configs", form)) {
             return false;
         }
+        return awaitVisible(dataId, group, content);
+    }
+
+    /**
+     * 轮询等待服务端内容与本次发布一致，最长 5 秒。
+     * <p>
+     * Nacos 写入是异步落盘的：POST 成功后立刻 GET 可能还是旧值或 404。
+     * 只判断「能读到」不够——固定 dataId 上一次的旧值同样可读，
+     * 此时服务端可能尚未应用本次写入，调用方会读到旧值。
+     */
+    private static boolean awaitVisible(String dataId, String group, String expected) {
         long deadline = System.currentTimeMillis() + 5_000;
-        while (System.currentTimeMillis() < deadline) {
-            if (get(dataId, group) != null) {
+        do {
+            if (expected.equals(get(dataId, group))) {
                 return true;
             }
             try {
-                Thread.sleep(50);
+                Thread.sleep(100);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 return false;
             }
-        }
+        } while (System.currentTimeMillis() < deadline);
         return false;
     }
 

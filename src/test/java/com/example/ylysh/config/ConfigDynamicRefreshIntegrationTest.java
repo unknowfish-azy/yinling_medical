@@ -232,11 +232,18 @@ class ConfigDynamicRefreshIntegrationTest {
             // 推送非法数值：阈值字段无法转换，应保留旧值
             assertTrue(NacosTestServer.publish(dataId, GROUP,
                     "poc:\n  dyn:\n    value: v2\n    threshold: not-an-int\n"));
-            try {
-                Thread.sleep(5_000);
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(ex);
+
+            // Nacos 推送与刷新是异步的，固定 sleep 会偶发在刷新完成前断言。
+            // 轮询等待同批次的字符串字段先完成刷新，再校验坏值没有覆盖旧值。
+            long badValueDeadline = System.currentTimeMillis() + 20_000;
+            while (System.currentTimeMillis() < badValueDeadline
+                    && !"v2".equals(context.getEnvironment().getProperty("poc.dyn.value"))) {
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(ex);
+                }
             }
 
             assertEquals(1, holder.threshold, "非法值不应覆盖旧值");

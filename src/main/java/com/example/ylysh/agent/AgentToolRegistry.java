@@ -105,6 +105,8 @@ public class AgentToolRegistry {
     private final DrugInteractionService drugInteractionService;
     /** 家庭端扩展工具：应服看板、记录明细、体征汇总、复诊、提醒、库存、通知、成员等 */
     private final AgentFamilyToolCatalog familyToolCatalog;
+    /** 社区侧工单工具：工单查询、状态流转与分类字典管理 */
+    private final AgentCommunityToolCatalog communityToolCatalog;
 
     /** 照片/录音存储根目录，与上传接口保持一致，用于校验路径不越界 */
     @org.springframework.beans.factory.annotation.Value("${voice.upload-dir:}")
@@ -131,7 +133,8 @@ public class AgentToolRegistry {
                              AgentTrendService trendService,
                              ElderVitalService elderVitalService,
                              DrugInteractionService drugInteractionService,
-                             AgentFamilyToolCatalog familyToolCatalog) {
+                             AgentFamilyToolCatalog familyToolCatalog,
+                             AgentCommunityToolCatalog communityToolCatalog) {
         this.elderService = elderService;
         this.medicationPlanService = medicationPlanService;
         this.voiceRecordService = voiceRecordService;
@@ -154,6 +157,7 @@ public class AgentToolRegistry {
         this.elderVitalService = elderVitalService;
         this.drugInteractionService = drugInteractionService;
         this.familyToolCatalog = familyToolCatalog;
+        this.communityToolCatalog = communityToolCatalog;
         register();
     }
 
@@ -272,6 +276,8 @@ public class AgentToolRegistry {
                 this::recordVital).withCacheTtl(0));
         // 家庭端功能域工具统一并入：注册、规划、确认、审计仍走同一条链路
         tools.putAll(familyToolCatalog.tools());
+        // 社区侧工单工具统一并入：与家庭端共用同一张工具表与确认/审计链路
+        tools.putAll(communityToolCatalog.tools());
     }
 
     /** 把若干「参数名 -> schema」合并为一组 properties，保持声明顺序 */
