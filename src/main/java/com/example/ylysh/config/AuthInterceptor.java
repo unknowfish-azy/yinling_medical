@@ -3,6 +3,11 @@ package com.example.ylysh.config;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.AdminUser;
 import com.example.ylysh.entity.CommunityUser;
+import com.example.ylysh.security.token.TokenErrorCode;
+import com.example.ylysh.security.token.TokenProperties;
+import com.example.ylysh.security.token.TokenVerificationException;
+import com.example.ylysh.security.token.TokenVerificationResult;
+import com.example.ylysh.security.token.TokenVerifier;
 import com.example.ylysh.security.vault.KeyVaultProperties;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.CommunityUserService;
@@ -11,6 +16,7 @@ import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -40,6 +46,8 @@ public class AuthInterceptor implements HandlerInterceptor {
     private final CommunityUserService communityUserService;
     private final AdminUserService adminUserService;
     private final TokenBlacklistService tokenBlacklistService;
+    private final TokenVerifier tokenVerifier;
+    private final TokenProperties tokenProperties;
     /** 密钥中台配置：中转内部令牌唯一来源，避免 @Value 与 Properties 两处配置漂移 */
     private final KeyVaultProperties keyVaultProperties;
 
@@ -47,11 +55,36 @@ public class AuthInterceptor implements HandlerInterceptor {
     @Value("${app.acceptance.service-token:${ACCEPTANCE_SERVICE_TOKEN:}}")
     private String acceptanceServiceToken;
 
+    /** 平台直连 MCP 的 API Key：配置后可用请求头免登录换取固定家属身份 */
+    @Value("${agentarts.mcp.api-key:}")
+    private String mcpApiKey;
+
+    /** MCP 通道绑定的家属账号；0 表示未启用，密钥正确也拒绝 */
+    @Value("${agentarts.runtime.user-id:0}")
+    private long mcpRuntimeUserId;
+
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
             return true;
+        }
+
+        // 平台直连 MCP（AgentArts 等）：平台没有家属登录态，用独立 API Key 换取固定身份。
+        // 未携带密钥时回落到 JWT，避免把匿名请求直接放进来。
+        if (request.getRequestURI().startsWith("/api/agent/mcp")) {
+            String providedKey = request.getHeader("X-Mcp-Api-Key");
+            if (providedKey != null && !providedKey.isBlank()) {
+                if (mcpApiKey == null || mcpApiKey.isBlank() || !mcpApiKey.equals(providedKey)) {
+                    return reject(response, 401, "MCP 平台密钥无效");
+                }
+                if (mcpRuntimeUserId <= 0) {
+                    return reject(response, 401, "MCP 平台通道未绑定演示账号");
+                }
+                UserContext.setUserId(mcpRuntimeUserId);
+                UserContext.setRole(UserContext.ROLE_FAMILY);
+                return true;
+            }
         }
 
         // 验收通知接口独立鉴权：服务间令牌或社区/管理员登录态，绝不匿名放行
@@ -75,34 +108,10 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        String header = request.getHeader("Authorization");
-        if (header == null || !header.startsWith(BEARER_PREFIX)) {
-            return reject(response, 401, "未登录，请先登录");
+        if (!authenticate(request, response)) {
+            return false;
         }
-
-        String token = header.substring(BEARER_PREFIX.length()).trim();
-        Claims claims;
-        try {
-            claims = jwtUtil.parse(token);
-        } catch (Exception e) {
-            return reject(response, 401, "登录状态已过期，请重新登录");
-        }
-        if (tokenBlacklistService.isRevoked(claims.getId())) {
-            return reject(response, 401, "登录状态已失效，请重新登录");
-        }
-
-        String role = claims.get("role", String.class);
-        // 兼容改造前签发的家属端令牌（无 role 声明）
-        if (role == null) {
-            role = UserContext.ROLE_FAMILY;
-        }
-        if (!UserContext.ROLE_FAMILY.equals(role) && !UserContext.ROLE_ELDER.equals(role)
-                && !UserContext.ROLE_COMMUNITY.equals(role) && !UserContext.ROLE_ADMIN.equals(role)) {
-            return reject(response, 401, "登录状态无效，请重新登录");
-        }
-
-        UserContext.setUserId(Long.valueOf(claims.getSubject()));
-        UserContext.setRole(role);
+        String role = UserContext.getRole();
 
         boolean adminApi = request.getRequestURI().startsWith("/api/admin/");
         boolean getRequest = "GET".equalsIgnoreCase(request.getMethod());
@@ -125,16 +134,16 @@ public class AuthInterceptor implements HandlerInterceptor {
         // 管理员负责账号治理、审计与平台能力只读观测，不允许访问业务端接口
         if (UserContext.ROLE_ADMIN.equals(role)) {
             if (!adminApi && !platformReadApi && !cloudProbeApi && !iotSecretApi && !agentOpsReadApi) {
-                return reject(response, 403, "该接口仅业务端可访问，请切换对应端登录");
+                return rejectForbidden(response, "该接口仅业务端可访问，请切换对应端登录");
             }
             AdminUser admin = adminUserService.getById(UserContext.getUserId());
             if (admin == null || Integer.valueOf(0).equals(admin.getStatus())) {
-                return reject(response, 401, "该管理员账号已停用，请重新登录");
+                return rejectAccountDisabled(response, "该管理员账号已停用，请重新登录");
             }
             return true;
         }
         if (adminApi) {
-            return reject(response, 403, "请使用管理员账号登录管理后台");
+            return rejectForbidden(response, "请使用管理员账号登录管理后台");
         }
 
         boolean communityApi = request.getRequestURI().startsWith("/api/community/");
@@ -143,30 +152,95 @@ public class AuthInterceptor implements HandlerInterceptor {
         // 社区端与家属端/老人端接口完全隔离，避免跨端越权
         if (UserContext.ROLE_COMMUNITY.equals(role)) {
             if (!communityApi && !modelApi) {
-                return reject(response, 403, "该接口仅家属端/老人端可访问，请切换对应端登录");
+                return rejectForbidden(response, "该接口仅家属端/老人端可访问，请切换对应端登录");
             }
             // 停用后已签发的旧令牌也立即失效
             CommunityUser staff = communityUserService.getById(UserContext.getUserId());
             if (staff == null || Integer.valueOf(0).equals(staff.getStatus())) {
-                return reject(response, 401, "该社区账号已停用，请联系管理员");
+                return rejectAccountDisabled(response, "该社区账号已停用，请联系管理员");
             }
             if (modelApi && !"GET".equalsIgnoreCase(request.getMethod())
                     && !"admin".equals(staff.getRole())) {
-                return reject(response, 403, "模型训练与版本切换仅社区管理员可操作");
+                return rejectForbidden(response, "模型训练与版本切换仅社区管理员可操作");
             }
             return true;
         }
         if (communityApi) {
-            return reject(response, 403, "该接口仅社区工作台可访问，请使用社区账号登录");
+            return rejectForbidden(response, "该接口仅社区工作台可访问，请使用社区账号登录");
         }
 
         boolean elderApi = isElderApi(request.getRequestURI());
         if (UserContext.ROLE_ELDER.equals(role) && !elderApi) {
-            return reject(response, 403, "该接口仅家属端可访问，请登录家属端");
+            return rejectForbidden(response, "该接口仅家属端可访问，请登录家属端");
         }
         if (UserContext.ROLE_FAMILY.equals(role) && elderApi) {
-            return reject(response, 403, "该接口仅老人端可访问，请登录老人端");
+            return rejectForbidden(response, "该接口仅老人端可访问，请登录老人端");
         }
+        return true;
+    }
+
+    /**
+     * 身份鉴权入口：按 {@code app.token.mode} 选择实现。
+     * <p>
+     * v1（默认）沿用改造前逻辑，错误文案与 HTTP 状态完全不变；
+     * v2 走统一 {@link TokenVerifier}，失败响应体统一为 {@code {code, message, requestId}}。
+     */
+    private boolean authenticate(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        if (isTokenV2()) {
+            return authenticateV2(request, response);
+        }
+        return authenticateV1(request, response);
+    }
+
+    /** 改造前鉴权：解析 JWT → 查黑名单 → 读 role（缺省家属）→ 写入上下文 */
+    private boolean authenticateV1(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String header = request.getHeader("Authorization");
+        if (header == null || !header.startsWith(BEARER_PREFIX)) {
+            return reject(response, 401, "未登录，请先登录");
+        }
+        Claims claims;
+        try {
+            claims = jwtUtil.parse(header.substring(BEARER_PREFIX.length()).trim());
+        } catch (Exception e) {
+            return reject(response, 401, "登录状态已过期，请重新登录");
+        }
+        if (tokenBlacklistService.isRevoked(claims.getId())) {
+            return reject(response, 401, "登录状态已失效，请重新登录");
+        }
+        String role = claims.get("role", String.class);
+        // 兼容改造前签发的家属端令牌（无 role 声明）
+        if (role == null) {
+            role = UserContext.ROLE_FAMILY;
+        }
+        if (!UserContext.ROLE_FAMILY.equals(role) && !UserContext.ROLE_ELDER.equals(role)
+                && !UserContext.ROLE_COMMUNITY.equals(role) && !UserContext.ROLE_ADMIN.equals(role)) {
+            return reject(response, 401, "登录状态无效，请重新登录");
+        }
+        UserContext.setUserId(Long.valueOf(claims.getSubject()));
+        UserContext.setRole(role);
+        return true;
+    }
+
+    /** 统一校验器鉴权：存在性 → 结构 → kid → 签名 → 时间 → 吊销 → 版本 → 声明自洽 */
+    private boolean authenticateV2(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String header = request.getHeader("Authorization");
+        if (header == null || !header.startsWith(BEARER_PREFIX)) {
+            return rejectToken(response, TokenErrorCode.TOKEN_MISSING, null);
+        }
+        TokenVerificationResult result;
+        try {
+            result = tokenVerifier.verify(header.substring(BEARER_PREFIX.length()).trim());
+        } catch (TokenVerificationException e) {
+            return rejectToken(response, e.getErrorCode(), e.getMessage());
+        } catch (RuntimeException e) {
+            return rejectToken(response, TokenErrorCode.TOKEN_INVALID, null);
+        }
+        if (UserContext.ROLE_SERVICE.equals(result.role())) {
+            // 服务令牌只能走特殊通道，不允许调用业务接口
+            return rejectToken(response, TokenErrorCode.AUDIENCE_MISMATCH, null);
+        }
+        UserContext.setUserId(result.subjectId());
+        UserContext.setRole(result.role());
         return true;
     }
 
@@ -285,6 +359,44 @@ public class AuthInterceptor implements HandlerInterceptor {
         response.setContentType("application/json");
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.getWriter().write("{\"code\":" + status + ",\"message\":\"" + message + "\",\"data\":null}");
+        return false;
+    }
+
+    /** 是否启用统一令牌校验（{@code app.token.mode=v2}） */
+    private boolean isTokenV2() {
+        return tokenProperties != null && "v2".equalsIgnoreCase(tokenProperties.getMode());
+    }
+
+    /** 403 拒绝：v1 保持原响应体，v2 输出统一错误码 FORBIDDEN */
+    private boolean rejectForbidden(HttpServletResponse response, String message) throws Exception {
+        if (isTokenV2()) {
+            return rejectToken(response, TokenErrorCode.FORBIDDEN, message);
+        }
+        return reject(response, 403, message);
+    }
+
+    /** 账号停用：v1 保持 401 原响应体，v2 输出 ACCOUNT_DISABLED（前端不跳登录页） */
+    private boolean rejectAccountDisabled(HttpServletResponse response, String message) throws Exception {
+        if (isTokenV2()) {
+            return rejectToken(response, TokenErrorCode.ACCOUNT_DISABLED, message);
+        }
+        return reject(response, 401, message);
+    }
+
+    /**
+     * 统一错误响应体（设计文档 §5.1）：{@code {code, message, requestId}}。
+     * <p>
+     * {@code requestId} 取自 {@link TraceIdFilter} 写入 MDC 的链路标识，便于把前端报错直接定位到日志。
+     */
+    private boolean rejectToken(HttpServletResponse response, TokenErrorCode code, String message) throws Exception {
+        UserContext.clear();
+        String text = message == null || message.isBlank() ? code.defaultMessage() : message;
+        String requestId = MDC.get(TraceIdFilter.TRACE_ID);
+        response.setStatus(code.httpStatus());
+        response.setContentType("application/json");
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write("{\"code\":\"" + code.name() + "\",\"message\":\"" + text
+                + "\",\"requestId\":\"" + (requestId == null ? "" : requestId) + "\",\"data\":null}");
         return false;
     }
 }

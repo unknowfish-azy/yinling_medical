@@ -32,6 +32,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
     static final String[] PUBLIC_API_PATHS = {
             "/api/auth/login",
             "/api/auth/register",
+            // 令牌续期：请求体携带的就是「用来换令牌」的刷新令牌，本身没有访问令牌
+            "/api/auth/token/refresh",
             "/api/auth/elder/login",
             "/api/auth/elder/register",
             "/api/auth/elder/demo-login",

@@ -3,6 +3,7 @@ package com.example.ylysh.controller;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.ylysh.common.Result;
+import com.example.ylysh.common.UserContext;
 import com.example.ylysh.dto.request.AdminBatchStatusRequest;
 import com.example.ylysh.dto.request.AdminCreateStaffRequest;
 import com.example.ylysh.dto.request.AdminOffboardRequest;
@@ -16,6 +17,7 @@ import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.IotDevice;
 import com.example.ylysh.entity.MedicationPlan;
 import com.example.ylysh.entity.VoiceRecord;
+import com.example.ylysh.security.token.TokenVersionProvider;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.CommunityUserService;
@@ -96,6 +98,7 @@ public class AdminController {
     private final Flyway flyway;
     private final JdbcTemplate jdbcTemplate;
     private final DataSource dataSource;
+    private final TokenVersionProvider tokenVersionProvider;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -337,6 +340,10 @@ public class AdminController {
         update.setId(id);
         update.setStatus(status);
         communityUserService.updateById(update);
+        // 停用即使已签发令牌失效（设计文档 §4.7）
+        if (status == 0) {
+            tokenVersionProvider.bump(UserContext.ROLE_COMMUNITY, id);
+        }
         auditLogService.record(status == 1 ? "admin.staff.enable" : "admin.staff.disable",
                 "community_user", id,
                 (status == 1 ? "启用" : "停用") + "社区账号：" + user.getRealName() + "（" + user.getUsername() + "）");
@@ -363,6 +370,8 @@ public class AdminController {
         update.setId(id);
         update.setPassword(passwordEncoder.encode(password));
         communityUserService.updateById(update);
+        // 重置密码后旧令牌全部失效（设计文档 §4.7：版本号递增）
+        tokenVersionProvider.bump(UserContext.ROLE_COMMUNITY, id);
         auditLogService.record("admin.staff.reset-password", "community_user", id,
                 "重置社区账号密码：" + user.getRealName() + "（" + user.getUsername() + "）");
         return Result.ok();

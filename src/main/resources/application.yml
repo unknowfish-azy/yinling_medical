@@ -502,6 +502,21 @@ agentarts:
 app:
   # 跨实例共享状态：memory-进程内（默认），redis-多副本共享限流配额
   shared-state: ${APP_SHARED_STATE:memory}
+  # 统一身份认证令牌（设计文档 unified-auth-token-design-V1.0.md §12 阶段 2）
+  # 全部开关默认关闭：不改变现有令牌格式与响应，可随时回滚
+  token:
+    # 校验模式：v1-现有逻辑（默认），v2-统一校验器（TokenVerifier）
+    mode: ${APP_TOKEN_MODE:v1}
+    # 登录响应双写新格式令牌（accessToken/refreshToken），默认关闭
+    dual-write: ${APP_TOKEN_DUAL_WRITE:false}
+    # 刷新接口 /api/auth/token/refresh 是否开放，默认关闭
+    refresh-enabled: ${APP_TOKEN_REFRESH_ENABLED:false}
+    # 是否校验令牌版本号 ver（改密/停用后全端失效），默认关闭
+    verify-version: ${APP_TOKEN_VERIFY_VERSION:false}
+    # 令牌版本号的进程内缓存时长（秒），0 表示每次查库
+    ver-cache-ttl-seconds: ${APP_TOKEN_VER_CACHE_TTL:60}
+    # 签发方声明 iss
+    issuer: ${APP_TOKEN_ISSUER:ylysh-medguard}
   # 验收通知服务间调用令牌；留空表示仅接受社区/管理员登录态
   acceptance:
     service-token: ${ACCEPTANCE_SERVICE_TOKEN:}

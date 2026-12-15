@@ -3,9 +3,12 @@ package com.example.ylysh.controller;
 import com.example.ylysh.common.ClientIpUtils;
 import com.example.ylysh.common.LoginAttemptGuard;
 import com.example.ylysh.common.Result;
+import com.example.ylysh.common.UserContext;
 import com.example.ylysh.config.JwtUtil;
 import com.example.ylysh.dto.request.AdminAuthLoginRequest;
 import com.example.ylysh.entity.AdminUser;
+import com.example.ylysh.security.token.LoginTokenAssembler;
+import com.example.ylysh.security.token.TokenVersionProvider;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.TokenBlacklistService;
 import io.jsonwebtoken.Claims;
@@ -42,6 +45,8 @@ public class AdminAuthController {
     private final LoginAttemptGuard loginAttemptGuard;
     private final TokenBlacklistService tokenBlacklistService;
     private final JwtUtil jwtUtil;
+    private final LoginTokenAssembler loginTokenAssembler;
+    private final TokenVersionProvider tokenVersionProvider;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -137,12 +142,16 @@ public class AdminAuthController {
         admin.setPassword(passwordEncoder.encode(newPassword));
         admin.setUpdatedAt(LocalDateTime.now());
         adminUserService.updateById(admin);
+        // 改密后旧令牌全部失效（设计文档 §4.7：版本号递增）
+        tokenVersionProvider.bump(UserContext.ROLE_ADMIN, admin.getId());
         return Result.ok();
     }
 
     private Map<String, Object> buildLoginResult(AdminUser admin) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("token", jwtUtil.generateAdmin(admin.getId(), admin.getUsername()));
+        // 兼容期双写：开关打开时同时下发新格式令牌（app.token.dual-write）
+        loginTokenAssembler.append(data, UserContext.ROLE_ADMIN, admin.getId(), admin.getUsername());
         data.put("user", profile(admin));
         return data;
     }

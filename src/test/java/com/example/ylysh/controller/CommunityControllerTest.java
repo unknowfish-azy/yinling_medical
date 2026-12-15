@@ -105,6 +105,8 @@ class CommunityControllerTest {
     private CareMessageService careMessageService;
     @Mock
     private AuthorizationService authorizationService;
+    @Mock
+    private com.example.ylysh.security.token.TokenVersionProvider tokenVersionProvider;
 
     private MockMvc mockMvc;
     private final Elder elder = new Elder();
@@ -116,7 +118,7 @@ class CommunityControllerTest {
                 communityUserService, elderService, iotDeviceService, iotEventService, locationService,
                 voiceRecordService, medicationPlanService, riskScoringService, notificationService,
                 eventStreamService, familyElderService, auditLogService, eventService, notificationCenter,
-                visitEvidenceService, careMessageService, authorizationService);
+                visitEvidenceService, careMessageService, authorizationService, tokenVersionProvider);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
         UserContext.setUserId(COMMUNITY_USER_ID);

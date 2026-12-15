@@ -8,6 +8,8 @@ import com.example.ylysh.config.JwtUtil;
 import com.example.ylysh.dto.request.CommunityAuthChangePasswordRequest;
 import com.example.ylysh.dto.request.CommunityAuthLoginRequest;
 import com.example.ylysh.entity.CommunityUser;
+import com.example.ylysh.security.token.LoginTokenAssembler;
+import com.example.ylysh.security.token.TokenVersionProvider;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.CommunityUserService;
 import com.example.ylysh.service.TokenBlacklistService;
@@ -40,6 +42,8 @@ public class CommunityAuthController {
     private final CommunityLoginGuard loginGuard;
     private final AuditLogService auditLogService;
     private final TokenBlacklistService tokenBlacklistService;
+    private final LoginTokenAssembler loginTokenAssembler;
+    private final TokenVersionProvider tokenVersionProvider;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -134,6 +138,8 @@ public class CommunityAuthController {
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setUpdatedAt(LocalDateTime.now());
         communityUserService.updateById(user);
+        // 改密后旧令牌全部失效（设计文档 §4.7：版本号递增）
+        tokenVersionProvider.bump(UserContext.ROLE_COMMUNITY, user.getId());
         auditLogService.record("community.password.change", "community_user", user.getId(),
                 "修改登录密码", null);
         return Result.ok();
@@ -142,6 +148,8 @@ public class CommunityAuthController {
     private Map<String, Object> buildLoginResult(CommunityUser user) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("token", jwtUtil.generateCommunity(user.getId(), user.getUsername()));
+        // 兼容期双写：开关打开时同时下发新格式令牌（app.token.dual-write）
+        loginTokenAssembler.append(data, UserContext.ROLE_COMMUNITY, user.getId(), user.getUsername());
         data.put("user", profile(user));
         return data;
     }

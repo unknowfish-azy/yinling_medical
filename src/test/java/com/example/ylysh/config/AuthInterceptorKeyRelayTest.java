@@ -1,6 +1,8 @@
 package com.example.ylysh.config;
 
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.security.token.TokenProperties;
+import com.example.ylysh.security.token.TokenVerifier;
 import com.example.ylysh.security.vault.KeyVaultProperties;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.CommunityUserService;
@@ -23,7 +25,8 @@ class AuthInterceptorKeyRelayTest {
     private final KeyVaultProperties keyVaultProperties = mock(KeyVaultProperties.class);
     private final AuthInterceptor interceptor = new AuthInterceptor(
             mock(JwtUtil.class), mock(CommunityUserService.class),
-            mock(AdminUserService.class), mock(TokenBlacklistService.class), keyVaultProperties);
+            mock(AdminUserService.class), mock(TokenBlacklistService.class),
+            mock(TokenVerifier.class), new TokenProperties(), keyVaultProperties);
 
     @BeforeEach
     void setUp() {

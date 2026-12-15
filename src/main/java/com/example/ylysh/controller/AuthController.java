@@ -12,6 +12,7 @@ import com.example.ylysh.dto.request.AuthLoginRequest;
 import com.example.ylysh.dto.request.AuthRegisterRequest;
 import com.example.ylysh.entity.Elder;
 import com.example.ylysh.entity.FamilyUser;
+import com.example.ylysh.security.token.LoginTokenAssembler;
 import com.example.ylysh.service.ElderService;
 import com.example.ylysh.service.FamilyElderService;
 import com.example.ylysh.service.FamilyUserService;
@@ -52,6 +53,7 @@ public class AuthController {
     private final JwtUtil jwtUtil;
     private final RateLimitService rateLimitService;
     private final TokenBlacklistService tokenBlacklistService;
+    private final LoginTokenAssembler loginTokenAssembler;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -260,6 +262,8 @@ public class AuthController {
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("token", jwtUtil.generateElder(elder.getId(), elder.getUsername()));
+        // 兼容期双写：开关打开时同时下发新格式令牌（app.token.dual-write）
+        loginTokenAssembler.append(data, UserContext.ROLE_ELDER, elder.getId(), elder.getUsername());
         data.put("user", profile);
         return data;
     }
@@ -300,6 +304,8 @@ public class AuthController {
     private Map<String, Object> buildLoginResult(FamilyUser user) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("token", jwtUtil.generateFamily(user.getId(), user.getUsername()));
+        // 兼容期双写：开关打开时同时下发新格式令牌（app.token.dual-write）
+        loginTokenAssembler.append(data, UserContext.ROLE_FAMILY, user.getId(), user.getUsername());
 
         data.put("user", profileOf(user));
         data.put("elders", familyElderService.eldersOf(user.getId()));

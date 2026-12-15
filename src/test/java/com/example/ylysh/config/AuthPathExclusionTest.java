@@ -47,6 +47,8 @@ class AuthPathExclusionTest {
     void setUp() {
         AuthInterceptor interceptor = new AuthInterceptor(
                 jwtUtil, communityUserService, adminUserService, tokenBlacklistService,
+                org.mockito.Mockito.mock(com.example.ylysh.security.token.TokenVerifier.class),
+                new com.example.ylysh.security.token.TokenProperties(),
                 org.mockito.Mockito.mock(KeyVaultProperties.class));
         MappedInterceptor mapped = new MappedInterceptor(
                 new String[]{"/api/**"}, WebMvcConfig.PUBLIC_API_PATHS, interceptor);
@@ -96,9 +98,11 @@ class AuthPathExclusionTest {
     void publicPathsAreActionScoped() {
         for (String path : WebMvcConfig.PUBLIC_API_PATHS) {
             if (!path.startsWith("/api/events")) {
+                // 令牌续期与登录/注册同属「换取令牌」动作，请求体自带刷新令牌，本身没有访问令牌
+                boolean tokenExchange = "/api/auth/token/refresh".equals(path);
                 org.junit.jupiter.api.Assertions.assertTrue(
                         path.endsWith("/login") || path.endsWith("/register")
-                                || path.endsWith("/demo-login"),
+                                || path.endsWith("/demo-login") || tokenExchange,
                         "非事件流的放行路径必须是具体动作：" + path);
             }
         }

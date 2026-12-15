@@ -5,6 +5,8 @@ import com.example.ylysh.entity.CommunityUser;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.CommunityUserService;
 import com.example.ylysh.service.TokenBlacklistService;
+import com.example.ylysh.security.token.TokenProperties;
+import com.example.ylysh.security.token.TokenVerifier;
 import com.example.ylysh.security.vault.KeyVaultProperties;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.AfterEach;
@@ -29,7 +31,7 @@ class AuthInterceptorTest {
     private final KeyVaultProperties keyVaultProperties = mock(KeyVaultProperties.class);
     private final AuthInterceptor interceptor =
             new AuthInterceptor(jwtUtil, communityUserService, adminUserService, tokenBlacklistService,
-                    keyVaultProperties);
+                    mock(TokenVerifier.class), new TokenProperties(), keyVaultProperties);
 
     {
         CommunityUser active = new CommunityUser();

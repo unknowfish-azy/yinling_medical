@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AgentArts × 灵犀守护 · MCP 握手取证台</title>
+<style>
+  :root { --bg:#0f172a; --card:#16213e; --line:#26365e; --text:#e6edf7; --muted:#93a4c3;
+          --ok:#22c55e; --bad:#ef4444; --brand:#5b8def; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+         background: radial-gradient(1200px 600px at 20% 0%, #1b2a4a 0%, var(--bg) 60%); color:var(--text); }
+  header { padding:22px 28px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:14px; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  header .tag { font-size:12px; color:var(--muted); border:1px solid var(--line); padding:2px 8px; border-radius:999px; }
+  main { max-width:1080px; margin:0 auto; padding:22px 28px 60px; display:grid; grid-template-columns: 380px 1fr; gap:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; }
+  .card h2 { font-size:14px; margin:0 0 14px; color:var(--muted); font-weight:600; letter-spacing:.4px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:12px 0 6px; }
+  input, textarea { width:100%; background:#0c1526; color:var(--text); border:1px solid var(--line);
+                    border-radius:8px; padding:9px 10px; font-size:13px; font-family:inherit; }
+  textarea { resize:vertical; min-height:96px; font-family: ui-monospace, Consolas, monospace; font-size:12px; }
+  .row { display:flex; gap:10px; }
+  button { cursor:pointer; border:1px solid var(--line); background:#1d2b4d; color:var(--text);
+           border-radius:8px; padding:10px 14px; font-size:13px; }
+  button.primary { background:var(--brand); border-color:var(--brand); color:#fff; font-weight:600; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+  .status { margin-top:14px; font-size:13px; display:flex; align-items:center; gap:8px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#64748b; }
+  .dot.ok { background:var(--ok); } .dot.bad { background:var(--bad); }
+  #log { font-family: ui-monospace, Consolas, monospace; font-size:12px; max-height:520px; overflow:auto; }
+  .frame { border-left:3px solid var(--line); padding:8px 10px; margin-bottom:8px; background:#0c1526; border-radius:6px; }
+  .frame.ok { border-left-color:var(--ok); } .frame.bad { border-left-color:var(--bad); }
+  .frame .meta { color:var(--muted); font-size:11px; margin-bottom:4px; }
+  .frame pre { margin:0; white-space:pre-wrap; word-break:break-all; color:#cfe0ff; }
+  .hint { font-size:12px; color:var(--muted); line-height:1.7; margin-top:12px; }
+  .badge { font-size:11px; padding:2px 7px; border-radius:999px; background:#1d2b4d; color:var(--muted); }
+  code { color:#9ecbff; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>AgentArts × 灵犀守护 · MCP 握手取证台</h1>
+  <span class="tag">赛题二 · 浏览器直连 MCP</span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>连接参数</h2>
+    <label>MCP 地址</label>
+    <input id="endpoint" />
+    <label>平台 API Key（对应 AGENTARTS_MCP_API_KEY）</label>
+    <input id="apiKey" type="password" placeholder="留空则使用当前登录态（若有）" />
+    <label>老人 ID（tools/call 用，可空）</label>
+    <input id="elderId" placeholder="例如 1" />
+    <label>工具名（tools/call 用）</label>
+    <input id="tool" value="risk.score" />
+
+    <div class="actions">
+      <button class="primary" id="btnHandshake">开始 MCP 握手</button>
+      <button id="btnCall">调用工具</button>
+      <button id="btnDownload">下载证据 JSON</button>
+    </div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">未开始</span></div>
+
+    <label style="margin-top:18px">AgentArts 控制台可粘贴的 MCP 配置</label>
+    <textarea id="consoleConfig" readonly></textarea>
+    <div class="hint">
+      握手顺序：<code>initialize</code> → <code>notifications/initialized</code> → <code>tools/list</code>。
+      成功后点击「下载证据 JSON」保存取证文件；服务端同时会写一条 <code>mcp.initialize</code> 审计。
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>握手帧记录 <span class="badge" id="counter">0 帧</span></h2>
+    <div id="log"><div class="hint">尚未发起请求。</div></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const endpointEl = $('endpoint'), apiKeyEl = $('apiKey'), elderIdEl = $('elderId'), toolEl = $('tool');
+  const logEl = $('log'), dotEl = $('dot'), statusEl = $('statusText'), counterEl = $('counter');
+  const consoleConfigEl = $('consoleConfig');
+
+  const params = new URLSearchParams(location.search);
+  endpointEl.value = params.get('endpoint') || (location.origin + '/api/agent/mcp');
+  if (params.get('apiKey')) apiKeyEl.value = params.get('apiKey');
+  if (params.get('elderId')) elderIdEl.value = params.get('elderId');
+
+  const state = {
+    evidenceId: 'ev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),
+    startedAt: null, finishedAt: null, frames: [],
+    negotiatedProtocol: '', server: null, toolsCount: 0, success: false
+  };
+
+  function refreshConsoleConfig() {
+    const key = apiKeyEl.value.trim();
+    const server = { type: 'streamableHttp', url: endpointEl.value.trim(), timeout: 60, disabled: false };
+    if (key) server.headers = { 'X-Mcp-Api-Key': key };
+    consoleConfigEl.value = JSON.stringify({ mcpServers: { 'ylysh-care-agent': server } }, null, 2);
+  }
+  endpointEl.addEventListener('input', refreshConsoleConfig);
+  apiKeyEl.addEventListener('input', refreshConsoleConfig);
+  refreshConsoleConfig();
+
+  function setStatus(text, kind) {
+    statusEl.textContent = text;
+    dotEl.className = 'dot' + (kind ? ' ' + kind : '');
+  }
+
+  function renderFrame(frame) {
+    const div = document.createElement('div');
+    div.className = 'frame ' + (frame.ok ? 'ok' : 'bad');
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = '#' + frame.seq + ' ' + frame.direction + ' · ' + frame.label
+      + ' · ' + frame.elapsedMs + ' ms · ' + new Date(frame.at).toLocaleTimeString();
+    const pre = document.createElement('pre');
+    pre.textContent = JSON.stringify(frame.payload, null, 2);
+    div.appendChild(meta); div.appendChild(pre);
+    logEl.appendChild(div);
+    logEl.scrollTop = logEl.scrollHeight;
+    counterEl.textContent = state.frames.length + ' 帧';
+  }
+
+  function pushFrame(direction, label, payload, ok, elapsedMs) {
+    const frame = { seq: state.frames.length + 1, direction, label, payload, ok, elapsedMs, at: Date.now() };
+    state.frames.push(frame);
+    renderFrame(frame);
+  }
+
+  async function rpc(method, params, id, label) {
+    const body = { jsonrpc: '2.0', method };
+    if (id !== undefined && id !== null) body.id = id;
+    if (params !== undefined) body.params = params;
+    pushFrame('→ 请求', label, body, true, 0);
+
+    const headers = { 'Content-Type': 'application/json' };
+    const key = apiKeyEl.value.trim();
+    if (key) headers['X-Mcp-Api-Key'] = key;
+
+    const start = performance.now();
+    let resp, text = '';
+    try {
+      resp = await fetch(endpointEl.value.trim(), { method: 'POST', headers, body: JSON.stringify(body) });
+      text = await resp.text();
+    } catch (e) {
+      pushFrame('← 异常', label, { error: String(e) }, false, Math.round(performance.now() - start));
+      throw e;
+    }
+    const elapsed = Math.round(performance.now() - start);
+    let parsed;
+    try { parsed = text ? JSON.parse(text) : null; } catch (e) { parsed = { raw: text }; }
+    pushFrame('← 响应', label, parsed === null ? { httpStatus: resp.status } : parsed, resp.ok, elapsed);
+    if (!resp.ok) throw new Error('HTTP ' + resp.status + '：' + (text || resp.statusText));
+    return parsed;
+  }
+
+  function resetRun() {
+    state.startedAt = new Date().toISOString();
+    state.finishedAt = null; state.frames = []; state.success = false;
+    state.negotiatedProtocol = ''; state.server = null; state.toolsCount = 0;
+    logEl.innerHTML = ''; counterEl.textContent = '0 帧';
+  }
+
+  async function handshake() {
+    $('btnHandshake').disabled = true; $('btnCall').disabled = true;
+    resetRun();
+    setStatus('握手中…');
+    try {
+      const init = await rpc('initialize', {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'agentarts-browser-handshake', version: '1.0' }
+      }, 1, 'initialize');
+      const result = init && init.result ? init.result : {};
+      state.negotiatedProtocol = result.protocolVersion || '';
+      state.server = result.serverInfo || null;
+
+      await rpc('notifications/initialized', undefined, null, 'notifications/initialized');
+      const list = await rpc('tools/list', {}, 2, 'tools/list');
+      const tools = list && list.result && Array.isArray(list.result.tools) ? list.result.tools : [];
+      state.toolsCount = tools.length;
+      state.success = true;
+      state.finishedAt = new Date().toISOString();
+      setStatus('握手成功：协议 ' + state.negotiatedProtocol + '，工具 ' + state.toolsCount + ' 个', 'ok');
+    } catch (e) {
+      state.finishedAt = new Date().toISOString();
+      setStatus('握手失败：' + e.message, 'bad');
+    } finally {
+      $('btnHandshake').disabled = false; $('btnCall').disabled = false;
+    }
+  }
+
+  async function callTool() {
+    $('btnCall').disabled = true;
+    setStatus('调用工具中…');
+    try {
+      const args = {};
+      if (elderIdEl.value.trim()) args.elderId = Number(elderIdEl.value.trim());
+      const resp = await rpc('tools/call', { name: toolEl.value.trim(), arguments: args }, 3, 'tools/call');
+      const failed = resp && resp.result && resp.result.isError;
+      setStatus(failed ? '工具返回业务失败（见帧记录）' : '工具调用完成（见帧记录）', failed ? 'bad' : 'ok');
+    } catch (e) {
+      setStatus('工具调用失败：' + e.message, 'bad');
+    } finally {
+      $('btnCall').disabled = false;
+    }
+  }
+
+  async function downloadEvidence() {
+    const evidence = {
+      evidenceId: state.evidenceId,
+      platform: '华为云 AgentArts（智果）',
+      protocol: 'MCP JSON-RPC 2.0 / streamableHttp',
+      endpoint: endpointEl.value.trim(),
+      origin: location.origin,
+      apiKeyMasked: maskKey(apiKeyEl.value.trim()),
+      userAgent: navigator.userAgent,
+      startedAt: state.startedAt,
+      finishedAt: state.finishedAt,
+      success: state.success,
+      negotiatedProtocol: state.negotiatedProtocol,
+      server: state.server,
+      toolsCount: state.toolsCount,
+      frames: state.frames
+    };
+    evidence.fingerprint = await sha256(JSON.stringify(evidence));
+    const blob = new Blob([JSON.stringify(evidence, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = evidence.evidenceId + '-mcp-handshake.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setStatus('证据已下载：' + evidence.evidenceId, 'ok');
+  }
+
+  function maskKey(key) {
+    if (!key) return '(未使用密钥)';
+    return key.length <= 6 ? '******' : key.slice(0, 4) + '******' + key.slice(-2);
+  }
+
+  async function sha256(text) {
+    try {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    } catch (e) { return '(浏览器不支持 WebCrypto)'; }
+  }
+
+  $('btnHandshake').addEventListener('click', handshake);
+  $('btnCall').addEventListener('click', callTool);
+  $('btnDownload').addEventListener('click', downloadEvidence);
+})();
+</script>
+</body>
+</html>

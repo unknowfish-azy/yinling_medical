@@ -30,7 +30,8 @@ class CredentialAdminAccessTest {
     private final KeyVaultProperties keyVaultProperties = mock(KeyVaultProperties.class);
     private final AuthInterceptor interceptor =
             new AuthInterceptor(jwtUtil, communityUserService, adminUserService, tokenBlacklistService,
-                    keyVaultProperties);
+                    mock(com.example.ylysh.security.token.TokenVerifier.class),
+                    new com.example.ylysh.security.token.TokenProperties(), keyVaultProperties);
 
     @BeforeEach
     void setUp() {

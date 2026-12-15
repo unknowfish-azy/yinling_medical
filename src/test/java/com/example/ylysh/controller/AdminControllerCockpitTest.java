@@ -96,6 +96,8 @@ class AdminControllerCockpitTest {
     private JdbcTemplate jdbcTemplate;
     @Mock
     private DataSource dataSource;
+    @Mock
+    private com.example.ylysh.security.token.TokenVersionProvider tokenVersionProvider;
 
     private MockMvc mockMvc;
 
@@ -106,7 +108,7 @@ class AdminControllerCockpitTest {
                 communityWorkOrderService, auditLogService, riskModelService,
                 effectAnalysisService, upliftService, riskScoringService, elderRiskIndex,
                 voiceRecordService, medicationPlanService, doseTaskService,
-                iotDeviceService, flyway, jdbcTemplate, dataSource);
+                iotDeviceService, flyway, jdbcTemplate, dataSource, tokenVersionProvider);
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build();
 
         when(elderService.list()).thenReturn(List.of(elder(1L, "张秀兰"), elder(2L, "李国强")));

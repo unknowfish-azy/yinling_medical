@@ -23,6 +23,7 @@ import com.example.ylysh.entity.IotDevice;
 import com.example.ylysh.entity.IotEvent;
 import com.example.ylysh.entity.MedicationPlan;
 import com.example.ylysh.entity.VoiceRecord;
+import com.example.ylysh.security.token.TokenVersionProvider;
 import com.example.ylysh.service.AuditLogService;
 import com.example.ylysh.service.AuthorizationService;
 import com.example.ylysh.service.CareMessageService;
@@ -104,6 +105,7 @@ public class CommunityController {
     private final VisitEvidenceService visitEvidenceService;
     private final CareMessageService careMessageService;
     private final AuthorizationService authorizationService;
+    private final TokenVersionProvider tokenVersionProvider;
 
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -1200,6 +1202,10 @@ public class CommunityController {
         user.setStatus(status == 1 ? 1 : 0);
         user.setUpdatedAt(LocalDateTime.now());
         communityUserService.updateById(user);
+        // 停用即使已签发令牌失效（设计文档 §4.7）
+        if (status != 1) {
+            tokenVersionProvider.bump(UserContext.ROLE_COMMUNITY, id);
+        }
         auditLogService.record("community.user.status", "community_user", id,
                 (status == 1 ? "启用" : "停用") + "账号：" + user.getUsername(), null);
         return Result.ok();
@@ -1217,6 +1223,8 @@ public class CommunityController {
         user.setPassword(passwordEncoder.encode("123456"));
         user.setUpdatedAt(LocalDateTime.now());
         communityUserService.updateById(user);
+        // 重置密码后旧令牌全部失效（设计文档 §4.7：版本号递增）
+        tokenVersionProvider.bump(UserContext.ROLE_COMMUNITY, id);
         auditLogService.record("community.user.reset-password", "community_user", id,
                 "重置账号密码：" + user.getUsername(), null);
         return Result.ok(Map.of("initialPassword", "123456"));

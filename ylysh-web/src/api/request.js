@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { ElMessage } from 'element-plus'
 import { API_BASE } from '../config'
-import { clearAdminAuth, clearAuth, clearCommunityAuth, clearElderAuth, getAdminToken, getCommunityToken, getElderToken, getToken } from '../utils/auth'
+import { clearAdminAuth, clearAuth, clearCommunityAuth, clearElderAuth, getAdminToken, getCommunityToken, getElderToken, getRefreshToken, getToken, setRefreshToken, setTokenByRole } from '../utils/auth'
 
 /** 老人端专属接口：待确认查询、语音确认、照片核验、数字人播报 */
 export function isElderApi(url = '') {
@@ -33,9 +33,21 @@ function isAdminPlatformApi(url = '') {
 const ADMIN_PLATFORM_PAGES = ['/model', '/cloud', '/device']
 
 /**
- * 按接口前缀与当前页面选择令牌。
+ * 按接口前缀与当前页面判断应当使用哪一端令牌。
  * 抽成纯函数便于单测：页面路径与四类令牌来源都由调用方传入。
  */
+export function resolveRole(url, pathname = '') {
+  const communityModelApi =
+    String(url || '').startsWith('/api/model/') && pathname.startsWith('/community')
+  const adminPlatformPage =
+    pathname.startsWith('/admin') || ADMIN_PLATFORM_PAGES.includes(pathname)
+  const adminPlatformApi = adminPlatformPage && isAdminPlatformApi(url)
+  if (isAdminApi(url) || adminPlatformApi) return 'admin'
+  if (isElderApi(url)) return 'elder'
+  if (isCommunityApi(url) || communityModelApi) return 'community'
+  return 'family'
+}
+
 export function resolveToken(
   url,
   pathname = '',
@@ -46,15 +58,8 @@ export function resolveToken(
     family: getToken
   }
 ) {
-  const communityModelApi =
-    String(url || '').startsWith('/api/model/') && pathname.startsWith('/community')
-  const adminPlatformPage =
-    pathname.startsWith('/admin') || ADMIN_PLATFORM_PAGES.includes(pathname)
-  const adminPlatformApi = adminPlatformPage && isAdminPlatformApi(url)
-  if (isAdminApi(url) || adminPlatformApi) return sources.admin()
-  if (isElderApi(url)) return sources.elder()
-  if (isCommunityApi(url) || communityModelApi) return sources.community()
-  return sources.family()
+  const role = resolveRole(url, pathname)
+  return sources[role] ? sources[role]() : ''
 }
 
 /** 各角色登录页：已经在这类页面时不再跳转，避免 401 把管理端/社区端/老人端登录页踢回家属登录页 */
@@ -91,10 +96,68 @@ const request = axios.create({
   headers: { 'Content-Type': 'application/json' }
 })
 
-request.interceptors.request.use((config) => {
+/** 统一身份认证开关：开启后启用刷新令牌与临期自动续期（后端 app.token.* 需同步开启） */
+export const TOKEN_V2 = String(import.meta.env.VITE_TOKEN_V2 || '') === 'true'
+
+/** 访问令牌剩余有效期小于该值时提前续期，避免请求刚好卡在过期点 */
+const REFRESH_SKEW_SECONDS = 300
+
+/** 解码 JWT payload 中的过期时间；结构异常时返回 null，按「不需要续期」处理 */
+function decodeExp(token) {
+  try {
+    const segment = String(token || '').split('.')[1]
+    if (!segment) return 0
+    const base64 = segment.replace(/-/g, '+').replace(/_/g, '/')
+    const payload = JSON.parse(window.atob(base64))
+    return Number(payload?.exp || 0)
+  } catch {
+    return 0
+  }
+}
+
+/** 令牌是否即将过期（或已经过期） */
+export function isExpiringSoon(token, nowSeconds = Date.now() / 1000) {
+  const exp = decodeExp(token)
+  if (!exp) return false
+  return exp - nowSeconds < REFRESH_SKEW_SECONDS
+}
+
+/** 同一角色的并发续期合并为一次请求，避免多标签页/多请求同时刷新导致令牌轮换冲突 */
+const refreshTasks = new Map()
+
+/**
+ * 刷新指定角色的访问令牌。
+ *
+ * @returns {Promise<boolean>} 是否成功换到新令牌
+ */
+export function refreshRoleToken(role = 'family') {
+  if (refreshTasks.has(role)) return refreshTasks.get(role)
+  const refreshToken = getRefreshToken(role)
+  if (!refreshToken) return Promise.resolve(false)
+  const task = axios
+    .post(`${API_BASE}/api/auth/token/refresh`, { refreshToken })
+    .then((response) => {
+      const payload = response?.data?.data || {}
+      if (!payload.accessToken) return false
+      setTokenByRole(role, payload.accessToken)
+      setRefreshToken(role, payload.refreshToken || '')
+      return true
+    })
+    .catch(() => false)
+    .finally(() => refreshTasks.delete(role))
+  refreshTasks.set(role, task)
+  return task
+}
+
+request.interceptors.request.use(async (config) => {
   // FormData 交给浏览器自动生成带 boundary 的 multipart Content-Type
   if (config.data instanceof FormData) {
     config.headers.setContentType(null)
+  }
+  const role = resolveRole(config.url, window.location.pathname)
+  // 临期自动续期：只在开关打开且确有刷新令牌时触发，续期失败继续用旧令牌走原流程
+  if (TOKEN_V2 && !config.skipTokenRefresh && isExpiringSoon(currentTokenOf(role))) {
+    await refreshRoleToken(role)
   }
   // 老人端接口用老人 token，社区接口用社区 token，管理后台用管理员 token，其余用家属 token
   const token = resolveToken(config.url, window.location.pathname)
@@ -104,12 +167,39 @@ request.interceptors.request.use((config) => {
   return config
 })
 
+/** 读取某角色当前的访问令牌（与 resolveToken 使用同一套来源） */
+function currentTokenOf(role) {
+  if (role === 'admin') return getAdminToken()
+  if (role === 'elder') return getElderToken()
+  if (role === 'community') return getCommunityToken()
+  return getToken()
+}
+
 request.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     // 主动取消的请求（切老人、连发覆盖旧请求）不是故障，不弹提示
     if (axios.isCancel(error) || error?.code === 'ERR_CANCELED') {
       return Promise.reject(error)
+    }
+    const status = error?.response?.status
+    const code = error?.response?.data?.code
+    // 账号停用：后端已明确「不要跳登录页」，只提示不重登
+    if (code === 'ACCOUNT_DISABLED') {
+      error.friendlyMessage = error?.response?.data?.message || '账号已停用，请联系管理员'
+      if (!error?.config?.silentError) {
+        ElMessage.error(error.friendlyMessage)
+      }
+      return Promise.reject(error)
+    }
+    // 访问令牌过期：先尝试续期一次，成功则重放原请求
+    if (status === 401 && TOKEN_V2 && !error?.config?._tokenRetried) {
+      const role = resolveRole(error?.config?.url, window.location.pathname)
+      const refreshed = await refreshRoleToken(role)
+      if (refreshed) {
+        error.config._tokenRetried = true
+        return request(error.config)
+      }
     }
     const message = friendlyMessage(error)
     error.friendlyMessage = message
@@ -118,7 +208,7 @@ request.interceptors.response.use(
       ElMessage.error(message)
     }
     // 登录过期：清空对应身份的本地凭证并回到该身份的登录页
-    if (error?.response?.status === 401) {
+    if (status === 401) {
       if (isAdminApi(error?.config?.url)) {
         clearAdminAuth()
         if (!onLoginPage()) {

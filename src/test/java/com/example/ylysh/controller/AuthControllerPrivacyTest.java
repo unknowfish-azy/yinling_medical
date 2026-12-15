@@ -46,7 +46,7 @@ class AuthControllerPrivacyTest {
 
     private final AuthController controller = new AuthController(
             familyUserService, familyElderService, elderService, jwtUtil, rateLimitService,
-            tokenBlacklistService);
+            tokenBlacklistService, mock(com.example.ylysh.security.token.LoginTokenAssembler.class));
 
     @AfterEach
     void tearDown() {

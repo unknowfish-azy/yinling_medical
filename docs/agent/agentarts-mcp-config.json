@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "ylysh-care-agent": {
+      "type": "streamableHttp",
+      "url": "http://142.249.36.221:8080/api/agent/mcp",
+      "timeout": 60,
+      "disabled": false,
+      "headers": {
+        "X-Mcp-Api-Key": "yls_mcp_9f4c2a7b1e6d4583b0c9a2e7d5f81346"
+      }
+    }
+  }
+}
