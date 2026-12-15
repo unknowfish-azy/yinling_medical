@@ -82,6 +82,20 @@ class KeyVaultCryptoTest {
         assertThatThrownBy(() -> new KeyVaultCrypto(OTHER_KEK)).isInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    @DisplayName("密文格式非法（非 Base64 / 过短 / 缺失）：解密快速失败，不静默返回")
+    void malformedCipherFailsFast() {
+        KeyVaultCrypto crypto = new KeyVaultCrypto(KEK);
+        KeyVaultCrypto.CipherPair pair = crypto.encrypt(SECRET);
+
+        assertThatThrownBy(() -> crypto.decrypt(pair.dekCipher(), "not-base64"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> crypto.decrypt(pair.dekCipher(), "AAAA"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> crypto.decrypt("", pair.secretCipher()))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
     private static String base64Key(int length) {
         return Base64.getEncoder().encodeToString(new byte[length]);
     }

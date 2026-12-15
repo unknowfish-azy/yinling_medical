@@ -217,4 +217,34 @@ class ApiCredentialConnectionTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("禁用");
     }
+
+    @Test
+    @DisplayName("上游不可达：返回失败结果而非抛异常，并记 TEST/FAIL 审计")
+    void unreachableUpstreamReturnsFailure() throws Exception {
+        HttpServer probe = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        int unusedPort = probe.getAddress().getPort();
+        probe.stop(0);
+        createActive("http://127.0.0.1:" + unusedPort + "/v1");
+
+        ApiCredentialTestResult result = service.test(1L, "admin:1");
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.getHttpStatus()).isZero();
+        assertThat(result.getMessage()).contains("连接失败");
+        verify(auditMapper).insert(ArgumentMatchers.argThat(
+                (ApiCredentialAudit audit) -> "TEST".equals(audit.getAction())
+                        && "FAIL".equals(audit.getResult())));
+    }
+
+    @Test
+    @DisplayName("端点带尾斜杠：拼接探测路径不产生双斜杠")
+    void trailingSlashEndpointJoinsOnce() throws Exception {
+        startServer();
+        createActive(baseUrl() + "/");
+
+        ApiCredentialTestResult result = service.test(1L, "admin:1");
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(chatAuthorization.get()).isEqualTo("Bearer " + SECRET);
+    }
 }

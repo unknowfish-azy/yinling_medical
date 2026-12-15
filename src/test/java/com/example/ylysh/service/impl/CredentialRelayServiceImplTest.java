@@ -8,6 +8,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -37,6 +38,7 @@ class CredentialRelayServiceImplTest {
     private final List<String> authorizationHeaders = new ArrayList<>();
     private final List<String> methods = new ArrayList<>();
     private final List<String> paths = new ArrayList<>();
+    private final List<String> contentTypeHeaders = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -57,6 +59,7 @@ class CredentialRelayServiceImplTest {
             authorizationHeaders.add(exchange.getRequestHeaders().getFirst("Authorization"));
             methods.add(exchange.getRequestMethod());
             paths.add(exchange.getRequestURI().getPath());
+            contentTypeHeaders.add(exchange.getRequestHeaders().getFirst(HttpHeaders.CONTENT_TYPE));
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(status, bytes.length);
@@ -86,6 +89,7 @@ class CredentialRelayServiceImplTest {
         assertThat(authorizationHeaders).containsExactly("Bearer " + SECRET);
         assertThat(methods).containsExactly("POST");
         assertThat(paths).containsExactly("/v1/chat/completions");
+        assertThat(contentTypeHeaders).containsExactly("application/json");
         verify(credentialService).recordRelay(1L);
     }
 
@@ -148,5 +152,31 @@ class CredentialRelayServiceImplTest {
 
         assertThat(response.status()).isEqualTo(200);
         assertThat(paths).containsExactly("/v1/chat/completions");
+    }
+
+    @Test
+    @DisplayName("中转：显式方法大小写归一化，路径自动补齐前导斜杠")
+    void relayNormalizesMethodAndPath() throws Exception {
+        String base = startServer(200, "ok");
+        givenCredential(7L, base);
+
+        RelayResponse response = relayService.relay(7L, "models", "get", null);
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(methods).containsExactly("GET");
+        assertThat(paths).containsExactly("/v1/models");
+    }
+
+    @Test
+    @DisplayName("中转：空正文时不注入 Content-Type，避免误标请求体")
+    void relayWithoutBodyOmitsContentType() throws Exception {
+        String base = startServer(200, "ok");
+        givenCredential(8L, base);
+
+        RelayResponse response = relayService.relay(8L, "/models", "POST", "   ");
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(methods).containsExactly("POST");
+        assertThat(contentTypeHeaders).containsExactly((String) null);
     }
 }

@@ -72,4 +72,49 @@ class CredentialTempCleanupTaskTest {
         assertThat(deleted).isZero();
         assertThat(Files.exists(expired)).isTrue();
     }
+
+    @Test
+    @DisplayName("递归清理：子目录中的过期文件被删除，目录骨架保留")
+    void recursesIntoSubdirectories() throws Exception {
+        Path nested = tempDir.resolve("nested/deeper");
+        Files.createDirectories(nested);
+        Path expired = nested.resolve("old.txt");
+        Files.writeString(expired, "expired");
+        Files.setLastModifiedTime(expired,
+                FileTime.from(Instant.now().minus(10, ChronoUnit.DAYS)));
+
+        int deleted = task(7, List.of(tempDir.toString())).cleanExpiredFiles();
+
+        assertThat(deleted).isEqualTo(1);
+        assertThat(Files.exists(expired)).isFalse();
+        assertThat(Files.isDirectory(nested)).isTrue();
+    }
+
+    @Test
+    @DisplayName("未配置目录：仅清理 tmpdir 下 ylysh 白名单目录，不动其他应用目录")
+    void defaultDirectoriesOnlyCleanWhitelistedTmpdirs() throws Exception {
+        String original = System.getProperty("java.io.tmpdir");
+        System.setProperty("java.io.tmpdir", tempDir.toString());
+        try {
+            Path whitelisted = tempDir.resolve("ylysh-temp");
+            Path other = tempDir.resolve("other-app");
+            Files.createDirectories(whitelisted);
+            Files.createDirectories(other);
+            Path expiredInWhitelist = whitelisted.resolve("old.txt");
+            Path expiredOutside = other.resolve("old.txt");
+            Files.writeString(expiredInWhitelist, "expired");
+            Files.writeString(expiredOutside, "expired");
+            FileTime old = FileTime.from(Instant.now().minus(10, ChronoUnit.DAYS));
+            Files.setLastModifiedTime(expiredInWhitelist, old);
+            Files.setLastModifiedTime(expiredOutside, old);
+
+            int deleted = task(7, List.of()).cleanExpiredFiles();
+
+            assertThat(deleted).isEqualTo(1);
+            assertThat(Files.exists(expiredInWhitelist)).isFalse();
+            assertThat(Files.exists(expiredOutside)).isTrue();
+        } finally {
+            System.setProperty("java.io.tmpdir", original);
+        }
+    }
 }

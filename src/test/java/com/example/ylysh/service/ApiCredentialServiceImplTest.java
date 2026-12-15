@@ -17,6 +17,7 @@ import java.util.Base64;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -155,5 +156,76 @@ class ApiCredentialServiceImplTest {
                 (ApiCredential credential) -> credential.getLastUsedAt() != null));
         verify(auditMapper).insert(ArgumentMatchers.argThat(
                 (ApiCredentialAudit audit) -> "RELAY".equals(audit.getAction())));
+    }
+
+    @Test
+    @DisplayName("更新：不传密钥（null/空白）时沿用原密文，版本不递增")
+    void updateWithoutSecretKeepsCipher() {
+        service.create(request(SECRET), "admin:1");
+        String cipher = stored.getSecretCipher();
+        String dek = stored.getDekCipher();
+
+        ApiCredential unchanged = service.update(1L, request(null), "admin:1");
+
+        assertThat(unchanged.getSecretCipher()).isEqualTo(cipher);
+        assertThat(unchanged.getDekCipher()).isEqualTo(dek);
+        assertThat(unchanged.getKeyVersion()).isEqualTo(1);
+        service.changeStatus(1L, ApiCredential.STATUS_ACTIVE, "admin:1");
+        assertThat(service.resolve(1L).secret()).isEqualTo(SECRET);
+
+        ApiCredentialRequest blankSecret = request(SECRET);
+        blankSecret.setSecret("   ");
+        ApiCredential stillUnchanged = service.update(1L, blankSecret, "admin:1");
+        assertThat(stillUnchanged.getSecretCipher()).isEqualTo(cipher);
+        assertThat(stillUnchanged.getKeyVersion()).isEqualTo(1);
+        verify(auditMapper, atLeastOnce()).insert(ArgumentMatchers.argThat(
+                (ApiCredentialAudit audit) -> "UPDATE".equals(audit.getAction())
+                        && audit.getDetail().contains("keyRotated=false")));
+    }
+
+    @Test
+    @DisplayName("读取元数据：凭证不存在或已删除一律拒绝")
+    void getMetaRejectsMissingOrDeleted() {
+        service.create(request(SECRET), "admin:1");
+        service.delete(1L, "admin:1");
+        assertThatThrownBy(() -> service.getMeta(1L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("不存在或已删除");
+
+        when(mapper.selectById(9L)).thenReturn(null);
+        assertThatThrownBy(() -> service.getMeta(9L))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("不存在或已删除");
+    }
+
+    @Test
+    @DisplayName("状态切换：分别写 ENABLE / DISABLE 审计并留存操作人")
+    void changeStatusWritesActionAudit() {
+        service.create(request(SECRET), "admin:1");
+
+        service.changeStatus(1L, ApiCredential.STATUS_ACTIVE, "admin:7");
+        verify(auditMapper).insert(ArgumentMatchers.argThat(
+                (ApiCredentialAudit audit) -> "ENABLE".equals(audit.getAction())
+                        && "admin:7".equals(audit.getOperator())));
+
+        service.changeStatus(1L, ApiCredential.STATUS_DISABLED, "admin:7");
+        verify(auditMapper).insert(ArgumentMatchers.argThat(
+                (ApiCredentialAudit audit) -> "DISABLE".equals(audit.getAction())
+                        && "admin:7".equals(audit.getOperator())));
+    }
+
+    @Test
+    @DisplayName("新增：provider/channel 缺省为 custom/llm，名称去首尾空白，备注空串落库")
+    void createAppliesDefaultsAndTrims() {
+        ApiCredentialRequest minimal = new ApiCredentialRequest();
+        minimal.setName("  deepseek  ");
+        minimal.setSecret(SECRET);
+
+        ApiCredential entity = service.create(minimal, "admin:1");
+
+        assertThat(entity.getName()).isEqualTo("deepseek");
+        assertThat(entity.getProvider()).isEqualTo(ApiCredential.PROVIDER_CUSTOM);
+        assertThat(entity.getChannel()).isEqualTo("llm");
+        assertThat(entity.getRemark()).isEmpty();
     }
 }
