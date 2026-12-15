@@ -462,27 +462,27 @@ security:
 
 ### 13.2 覆盖率指标（JaCoCo 0.8.12）
 
-核心 9 类聚合：**行 95.0%、分支 85.1%、指令 95.7%、方法 96.2%**（达到行 ≥ 95% / 分支 ≥ 85% 目标）。
+核心 9 类聚合：**行 92.1%、分支 81.1%、指令 92.9%、方法 94.2%**（原高风险 R-01 / R-03 已解除；聚合值因并行改动新增代码而回落，见第 14 章）。
 
 | 类 | 行 | 分支 |
 |---|---|---|
-| `KeyVaultCrypto` | 95.5% | 92.9% |
+| `KeyVaultCrypto` | 96.3% | 90.0% |
 | `CredentialSeedRunner` | 100% | 100% |
 | `CredentialHealthProbeTask` | 100% | 100% |
-| `CredentialTempCleanupTask` | 85.0% | 80.0% |
-| `ApiCredentialServiceImpl` | 96.7% | 80.7% |
-| `CredentialRelayServiceImpl` | 100% | 90.0% |
+| `CredentialTempCleanupTask` | 73.1% | 75.0% |
+| `ApiCredentialServiceImpl` | 96.7% | 80.8% |
+| `CredentialRelayServiceImpl` | 95.5% | 72.2% |
 | `CredentialAdminController` | 88.9% | — |
-| `CredentialRelayController` | 88.9% | 50.0% |
-| `KeyVaultConfiguration` | 83.3% | 100% |
+| `CredentialRelayController` | 90.0% | 57.1% |
+| `KeyVaultConfiguration` | 71.4% | 100% |
 
 详见第 14 章与[覆盖率复核报告](key-management-jacoco-review-2026-12-15.md)。
 
-### 13.2 集成测试
+### 13.3 集成测试
 
 - `KeyManagementIntegrationTest`：真实加密层 + 服务层 + 中转层 + 控制器，内存态持久化 + 本地 stub 上游，覆盖正常链路、异常场景与边界条件。
 
-### 13.3 验证用例映射
+### 13.4 验证用例映射
 
 | 用例 | 覆盖 |
 |---|---|
@@ -506,20 +506,20 @@ security:
 ### 14.1 复核概述
 
 - 方式：JaCoCo agent 插桩运行 14 个密钥管理测试类（含集成测试），解析 `target/site/jacoco/jacoco.xml`。
-- 结果：85 项测试通过，0 失败；核心类聚合行覆盖 95.0%、分支 85.1%，达到行 ≥ 95% / 分支 ≥ 85% 目标。
-- 达标线：核心类行 ≥ 95%、分支 ≥ 85%。原高风险 R-01（列表过滤）、R-03（KEK 来源选择）已补测解除；剩余差距集中在 `update` 字段空值分支与清理任务异常分支。
+- 结果：91 项测试通过，0 失败；核心类聚合行覆盖 92.1%、分支 81.1%。
+- 达标线：核心类行 ≥ 95%、分支 ≥ 85%。原高风险 R-01（列表过滤）、R-03（KEK 来源选择）已补测解除；聚合值回落源于并行改动新增的校验 / 白名单逻辑尚未同步补测，剩余差距集中在 `update` 字段空值分支、清理任务与中转层边角路径。
 
 ### 14.2 未覆盖路径与架构一致性
 
 | 区域 | 覆盖现状 | 架构设计目标 | 差距 |
 |---|---|---|---|
 | `ApiCredentialServiceImpl#list` | 4 / 4 行，4 / 4 分支（已补测） | 列表不得返回 `DELETED`，按 `channel` 过滤 | **无**：已验证排除 `DELETED`、`channel` 非空过滤、null/空白不过滤 |
-| `ApiCredentialServiceImpl#update` | 23 / 24 行，19 / 28 分支 | 未传 `secret` 不得清空密钥（6.5） | `secret` 分支已验证，其余字段空值分支缺失 |
+| `ApiCredentialServiceImpl#update` | 24 / 26 行，19 / 28 分支 | 未传 `secret` 不得清空密钥（6.5） | `secret` 分支已验证，其余字段空值分支缺失 |
 | `ApiCredentialServiceImpl#getMeta` | 1 / 1 行（已补测） | 详情不返回密文（6.3） | **无**：正常返回路径已验证 |
 | `KeyVaultConfiguration#resolveKek` | 4 / 4 行，6 / 6 分支（已补测） | KMS 优先、回退环境变量（5.1） | **无**：KMS 命中、provider 缺失、名称缺失/空白、无 KEK 均验证 |
-| `CredentialRelayServiceImpl#relay` | 19 / 19 行，14 / 16 分支 | 仅 `ACTIVE` 可解析（6.4） | `endpoint == null`、`method` 缺省分支缺失 |
-| `CredentialTempCleanupTask#cleanDirectory` | 14 / 18 行，5 / 6 分支 | 超期清理、失败降级（6.7） | `IOException` 分支缺失 |
-| `CredentialRelayController#proxy` | 8 / 9 行，1 / 2 分支 | 状态与正文透传（7.2） | `Content-Type` 分支缺失 |
+| `CredentialRelayServiceImpl#relay` | 20 / 21 行，13 / 18 分支 | 仅 `ACTIVE` 可解析（6.4） | `endpoint == null`、`method` 缺省分支缺失 |
+| `CredentialTempCleanupTask#cleanDirectory` | 14 / 18 行，5 / 6 分支 | 超期清理、失败降级（6.7） | `IOException` 分支缺失；新增 `isExpired`/`cleanRootTempFiles` 亦待补 |
+| `CredentialRelayController#proxy` | 8 / 8 行，1 / 2 分支 | 状态与正文透传（7.2） | `Content-Type` 分支缺失 |
 
 ### 14.3 高风险区域与优化建议
 

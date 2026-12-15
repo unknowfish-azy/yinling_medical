@@ -1,5 +1,8 @@
 package com.example.ylysh.service;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.example.ylysh.dto.ApiCredentialRequest;
 import com.example.ylysh.entity.ApiCredential;
 import com.example.ylysh.entity.ApiCredentialAudit;
@@ -7,12 +10,16 @@ import com.example.ylysh.mapper.ApiCredentialAuditMapper;
 import com.example.ylysh.mapper.ApiCredentialMapper;
 import com.example.ylysh.security.vault.KeyVaultCrypto;
 import com.example.ylysh.service.impl.ApiCredentialServiceImpl;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
 import java.util.Base64;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -36,6 +43,12 @@ class ApiCredentialServiceImplTest {
     private ApiCredentialAuditMapper auditMapper;
     private ApiCredentialServiceImpl service;
     private ApiCredential stored;
+
+    @BeforeAll
+    static void initTableInfo() {
+        TableInfoHelper.initTableInfo(
+                new MapperBuilderAssistant(new MybatisConfiguration(), ""), ApiCredential.class);
+    }
 
     @BeforeEach
     void setUp() {
@@ -199,6 +212,18 @@ class ApiCredentialServiceImplTest {
     }
 
     @Test
+    @DisplayName("读取元数据：凭证存在且未删除时正常返回")
+    void getMetaReturnsCredential() {
+        service.create(request(SECRET), "admin:1");
+
+        ApiCredential entity = service.getMeta(1L);
+
+        assertThat(entity.getId()).isEqualTo(1L);
+        assertThat(entity.getName()).isEqualTo("deepseek");
+        assertThat(entity.getStatus()).isEqualTo(ApiCredential.STATUS_DISABLED);
+    }
+
+    @Test
     @DisplayName("状态切换：分别写 ENABLE / DISABLE 审计并留存操作人")
     void changeStatusWritesActionAudit() {
         service.create(request(SECRET), "admin:1");
@@ -284,5 +309,33 @@ class ApiCredentialServiceImplTest {
         assertThat(service.existsAny()).isFalse();
         when(mapper.selectCount(any())).thenReturn(1L);
         assertThat(service.existsAny()).isTrue();
+    }
+
+    @Test
+    @DisplayName("列表查询：排除已删除并按渠道过滤")
+    void listExcludesDeletedAndFiltersByChannel() {
+        ArgumentCaptor<LambdaQueryWrapper<ApiCredential>> captor =
+                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        when(mapper.selectList(captor.capture())).thenReturn(List.of());
+
+        service.list("llm");
+
+        LambdaQueryWrapper<ApiCredential> wrapper = captor.getValue();
+        assertThat(wrapper.getSqlSegment()).contains("status").contains("channel");
+        assertThat(wrapper.getParamNameValuePairs().values()).contains("DELETED", "llm");
+    }
+
+    @Test
+    @DisplayName("列表查询：渠道为空或空白时不追加渠道条件")
+    void listWithoutChannelCondition() {
+        ArgumentCaptor<LambdaQueryWrapper<ApiCredential>> captor =
+                ArgumentCaptor.forClass(LambdaQueryWrapper.class);
+        when(mapper.selectList(captor.capture())).thenReturn(List.of());
+
+        service.list(null);
+        assertThat(captor.getValue().getSqlSegment()).doesNotContain("channel");
+
+        service.list("   ");
+        assertThat(captor.getValue().getSqlSegment()).doesNotContain("channel");
     }
 }
