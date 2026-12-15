@@ -2,7 +2,6 @@ package com.example.ylysh.service.multimodal;
 
 import com.example.ylysh.service.HuaweiCloudService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -52,14 +51,31 @@ public class AudioMediaExtractor implements MediaExtractor {
 
     private final HuaweiCloudService huaweiCloudService;
     private final FfmpegTool ffmpegTool;
-    private final int maxAudioMinutes;
+    private final MultimodalProperties properties;
 
     public AudioMediaExtractor(HuaweiCloudService huaweiCloudService,
                                FfmpegTool ffmpegTool,
-                               @Value("${care.multimodal.max-audio-minutes:30}") int maxAudioMinutes) {
+                               MultimodalProperties properties) {
         this.huaweiCloudService = huaweiCloudService;
         this.ffmpegTool = ffmpegTool;
-        this.maxAudioMinutes = maxAudioMinutes > 0 ? maxAudioMinutes : 30;
+        this.properties = properties;
+    }
+
+    /** 测试用：直接给定分钟上限，等价于对应配置 */
+    AudioMediaExtractor(HuaweiCloudService huaweiCloudService, FfmpegTool ffmpegTool,
+                        int maxAudioMinutes) {
+        this(huaweiCloudService, ffmpegTool, propertiesOf(maxAudioMinutes));
+    }
+
+    private static MultimodalProperties propertiesOf(int maxAudioMinutes) {
+        MultimodalProperties properties = new MultimodalProperties();
+        properties.getAudio().setMaxAudioMinutes(maxAudioMinutes);
+        return properties;
+    }
+
+    private int maxAudioMinutes() {
+        int value = properties.getAudio().getMaxAudioMinutes();
+        return value > 0 ? value : 30;
     }
 
     @Override
@@ -103,7 +119,7 @@ public class AudioMediaExtractor implements MediaExtractor {
 
         double duration = probeSeconds(file);
         Integer durationSeconds = duration > 0 ? (int) Math.round(duration) : null;
-        double maxSeconds = maxAudioMinutes * 60.0;
+        double maxSeconds = maxAudioMinutes() * 60.0;
         boolean truncated = duration > maxSeconds;
 
         if (!huaweiCloudService.isConfigured()) {
@@ -214,7 +230,7 @@ public class AudioMediaExtractor implements MediaExtractor {
             }
             if (truncated) {
                 return MediaExtractResult.degraded(results,
-                        "音频超过 " + maxAudioMinutes + " 分钟，仅抽取前 " + maxAudioMinutes + " 分钟内容",
+                        "音频超过 " + maxAudioMinutes() + " 分钟，仅抽取前 " + maxAudioMinutes() + " 分钟内容",
                         EXTRACTOR, durationSeconds, true);
             }
             return MediaExtractResult.success(results, EXTRACTOR, durationSeconds, false);

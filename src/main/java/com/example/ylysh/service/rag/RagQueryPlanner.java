@@ -45,7 +45,7 @@ public class RagQueryPlanner {
 
     private final LlmClientService llmClient;
     private final CareKnowledgeService knowledge;
-    private final boolean llmPlan;
+    private final RagAgenticProperties properties;
     private final boolean disabled;
 
     @Value("${care.rag.agentic.enabled:true}")
@@ -61,11 +61,16 @@ public class RagQueryPlanner {
 
     @Autowired
     public RagQueryPlanner(LlmClientService llmClient, CareKnowledgeService knowledge,
-                           @Value("${care.rag.agentic.llm-plan:true}") boolean llmPlan) {
+                           RagAgenticProperties properties) {
         this.llmClient = llmClient;
         this.knowledge = knowledge;
-        this.llmPlan = llmPlan;
+        this.properties = properties;
         this.disabled = false;
+    }
+
+    /** 测试用：直接给定是否启用模型规划 */
+    RagQueryPlanner(LlmClientService llmClient, CareKnowledgeService knowledge, boolean llmPlan) {
+        this(llmClient, knowledge, propertiesOf(llmPlan));
     }
 
     /** 测试用：默认开启模型规划 */
@@ -76,8 +81,18 @@ public class RagQueryPlanner {
     private RagQueryPlanner() {
         this.llmClient = null;
         this.knowledge = null;
-        this.llmPlan = false;
+        this.properties = propertiesOf(false);
         this.disabled = true;
+    }
+
+    private static RagAgenticProperties propertiesOf(boolean llmPlan) {
+        RagAgenticProperties properties = new RagAgenticProperties();
+        properties.setLlmPlan(llmPlan);
+        return properties;
+    }
+
+    private boolean llmPlan() {
+        return properties.isLlmPlan();
     }
 
     /** 关闭态：永远检索原问题，行为与升级前一致 */
@@ -107,7 +122,7 @@ public class RagQueryPlanner {
         if (greeting && !lexiconHit) {
             return new Plan(false, "寒暄/致谢，无需检索知识库", List.of(), hints, "rule", intent);
         }
-        if (!llmPlan || !modelAvailable()) {
+        if (!llmPlan() || !modelAvailable()) {
             return rulePlan(query, ruleRetrieve, "规则判断：", hints, intent);
         }
         try {

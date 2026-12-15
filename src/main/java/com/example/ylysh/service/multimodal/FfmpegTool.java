@@ -1,7 +1,6 @@
 package com.example.ylysh.service.multimodal;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -39,30 +38,50 @@ public class FfmpegTool {
     /** 错误信息里保留的进程输出上限，够定位问题又不至于把日志撑爆 */
     private static final int LOG_TAIL_CHARS = 500;
 
-    private final String ffmpegPath;
-    private final String ffprobePath;
-    private final int timeoutSeconds;
+    private final MultimodalProperties properties;
 
     /** 探测结果缓存：进程可用性不会在运行期突变，没必要每次调用都 fork 一次 */
     private volatile Boolean ffmpegAvailable;
     private volatile Boolean ffprobeAvailable;
 
-    public FfmpegTool(@Value("${care.multimodal.ffmpeg-path:ffmpeg}") String ffmpegPath,
-                      @Value("${care.multimodal.ffprobe-path:ffprobe}") String ffprobePath,
-                      @Value("${care.multimodal.process-timeout-seconds:60}") int timeoutSeconds) {
-        this.ffmpegPath = normalize(ffmpegPath, "ffmpeg");
-        this.ffprobePath = normalize(ffprobePath, "ffprobe");
-        this.timeoutSeconds = Math.max(5, timeoutSeconds);
+    public FfmpegTool(MultimodalProperties properties) {
+        this.properties = properties;
+    }
+
+    /** 测试用：直接给定路径与超时，等价于对应配置 */
+    FfmpegTool(String ffmpegPath, String ffprobePath, int timeoutSeconds) {
+        this(propertiesOf(ffmpegPath, ffprobePath, timeoutSeconds));
+    }
+
+    private static MultimodalProperties propertiesOf(String ffmpegPath, String ffprobePath,
+                                                     int timeoutSeconds) {
+        MultimodalProperties properties = new MultimodalProperties();
+        properties.getFfmpeg().setFfmpegPath(ffmpegPath);
+        properties.getFfmpeg().setFfprobePath(ffprobePath);
+        properties.getFfmpeg().setProcessTimeoutSeconds(timeoutSeconds);
+        return properties;
+    }
+
+    private String ffmpegPath() {
+        return normalize(properties.getFfmpeg().getFfmpegPath(), "ffmpeg");
+    }
+
+    private String ffprobePath() {
+        return normalize(properties.getFfmpeg().getFfprobePath(), "ffprobe");
+    }
+
+    private int timeoutSeconds() {
+        return Math.max(5, properties.getFfmpeg().getProcessTimeoutSeconds());
     }
 
     /** ffmpeg 是否可用；未安装时调用方应把视频降级为不可解析 */
     public boolean available() {
         Boolean cached = ffmpegAvailable;
         if (cached == null) {
-            cached = probe(ffmpegPath, "-version");
+            cached = probe(ffmpegPath(), "-version");
             ffmpegAvailable = cached;
             if (!cached) {
-                log.warn("未检测到可用的 ffmpeg（{}），视频抽帧与音轨抽取将不可用", ffmpegPath);
+                log.warn("未检测到可用的 ffmpeg（{}），视频抽帧与音轨抽取将不可用", ffmpegPath());
             }
         }
         return cached;
@@ -72,7 +91,7 @@ public class FfmpegTool {
     public boolean probeAvailable() {
         Boolean cached = ffprobeAvailable;
         if (cached == null) {
-            cached = probe(ffprobePath, "-version");
+            cached = probe(ffprobePath(), "-version");
             ffprobeAvailable = cached;
         }
         return cached;
@@ -90,7 +109,7 @@ public class FfmpegTool {
         if (!probeAvailable()) {
             return -1;
         }
-        List<String> command = List.of(ffprobePath, "-v", "error",
+        List<String> command = List.of(ffprobePath(), "-v", "error",
                 "-show_entries", "format=duration", "-of", "csv=p=0",
                 file.toAbsolutePath().toString());
         String output = run(command, PROBE_TIMEOUT_SECONDS + timeoutSeconds(), "时长探测");
@@ -128,13 +147,13 @@ public class FfmpegTool {
             throw new MediaProcessException("创建抽帧目录失败：" + outputDir, e);
         }
         Path pattern = outputDir.resolve("frame_%04d.jpg");
-        List<String> command = List.of(ffmpegPath, "-y", "-v", "error",
+        List<String> command = List.of(ffmpegPath(), "-y", "-v", "error",
                 "-i", video.toAbsolutePath().toString(),
                 "-vf", "fps=1/" + interval,
                 "-frames:v", String.valueOf(limit),
                 "-q:v", "3",
                 pattern.toAbsolutePath().toString());
-        run(command, timeoutSeconds, "视频抽帧");
+        run(command, timeoutSeconds(), "视频抽帧");
         return listSorted(outputDir, "frame_", ".jpg");
     }
 
@@ -159,12 +178,12 @@ public class FfmpegTool {
         } catch (IOException e) {
             throw new MediaProcessException("创建音轨输出目录失败：" + wavOutput, e);
         }
-        List<String> command = List.of(ffmpegPath, "-y", "-v", "error",
+        List<String> command = List.of(ffmpegPath(), "-y", "-v", "error",
                 "-i", source.toAbsolutePath().toString(),
                 "-vn", "-ac", "1", "-ar", "16000",
                 "-f", "wav",
                 wavOutput.toAbsolutePath().toString());
-        run(command, timeoutSeconds, "音轨抽取");
+        run(command, timeoutSeconds(), "音轨抽取");
         if (!Files.isReadable(wavOutput) || sizeOf(wavOutput) == 0) {
             throw new MediaProcessException("未抽取到音轨：源文件可能没有音频流");
         }
@@ -191,12 +210,12 @@ public class FfmpegTool {
             throw new MediaProcessException("创建切段目录失败：" + outputDir, e);
         }
         Path pattern = outputDir.resolve("segment_%04d.wav");
-        List<String> command = List.of(ffmpegPath, "-y", "-v", "error",
+        List<String> command = List.of(ffmpegPath(), "-y", "-v", "error",
                 "-i", wav.toAbsolutePath().toString(),
                 "-f", "segment", "-segment_time", String.valueOf(segment),
                 "-c", "copy",
                 pattern.toAbsolutePath().toString());
-        run(command, timeoutSeconds, "音频切段");
+        run(command, timeoutSeconds(), "音频切段");
         return listSorted(outputDir, "segment_", ".wav");
     }
 
@@ -301,9 +320,7 @@ public class FfmpegTool {
         }
     }
 
-    private int timeoutSeconds() {
-        return timeoutSeconds;
-    }
+
 
     private static String abbreviate(String text, int max) {
         if (text == null) {

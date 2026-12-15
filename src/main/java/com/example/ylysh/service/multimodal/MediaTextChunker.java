@@ -1,7 +1,6 @@
 package com.example.ylysh.service.multimodal;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -21,14 +20,32 @@ import java.util.List;
 @Component
 public class MediaTextChunker {
 
-    private final int chunkChars;
-    private final int overlapChars;
+    private final MultimodalProperties properties;
 
-    public MediaTextChunker(@Value("${care.multimodal.chunk-chars:400}") int chunkChars,
-                            @Value("${care.multimodal.chunk-overlap-chars:60}") int overlapChars) {
-        this.chunkChars = chunkChars > 0 ? chunkChars : 400;
-        // 重叠必须小于窗口，否则窗口会原地打转；这里直接夹到窗口的一半以内
-        this.overlapChars = Math.max(0, Math.min(overlapChars, this.chunkChars / 2));
+    public MediaTextChunker(MultimodalProperties properties) {
+        this.properties = properties;
+    }
+
+    /** 测试用：直接给定窗口参数，等价于对应配置 */
+    MediaTextChunker(int chunkChars, int overlapChars) {
+        this(propertiesOf(chunkChars, overlapChars));
+    }
+
+    private static MultimodalProperties propertiesOf(int chunkChars, int overlapChars) {
+        MultimodalProperties properties = new MultimodalProperties();
+        properties.getChunk().setChunkChars(chunkChars);
+        properties.getChunk().setChunkOverlapChars(overlapChars);
+        return properties;
+    }
+
+    private int chunkChars() {
+        int value = properties.getChunk().getChunkChars();
+        return value > 0 ? value : 400;
+    }
+
+    /** 重叠必须小于窗口，否则窗口会原地打转；这里直接夹到窗口的一半以内 */
+    private int overlapChars() {
+        return Math.max(0, Math.min(properties.getChunk().getChunkOverlapChars(), chunkChars() / 2));
     }
 
     /**
@@ -51,7 +68,7 @@ public class MediaTextChunker {
             String text = segment.text();
             int start = 0;
             while (start < text.length()) {
-                int end = Math.min(start + chunkChars, text.length());
+                int end = Math.min(start + chunkChars(), text.length());
                 String piece = text.substring(start, end).trim();
                 if (!piece.isEmpty()) {
                     chunks.add(MediaChunk.of(keyOf(source, ordinal), source.assetId(), source.fileName(),
@@ -62,7 +79,7 @@ public class MediaTextChunker {
                     break;
                 }
                 // 下一窗回退 overlapChars；回退后必须前进，否则会无限循环
-                int next = end - overlapChars;
+                int next = end - overlapChars();
                 start = next > start ? next : end;
             }
         }

@@ -1,6 +1,7 @@
 package com.example.ylysh.service.rag;
 
 import com.example.ylysh.service.LlmClientService;
+import com.example.ylysh.service.knowledge.KnowledgeProperties;
 import com.example.ylysh.service.knowledge.graph.GraphRetriever;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -33,8 +34,8 @@ public class RagRetrievalValidator {
     private static final double BORDERLINE_LOW = 0.3;
 
     private final LlmClientService llmClient;
-    private final boolean llmValidate;
-    private final double semanticMin;
+    private final RagAgenticProperties agenticProperties;
+    private final KnowledgeProperties knowledgeProperties;
     private final boolean disabled;
 
     @Value("${care.rag.agentic.enabled:true}")
@@ -50,24 +51,45 @@ public class RagRetrievalValidator {
 
     @Autowired
     public RagRetrievalValidator(LlmClientService llmClient,
-                                 @Value("${care.rag.agentic.llm-validate:true}") boolean llmValidate,
-                                 @Value("${care.knowledge.semantic-min:0.35}") double semanticMin) {
+                                 RagAgenticProperties agenticProperties,
+                                 KnowledgeProperties knowledgeProperties) {
         this.llmClient = llmClient;
-        this.llmValidate = llmValidate;
-        this.semanticMin = semanticMin > 0 ? semanticMin : 0.35;
+        this.agenticProperties = agenticProperties;
+        this.knowledgeProperties = knowledgeProperties;
         this.disabled = false;
     }
 
-    /** 测试用：默认开启模型复核，语义阈值取默认值 */
+    /** 测试用：直接给定是否启用模型复核 */
     RagRetrievalValidator(LlmClientService llmClient, boolean llmValidate) {
-        this(llmClient, llmValidate, 0.35);
+        this(llmClient, propertiesOf(llmValidate), knowledgePropertiesOf(0.35));
     }
 
     private RagRetrievalValidator() {
         this.llmClient = null;
-        this.llmValidate = false;
-        this.semanticMin = 0.35;
+        this.agenticProperties = propertiesOf(false);
+        this.knowledgeProperties = knowledgePropertiesOf(0.35);
         this.disabled = true;
+    }
+
+    private static RagAgenticProperties propertiesOf(boolean llmValidate) {
+        RagAgenticProperties properties = new RagAgenticProperties();
+        properties.setLlmValidate(llmValidate);
+        return properties;
+    }
+
+    private static KnowledgeProperties knowledgePropertiesOf(double semanticMin) {
+        KnowledgeProperties properties = new KnowledgeProperties();
+        properties.setSemanticMin(semanticMin);
+        return properties;
+    }
+
+    private boolean llmValidate() {
+        return agenticProperties.isLlmValidate();
+    }
+
+    private double semanticMin() {
+        double value = knowledgeProperties.getSemanticMin();
+        return value > 0 ? value : 0.35;
     }
 
     /** 关闭态：永远采纳，不判跳过、不改写 */
@@ -122,7 +144,7 @@ public class RagRetrievalValidator {
         String reasonCode = resolveReasonCode(action, relevance, coverage, safeHits, lowCoverage);
         String decisionReason = resolveDecisionReason(action, safeHits);
 
-        boolean borderline = llmValidate && llmAvailable()
+        boolean borderline = llmValidate() && llmAvailable()
                 && ((action == Action.ACCEPT && relevance < HIGH_CONFIDENCE)
                 || (action == Action.INSUFFICIENT && candidate != null && !lowCoverage));
         if (borderline) {
@@ -242,7 +264,7 @@ public class RagRetrievalValidator {
             if (semantic > 1) {
                 semantic = semantic / 100.0;
             }
-            if (semantic >= semanticMin) {
+            if (semantic >= semanticMin()) {
                 best = Math.max(best, semantic);
             }
             double score = number(hit.get("score"));

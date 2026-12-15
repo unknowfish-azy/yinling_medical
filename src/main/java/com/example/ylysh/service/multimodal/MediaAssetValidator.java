@@ -1,7 +1,6 @@
 package com.example.ylysh.service.multimodal;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -37,29 +36,52 @@ public class MediaAssetValidator {
     private static final long MIB = 1024L * 1024L;
 
     private final FfmpegTool ffmpegTool;
-    private final long maxImageBytes;
-    private final long maxAudioBytes;
-    private final long maxVideoBytes;
+    private final MultimodalProperties properties;
 
-    public MediaAssetValidator(FfmpegTool ffmpegTool,
-                               @Value("${care.multimodal.max-image-bytes:20971520}") long maxImageBytes,
-                               @Value("${care.multimodal.max-audio-bytes:52428800}") long maxAudioBytes,
-                               @Value("${care.multimodal.max-video-bytes:209715200}") long maxVideoBytes) {
+    public MediaAssetValidator(FfmpegTool ffmpegTool, MultimodalProperties properties) {
         this.ffmpegTool = ffmpegTool;
-        this.maxImageBytes = maxImageBytes > 0 ? maxImageBytes : 20 * MIB;
-        this.maxAudioBytes = maxAudioBytes > 0 ? maxAudioBytes : 50 * MIB;
-        this.maxVideoBytes = maxVideoBytes > 0 ? maxVideoBytes : 200 * MIB;
+        this.properties = properties;
+    }
+
+    /** 测试用：直接给定体积上限，等价于对应配置 */
+    MediaAssetValidator(FfmpegTool ffmpegTool, long maxImageBytes, long maxAudioBytes,
+                        long maxVideoBytes) {
+        this(ffmpegTool, propertiesOf(maxImageBytes, maxAudioBytes, maxVideoBytes));
+    }
+
+    private static MultimodalProperties propertiesOf(long maxImageBytes, long maxAudioBytes,
+                                                     long maxVideoBytes) {
+        MultimodalProperties properties = new MultimodalProperties();
+        properties.getLimits().setMaxImageBytes(maxImageBytes);
+        properties.getLimits().setMaxAudioBytes(maxAudioBytes);
+        properties.getLimits().setMaxVideoBytes(maxVideoBytes);
+        return properties;
+    }
+
+    private long maxImageBytes() {
+        long value = properties.getLimits().getMaxImageBytes();
+        return value > 0 ? value : 20 * MIB;
+    }
+
+    private long maxAudioBytes() {
+        long value = properties.getLimits().getMaxAudioBytes();
+        return value > 0 ? value : 50 * MIB;
+    }
+
+    private long maxVideoBytes() {
+        long value = properties.getLimits().getMaxVideoBytes();
+        return value > 0 ? value : 200 * MIB;
     }
 
     /** 按媒体类型取体积上限（字节） */
     public long maxBytesOf(MediaKind kind) {
         if (kind == null) {
-            return maxImageBytes;
+            return maxImageBytes();
         }
         return switch (kind) {
-            case IMAGE -> maxImageBytes;
-            case AUDIO -> maxAudioBytes;
-            case VIDEO -> maxVideoBytes;
+            case IMAGE -> maxImageBytes();
+            case AUDIO -> maxAudioBytes();
+            case VIDEO -> maxVideoBytes();
         };
     }
 

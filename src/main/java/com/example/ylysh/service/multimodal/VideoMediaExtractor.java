@@ -2,7 +2,6 @@ package com.example.ylysh.service.multimodal;
 
 import com.example.ylysh.service.HuaweiOcrService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -40,19 +39,41 @@ public class VideoMediaExtractor implements MediaExtractor {
     private final FfmpegTool ffmpegTool;
     private final HuaweiOcrService huaweiOcrService;
     private final AudioMediaExtractor audioMediaExtractor;
-    private final int frameIntervalSeconds;
-    private final int maxFrames;
+    private final MultimodalProperties properties;
 
     public VideoMediaExtractor(FfmpegTool ffmpegTool,
                                HuaweiOcrService huaweiOcrService,
                                AudioMediaExtractor audioMediaExtractor,
-                               @Value("${care.multimodal.video-frame-interval-seconds:5}") int frameIntervalSeconds,
-                               @Value("${care.multimodal.video-max-frames:24}") int maxFrames) {
+                               MultimodalProperties properties) {
         this.ffmpegTool = ffmpegTool;
         this.huaweiOcrService = huaweiOcrService;
         this.audioMediaExtractor = audioMediaExtractor;
-        this.frameIntervalSeconds = frameIntervalSeconds > 0 ? frameIntervalSeconds : 5;
-        this.maxFrames = maxFrames > 0 ? maxFrames : 24;
+        this.properties = properties;
+    }
+
+    /** 测试用：直接给定抽帧参数，等价于对应配置 */
+    VideoMediaExtractor(FfmpegTool ffmpegTool, HuaweiOcrService huaweiOcrService,
+                        AudioMediaExtractor audioMediaExtractor,
+                        int frameIntervalSeconds, int maxFrames) {
+        this(ffmpegTool, huaweiOcrService, audioMediaExtractor,
+                propertiesOf(frameIntervalSeconds, maxFrames));
+    }
+
+    private static MultimodalProperties propertiesOf(int frameIntervalSeconds, int maxFrames) {
+        MultimodalProperties properties = new MultimodalProperties();
+        properties.getVideo().setVideoFrameIntervalSeconds(frameIntervalSeconds);
+        properties.getVideo().setVideoMaxFrames(maxFrames);
+        return properties;
+    }
+
+    private int frameIntervalSeconds() {
+        int value = properties.getVideo().getVideoFrameIntervalSeconds();
+        return value > 0 ? value : 5;
+    }
+
+    private int maxFrames() {
+        int value = properties.getVideo().getVideoMaxFrames();
+        return value > 0 ? value : 24;
     }
 
     @Override
@@ -110,7 +131,7 @@ public class VideoMediaExtractor implements MediaExtractor {
         }
         if (truncated) {
             return MediaExtractResult.degraded(segments,
-                    "视频较长，仅抽取前 " + maxFrames + " 帧画面（每 " + frameIntervalSeconds + " 秒一帧）",
+                    "视频较长，仅抽取前 " + maxFrames() + " 帧画面（每 " + frameIntervalSeconds() + " 秒一帧）",
                     EXTRACTOR, durationSeconds, true);
         }
         return MediaExtractResult.success(segments, EXTRACTOR, durationSeconds, false);
@@ -126,7 +147,7 @@ public class VideoMediaExtractor implements MediaExtractor {
         List<Path> frames;
         try {
             frames = ffmpegTool.extractFrames(file, workDir.resolve("frames"),
-                    frameIntervalSeconds, maxFrames);
+                    frameIntervalSeconds(), maxFrames());
         } catch (Exception e) {
             notes.add("视频抽帧失败：" + MediaFiles.abbreviate(MediaFiles.reason(e), 120));
             return false;
@@ -136,14 +157,14 @@ public class VideoMediaExtractor implements MediaExtractor {
             return false;
         }
         // 帧数触顶且视频本身更长，说明后面的画面没抽到，必须如实标记截断
-        boolean truncated = frames.size() >= maxFrames
-                && duration > (double) maxFrames * frameIntervalSeconds;
+        boolean truncated = frames.size() >= maxFrames()
+                && duration > (double) maxFrames() * frameIntervalSeconds();
 
         int index = segments.size();
         int failureCount = 0;
         String firstFailure = "";
         for (int i = 0; i < frames.size(); i++) {
-            double at = (double) i * frameIntervalSeconds;
+            double at = (double) i * frameIntervalSeconds();
             try {
                 String text = recognizeFrame(frames.get(i));
                 if (!text.isEmpty()) {

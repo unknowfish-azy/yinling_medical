@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -42,19 +41,34 @@ public class AgentReasoningVerifier {
 
     private final ModelCaller caller;
     private final ObjectMapper objectMapper;
-    private final boolean enabled;
+    private final AgentReasoningProperties properties;
 
     @Autowired
     public AgentReasoningVerifier(LlmClientService llmClient, ObjectMapper objectMapper,
-                                  @Value("${care.agent.reasoning.verify-enabled:true}") boolean enabled) {
+                                  AgentReasoningProperties properties) {
         this(messages -> llmClient.chat(messages, List.of(), 0.0, true).content(),
-                objectMapper, enabled);
+                objectMapper, properties);
     }
 
     AgentReasoningVerifier(ModelCaller caller, ObjectMapper objectMapper, boolean enabled) {
+        this(caller, objectMapper, propertiesOf(enabled));
+    }
+
+    private AgentReasoningVerifier(ModelCaller caller, ObjectMapper objectMapper,
+                                   AgentReasoningProperties properties) {
         this.caller = caller;
         this.objectMapper = objectMapper;
-        this.enabled = enabled;
+        this.properties = properties;
+    }
+
+    private static AgentReasoningProperties propertiesOf(boolean enabled) {
+        AgentReasoningProperties properties = new AgentReasoningProperties();
+        properties.setVerifyEnabled(enabled);
+        return properties;
+    }
+
+    private boolean enabled() {
+        return properties.isVerifyEnabled();
     }
 
     /**
@@ -83,7 +97,7 @@ public class AgentReasoningVerifier {
      */
     public Verdict verify(String question, List<Map<String, Object>> results, String draft,
                           GroundingGuard.Check factCheck, AgentRole.Role role) {
-        if (!enabled || caller == null || draft == null || draft.isBlank()
+        if (!enabled() || caller == null || draft == null || draft.isBlank()
                 || results == null || results.isEmpty()) {
             return Verdict.skip();
         }

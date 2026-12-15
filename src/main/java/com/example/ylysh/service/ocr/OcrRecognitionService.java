@@ -7,7 +7,6 @@ import com.example.ylysh.mapper.OcrFieldConfirmationMapper;
 import com.example.ylysh.mapper.OcrRecognitionMapper;
 import com.example.ylysh.service.AuditLogService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,23 +53,43 @@ public class OcrRecognitionService {
     private final DrugStandardizationService standardizationService;
     private final AuditLogService auditLogService;
 
-    /** 置信度达到该值视为无需强复核，但仍需用户显式提交确认 */
-    private final double autoAcceptConfidence;
-    /** 低于该值的字段必须人工确认 */
-    private final double reviewConfidence;
+    private final OcrProperties properties;
 
     public OcrRecognitionService(OcrRecognitionMapper recognitionMapper,
                                  OcrFieldConfirmationMapper fieldMapper,
                                  DrugStandardizationService standardizationService,
                                  AuditLogService auditLogService,
-                                 @Value("${care.ocr.confidence.auto-accept:0.90}") double autoAcceptConfidence,
-                                 @Value("${care.ocr.confidence.review:0.75}") double reviewConfidence) {
+                                 OcrProperties properties) {
         this.recognitionMapper = recognitionMapper;
         this.fieldMapper = fieldMapper;
         this.standardizationService = standardizationService;
         this.auditLogService = auditLogService;
-        this.reviewConfidence = clamp(reviewConfidence, 0D, 1D, 0.75D);
-        this.autoAcceptConfidence = clamp(autoAcceptConfidence, this.reviewConfidence, 1D, 0.90D);
+        this.properties = properties;
+    }
+
+    /** 测试用：直接给定阈值，等价于对应配置 */
+    OcrRecognitionService(OcrRecognitionMapper recognitionMapper,
+                          OcrFieldConfirmationMapper fieldMapper,
+                          DrugStandardizationService standardizationService,
+                          AuditLogService auditLogService,
+                          double autoAcceptConfidence, double reviewConfidence) {
+        this(recognitionMapper, fieldMapper, standardizationService, auditLogService,
+                propertiesOf(autoAcceptConfidence, reviewConfidence));
+    }
+
+    private static OcrProperties propertiesOf(double autoAcceptConfidence, double reviewConfidence) {
+        OcrProperties properties = new OcrProperties();
+        properties.getConfidence().setAutoAccept(autoAcceptConfidence);
+        properties.getConfidence().setReview(reviewConfidence);
+        return properties;
+    }
+
+    private double reviewConfidence() {
+        return clamp(properties.getConfidence().getReview(), 0D, 1D, 0.75D);
+    }
+
+    private double autoAcceptConfidence() {
+        return clamp(properties.getConfidence().getAutoAccept(), reviewConfidence(), 1D, 0.90D);
     }
 
     /** 落库一次识别任务及字段确认明细 */
@@ -211,7 +230,7 @@ public class OcrRecognitionService {
         row.setRegionWidth(field.width());
         row.setRegionHeight(field.height());
 
-        boolean highConfidence = field.confidence() >= autoAcceptConfidence;
+        boolean highConfidence = field.confidence() >= autoAcceptConfidence();
         row.setStatus(highConfidence
                 ? OcrFieldConfirmation.STATUS_AUTO_ACCEPTED
                 : OcrFieldConfirmation.STATUS_PENDING);

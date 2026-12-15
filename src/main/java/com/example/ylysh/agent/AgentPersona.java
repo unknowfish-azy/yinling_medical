@@ -1,6 +1,5 @@
 package com.example.ylysh.agent;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -32,38 +31,47 @@ public class AgentPersona {
     /** 唤醒词数量上限：太多会让设备端匹配变慢，也增加误唤醒 */
     private static final int MAX_WAKE_WORDS = 8;
 
-    private final String name;
-    private final String avatar;
-    private final String voice;
-    private final String greetingTemplate;
-    private final List<String> wakeWords;
+    private final AgentPersonaProperties properties;
 
-    public AgentPersona(@Value("${care.agent.persona.name:" + DEFAULT_NAME + "}") String name,
-                        @Value("${care.agent.persona.avatar:" + DEFAULT_AVATAR + "}") String avatar,
-                        @Value("${care.agent.persona.voice:" + DEFAULT_VOICE + "}") String voice,
-                        @Value("${care.agent.persona.greeting:}") String greeting,
-                        @Value("${care.agent.persona.wake-words:小犀,灵犀,守护,小灵}") String wakeWords) {
-        this.name = clean(name, DEFAULT_NAME);
-        this.avatar = clean(avatar, DEFAULT_AVATAR);
-        this.voice = clean(voice, DEFAULT_VOICE);
-        this.greetingTemplate = greeting == null ? "" : greeting.trim();
-        this.wakeWords = parseWakeWords(wakeWords);
+    public AgentPersona(AgentPersonaProperties properties) {
+        this.properties = properties;
+    }
+
+    /** 测试用：直接给定形象参数，等价于对应配置 */
+    AgentPersona(String name, String avatar, String voice, String greeting, String wakeWords) {
+        this(propertiesOf(name, avatar, voice, greeting, wakeWords));
+    }
+
+    private static AgentPersonaProperties propertiesOf(String name, String avatar, String voice,
+                                                       String greeting, String wakeWords) {
+        AgentPersonaProperties properties = new AgentPersonaProperties();
+        properties.setName(name);
+        properties.setAvatar(avatar);
+        properties.setVoice(voice);
+        properties.setGreeting(greeting);
+        properties.setWakeWords(wakeWords);
+        return properties;
     }
 
     public String name() {
-        return name;
+        return clean(properties.getName(), DEFAULT_NAME);
     }
 
     public String avatar() {
-        return avatar;
+        return clean(properties.getAvatar(), DEFAULT_AVATAR);
     }
 
     public String voice() {
-        return voice;
+        return clean(properties.getVoice(), DEFAULT_VOICE);
     }
 
     public List<String> wakeWords() {
-        return wakeWords;
+        return parseWakeWords(properties.getWakeWords());
+    }
+
+    private String greetingTemplate() {
+        String greeting = properties.getGreeting();
+        return greeting == null ? "" : greeting.trim();
     }
 
     /**
@@ -72,22 +80,23 @@ public class AgentPersona {
      */
     public String greeting(String elderName) {
         String elder = clean(elderName, "当前老人");
-        if (!greetingTemplate.isEmpty()) {
-            return greetingTemplate.replace("{name}", name).replace("{elder}", elder);
+        String template = greetingTemplate();
+        if (!template.isEmpty()) {
+            return template.replace("{name}", name()).replace("{elder}", elder);
         }
-        return "您好，我是" + name + "，您的照护决策智能体。当前关注「" + elder
+        return "您好，我是" + name() + "，您的照护决策智能体。当前关注「" + elder
                 + "」，用药、风险预警、位置轨迹、社区工单都可以问我，每次回答都会附上依据。";
     }
 
     /** 给前端与设备端的统一描述，字段名与前端约定一致 */
     public Map<String, Object> describe() {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("name", name);
-        data.put("avatar", avatar);
-        data.put("voice", voice);
-        data.put("wakeWords", wakeWords);
+        data.put("name", name());
+        data.put("avatar", avatar());
+        data.put("voice", voice());
+        data.put("wakeWords", wakeWords());
         // 返回模板而不是渲染结果：老人姓名由前端按当前关注对象填入
-        data.put("greeting", greetingTemplate);
+        data.put("greeting", greetingTemplate());
         data.put("note", "形象名称、音色与唤醒词均可通过 care.agent.persona.* 配置；"
                 + "唤醒词为文本层识别，作用在语音识别结果上");
         return data;
