@@ -31,8 +31,19 @@ spring:
   cloud:
     nacos:
       config:
-        # 生产环境未接入 Nacos：关闭自动配置，不创建 NacosConfigManager、不发起连接
-        enabled: false
+        # 生产默认关闭：不创建 NacosConfigManager、不发起连接，行为与接入前完全一致。
+        # 启用方式（阶段 3）：NACOS_ENABLED=true，并由部署清单注入
+        # --spring.config.import=optional:nacos:<dataId>。
+        # 不能只靠本 profile 声明 spring.config.import：ConfigData 的 profile 阶段解析
+        # 早于本 profile 加载，必须用命令行参数显式开启（见台账 §4.1 实测结论）。
+        enabled: ${NACOS_ENABLED:false}
+        server-addr: ${NACOS_SERVER_ADDR:}
+        # 命名空间 id：prod 环境使用独立 namespace（见阶段 3 治理方案 §3）
+        namespace: ${NACOS_NAMESPACE:}
+        group: ${NACOS_GROUP:DEFAULT_GROUP}
+        # 应用账号仅只读；写操作由运维账号执行
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
 
 logging:
   file:

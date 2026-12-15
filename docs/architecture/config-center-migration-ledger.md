@@ -3,7 +3,7 @@
 - 版本：V1.0
 - 日期：2026-12-14
 - 分支：`poc/config-center`
-- 关联文档：[成本评估](config-center-integration-cost-assessment.md)、[阶段 0 POC 报告](config-center-poc-report.md)、[端到端与优先级验证报告](config-center-e2e-verification-report.md)、[阶段 2 动态刷新验证报告](config-center-dynamic-refresh-verification-report.md)
+- 关联文档：[成本评估](config-center-integration-cost-assessment.md)、[阶段 0 POC 报告](config-center-poc-report.md)、[端到端与优先级验证报告](config-center-e2e-verification-report.md)、[阶段 2 动态刷新验证报告](config-center-dynamic-refresh-verification-report.md)、[阶段 2 总结报告](config-center-stage2-summary-report.md)、[阶段 3 治理方案](config-center-stage3-governance-plan.md)
 
 ## 1. 迁移原则
 
@@ -128,7 +128,7 @@
 | 阶段 1 | ConfigMap 瘦身 | 部分完成，见 §5 |
 | 阶段 1 收尾 | P2 剩余静态项评估 | 建议保持本地，不迁 |
 | 阶段 2 | 动态刷新改造（`@Value` 字段热更注册器 + `ConfigChangeEvent` 事件机制） | **已完成**（实现 + 单测/集成/压测，见 §4.1） |
-| 阶段 3 | Nacos 生产实例、namespace 隔离、监控告警、回滚预案 | 未开始 |
+| 阶段 3 | Nacos 生产实例、namespace 隔离、监控告警、回滚预案 | **进行中**（治理方案 + 治理脚本 + 告警规则已交付，见 §4.3） |
 
 合计已迁移 **69 项**（P1 47 + P2 22）。
 
@@ -175,6 +175,17 @@ profile 阶段解析，该阶段先于 `application-dev.yml` 加载，因此不�
 | 2026-12-19 | 监控告警与配置变更审计接入 |
 | 2026-12-23 | 灰度切流演练（dev → prod namespace 只读验证） |
 | 2026-12-30 | 回滚预案演练与阶段 3 验收 |
+
+### 4.3 阶段 3 交付明细（生产治理）
+
+| 交付物 | 路径 | 说明 |
+| --- | --- | --- |
+| 治理方案 | `docs/architecture/config-center-stage3-governance-plan.md` | 生产实例交付要求、namespace 规划（dev/poc/eval/prod）、RBAC 账号权限、监控告警、变更审计、灰度切流、回滚预案 |
+| 治理脚本 | `deploy/nacos/nacos-governance.ps1` | `init`（namespace/账号/权限，幂等）、`publish`（发布前自动快照 + 读回校验）、`snapshot`、`audit`（变更历史）、`rollback`（按快照文件回滚）、`ns-list` |
+| 告警规则 | `deploy/nacos/nacos-alert-rules.yaml` | 服务端可用性、客户端刷新失败/耗时、导入失败、生产变更审计通知 |
+| prod 接入开关 | `application-prod.yml` | `NACOS_ENABLED`（默认 `false`）+ 连接参数；启用时由部署清单命令行注入 `spring.config.import` 与 `enabled=true` |
+
+**阶段 3 待人工推进**：生产 Nacos 集群与 MySQL 申请、AOM 告警通道配置、应用侧指标埋点（`config_refresh_total` 等）、灰度与回滚演练。
 
 ## 5. ConfigMap 变更记录
 

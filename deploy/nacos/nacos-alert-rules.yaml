@@ -1,0 +1,107 @@
+# ============================================================================
+# Nacos 阶段 3 告警规则（Prometheus 语法，可导入 AOM / 自建 Prometheus）
+#
+# 使用方式：
+#   - 华为云 AOM：告警规则 -> 导入 Prometheus 语法，或按表达式逐条配置；
+#   - 自建 Prometheus：将本文件挂入 rule_files，并确保已抓取：
+#       * Nacos 服务端：job 抓取 http://<nacos>:8848/nacos/actuator/prometheus
+#       * 应用：job 抓取 http://<ylysh-api>:8080/actuator/prometheus
+#
+# 注意：
+#   - Nacos 服务端指标名随版本不同（2.3.x 为 nacos_* 前缀），导入前请用
+#     `up{job="nacos"}` 与 `/nacos/actuator/prometheus` 实际输出核对。
+#   - 应用侧指标 config_refresh_total / config_refresh_duration_seconds /
+#     nacos_config_import_errors_total 依赖阶段 3 应用侧埋点（见治理方案 §5.2），
+#     埋点未上线前对应规则会处于 inactive，不影响其它规则。
+#   - 阈值仅为初始建议，按演练结果调整。
+# ============================================================================
+groups:
+  - name: nacos-server
+    interval: 30s
+    rules:
+      - alert: NacosServerDown
+        expr: up{job="nacos"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: ops
+        annotations:
+          summary: "Nacos 服务端不可用"
+          description: "job=nacos 实例已持续 1 分钟无法抓取，配置中心可能不可达。"
+
+      - alert: NacosConfigListenerDown
+        expr: nacos_monitor_server == 0
+        for: 2m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "Nacos 客户端监听连接异常"
+          description: "服务端节点状态非健康或客户端监听数为 0，配置推送可能失效。"
+
+      - alert: NacosConfigPublishSlow
+        expr: histogram_quantile(0.95, rate(nacos_config_rt_bucket[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "Nacos 配置发布耗时升高"
+          description: "配置发布 P95 超过 1s，可能存在数据库或网络瓶颈。"
+
+  - name: ylysh-config-client
+    interval: 30s
+    rules:
+      - alert: ConfigRefreshFailureSpike
+        expr: rate(config_refresh_total{result="failed"}[10m]) > 0.1
+        for: 5m
+        labels:
+          severity: critical
+          team: ops
+        annotations:
+          summary: "配置刷新失败率升高"
+          description: "10 分钟内配置刷新失败率超过 10%，可能有非法配置或依赖异常。"
+
+      - alert: ConfigRefreshTooSlow
+        expr: histogram_quantile(0.99, rate(config_refresh_duration_seconds_bucket[10m])) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "配置刷新耗时突增"
+          description: "P99 刷新耗时超过 500ms（正常约 1.3ms），需检查字段规模或阻塞。"
+
+      - alert: NacosConfigImportError
+        expr: increase(nacos_config_import_errors_total[10m]) > 0
+        for: 1m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "应用侧 Nacos 配置导入失败"
+          description: "出现导入/解析失败，应用已降级到本地默认值，需确认 Nacos 可用性。"
+
+      - alert: ConfigChangeListenerError
+        expr: increase(config_change_listener_errors_total[10m]) > 3
+        for: 5m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "配置变更监听器异常偏多"
+          description: "监听器异常被隔离但持续发生，需排查业务侧回调逻辑。"
+
+  - name: ylysh-config-audit
+    interval: 1m
+    rules:
+      - alert: ProdConfigChanged
+        # 审计型通知：生产配置发生变更即触发，用于提醒值班核对发布单
+        expr: increase(config_change_total{namespace="prod"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: info
+          team: ops
+        annotations:
+          summary: "生产配置发生变更"
+          description: "prod namespace 检测到配置变更事件，请核对工单与灰度状态。"

@@ -3,7 +3,7 @@
 - 版本：V1.0
 - 日期：2026-12-14
 - 分支：`poc/config-center`
-- 关联文档：[改造方案](config-center-dynamic-refresh-plan.md)、[迁移台账](config-center-migration-ledger.md)
+- 关联文档：[改造方案](config-center-dynamic-refresh-plan.md)、[迁移台账](config-center-migration-ledger.md)、[阶段 2 总结报告](config-center-stage2-summary-report.md)
 
 ## 1. 验证环境与方式
 
