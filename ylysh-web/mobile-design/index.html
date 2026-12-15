@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>银铃药守 · 移动端 UI 方案 V2（备用方案）</title>
+    <link rel="stylesheet" href="./mobile-medical.css" />
+  </head>
+  <body>
+    <!--
+      说明：本页是移动端视觉方案 V2 的静态预览（备用方案），不接入现有路由，
+      也不引用主工程样式。所有样式见 mobile-medical.css（md- 前缀隔离）。
+    -->
+    <main class="md-showcase">
+      <header class="md-showcase__head">
+        <div>
+          <span class="md-showcase__badge">备用方案 · UI V2</span>
+          <h1 class="md-showcase__title">
+            银铃药守 <em>移动端视觉方案</em>
+          </h1>
+          <p class="md-showcase__desc">
+            以医疗类 App 通用视觉语言重构移动端：青绿渐变主视觉、大圆角白卡、柔和双层投影、
+            胶囊按钮与浅色芯片。老人端强化大字号与单一主操作，家属端突出依从率与预警层级。
+            本方案与现有「静谧医疗科技」暖纸体系并行，作为可替换的备选视觉稿。
+          </p>
+        </div>
+      </header>
+
+      <div class="md-showcase__meta">
+        <span class="md-meta-pill">主色 <b>#12B886</b></span>
+        <span class="md-meta-pill">渐变 <b>#2FD3A8 → #0B7C57</b></span>
+        <span class="md-meta-pill">圆角 <b>28 / 22 / 16 / 999</b></span>
+        <span class="md-meta-pill">字体 <b>Inter + HarmonyOS Sans SC</b></span>
+        <span class="md-meta-pill">适用 <b>390 × 844</b></span>
+      </div>
+
+      <!-- 设计令牌 -->
+      <section class="md-tokens" aria-label="设计令牌">
+        <div class="md-token">
+          <div class="md-token__swatch" style="background: linear-gradient(135deg, #2fd3a8, #0b7c57)"></div>
+          <div class="md-token__name">主渐变</div>
+          <div class="md-token__value">--md-grad</div>
+        </div>
+        <div class="md-token">
+          <div class="md-token__swatch" style="background: #12b886"></div>
+          <div class="md-token__name">品牌主色</div>
+          <div class="md-token__value">--md-mint-500</div>
+        </div>
+        <div class="md-token">
+          <div class="md-token__swatch" style="background: #f2f7f5"></div>
+          <div class="md-token__name">页面底色</div>
+          <div class="md-token__value">--md-paper</div>
+        </div>
+        <div class="md-token">
+          <div class="md-token__swatch" style="background: #ffecf2"></div>
+          <div class="md-token__name">风险芯片</div>
+          <div class="md-token__value">--md-rose</div>
+        </div>
+        <div class="md-token">
+          <div class="md-token__swatch" style="background: #efeafe"></div>
+          <div class="md-token__name">辅助芯片</div>
+          <div class="md-token__value">--md-violet</div>
+        </div>
+        <div class="md-token">
+          <div class="md-token__swatch" style="background: #fff3db"></div>
+          <div class="md-token__name">提醒芯片</div>
+          <div class="md-token__value">--md-amber</div>
+        </div>
+      </section>
+
+      <section class="md-stage">
+        <!-- ============================ 屏 1：老人端首页 ============================ -->
+        <div class="md-device-wrap">
+          <div class="md-device">
+            <div class="md-device__island"></div>
+            <div class="md-device__screen">
+              <div class="md-statusbar">
+                <span>9:41</span>
+                <span class="md-statusbar__icons"><i></i><i></i><i></i></span>
+              </div>
+
+              <div class="md-body">
+                <div class="md-greet">
+                  <div>
+                    <div class="md-greet__hello">下午好，今天也要按时吃药</div>
+                    <div class="md-greet__name">王奶奶</div>
+                  </div>
+                  <div class="md-greet__actions">
+                    <button class="md-icon-btn" type="button" aria-label="通知">
+                      <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></svg>
+                      <span class="md-icon-btn__dot"></span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="md-search">
+                  <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                  <span>搜索药品、用药提醒</span>
+                  <div class="md-search__filter">
+                    <svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
+                  </div>
+                </div>
+
+                <div class="md-hero">
+                  <span class="md-hero__tag">今日用药 · 还剩 1 次</span>
+                  <h2 class="md-hero__title">13:00 降压药<br />记得饭后服用</h2>
+                  <div class="md-hero__row">
+                    <div>
+                      <p class="md-hero__desc">已完成 2 / 3 次<br />连续按时服药 12 天</p>
+                      <button class="md-hero__btn" type="button">现在确认</button>
+                    </div>
+                    <div class="md-ring" style="--val: 67%">
+                      <div class="md-ring__inner">
+                        <div class="md-ring__num">67%</div>
+                        <div class="md-ring__label">完成度</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="md-section-head">
+                  <h3>快捷操作</h3>
+                  <a href="#">全部</a>
+                </div>
+                <div class="md-quick">
+                  <div class="md-quick__item">
+                    <div class="md-quick__icon">
+                      <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18" /></svg>
+                    </div>
+                    <span class="md-quick__label">记录服药</span>
+                  </div>
+                  <div class="md-quick__item">
+                    <div class="md-quick__icon">
+                      <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M9 12h6" /></svg>
+                    </div>
+                    <span class="md-quick__label">药品库</span>
+                  </div>
+                  <div class="md-quick__item">
+                    <div class="md-quick__icon">
+                      <svg viewBox="0 0 24 24"><path d="M4 18V8a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v10" /><path d="M8 21h8" /></svg>
+                    </div>
+                    <span class="md-quick__label">健康档案</span>
+                  </div>
+                  <div class="md-quick__item">
+                    <div class="md-quick__icon">
+                      <svg viewBox="0 0 24 24"><path d="M12 21s-7-4.5-7-9.5A4 4 0 0 1 12 8a4 4 0 0 1 7 3.5C19 16.5 12 21 12 21Z" /></svg>
+                    </div>
+                    <span class="md-quick__label">紧急求助</span>
+                  </div>
+                </div>
+
+                <div class="md-section-head">
+                  <h3>今日安排</h3>
+                  <a href="#">查看全部</a>
+                </div>
+                <div class="md-timeline">
+                  <div class="md-tl-item is-done">
+                    <div class="md-tl-item__time">08:00 · 已完成</div>
+                    <p class="md-tl-item__name">阿司匹林肠溶片</p>
+                    <p class="md-tl-item__meta">1 片 · 饭后服用</p>
+                  </div>
+                  <div class="md-tl-item is-done">
+                    <div class="md-tl-item__time">11:30 · 已完成</div>
+                    <p class="md-tl-item__name">二甲双胍片</p>
+                    <p class="md-tl-item__meta">1 片 · 随餐服用</p>
+                  </div>
+                  <div class="md-tl-item is-warn">
+                    <div class="md-tl-item__time">13:00 · 待服用</div>
+                    <p class="md-tl-item__name">苯磺酸氨氯地平片</p>
+                    <p class="md-tl-item__meta">1 片 · 饭后 30 分钟</p>
+                  </div>
+                </div>
+              </div>
+
+              <nav class="md-tabbar" aria-label="底部导航">
+                <div class="md-tabbar__item is-active">
+                  <svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /></svg>
+                  <span>首页</span>
+                </div>
+                <div class="md-tabbar__item">
+                  <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="4" /><path d="M8 3v3M16 3v3M4 10h16" /></svg>
+                  <span>用药</span>
+                </div>
+                <div class="md-tabbar__item">
+                  <svg viewBox="0 0 24 24"><path d="M4 18V9m5 9V5m5 13v-7m5 7V8" /></svg>
+                  <span>记录</span>
+                </div>
+                <div class="md-tabbar__item">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4" /><path d="M5 20a7 7 0 0 1 14 0" /></svg>
+                  <span>我的</span>
+                </div>
+              </nav>
+            </div>
+          </div>
+          <div class="md-device-caption">
+            <b>老人端 · 今日用药</b>
+            <span>单一主操作 + 大字号，弱化装饰</span>
+          </div>
+        </div>
+
+        <!-- ============================ 屏 2：老人端服药确认 ============================ -->
+        <div class="md-device-wrap">
+          <div class="md-device">
+            <div class="md-device__island"></div>
+            <div class="md-device__screen">
+              <div class="md-statusbar">
+                <span>9:41</span>
+                <span class="md-statusbar__icons"><i></i><i></i><i></i></span>
+              </div>
+
+              <div class="md-body">
+                <div class="md-greet">
+                  <div>
+                    <div class="md-greet__hello">请核对药品后再确认</div>
+                    <div class="md-greet__name">13:00 用药</div>
+                  </div>
+                  <div class="md-greet__actions">
+                    <button class="md-icon-btn" type="button" aria-label="返回">
+                      <svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7" /></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="md-card md-card--row" style="margin-top: 6px">
+                  <div class="md-avatar">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-30 12 12)" /><path d="M12 6.5 8.5 17.5" /></svg>
+                  </div>
+                  <div style="flex: 1">
+                    <h3 class="md-card__title">苯磺酸氨氯地平片</h3>
+                    <p class="md-card__sub">5mg · 每次 1 片 · 饭后 30 分钟</p>
+                    <div style="display: flex; gap: 6px; margin-top: 9px">
+                      <span class="md-chip md-chip--mint"><span class="md-chip__dot"></span>降压药</span>
+                      <span class="md-chip md-chip--amber">需拍照核验</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="md-section-head">
+                  <h3>服用方式</h3>
+                </div>
+                <div class="md-list">
+                  <div class="md-list__row">
+                    <div class="md-avatar md-avatar--violet" style="width: 40px; height: 40px; border-radius: 13px">
+                      <svg viewBox="0 0 24 24"><path d="M12 3v6M12 15v6M6 12h12" /></svg>
+                    </div>
+                    <span class="md-list__text">剂量</span>
+                    <span class="md-list__value">1 片</span>
+                    <svg class="md-list__arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+                  </div>
+                  <div class="md-list__row">
+                    <div class="md-avatar md-avatar--amber" style="width: 40px; height: 40px; border-radius: 13px">
+                      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></svg>
+                    </div>
+                    <span class="md-list__text">服药时间</span>
+                    <span class="md-list__value">13:00</span>
+                    <svg class="md-list__arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+                  </div>
+                  <div class="md-list__row">
+                    <div class="md-avatar md-avatar--rose" style="width: 40px; height: 40px; border-radius: 13px">
+                      <svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3" /></svg>
+                    </div>
+                    <span class="md-list__text">拍照核验</span>
+                    <span class="md-chip md-chip--sky">已开启</span>
+                  </div>
+                </div>
+
+                <div class="md-alert" style="margin-top: 14px">
+                  <div class="md-alert__icon">
+                    <svg viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5" /><circle cx="12" cy="12" r="9" /></svg>
+                  </div>
+                  <div>
+                    <p class="md-alert__title">切勿与柚子同服</p>
+                    <p class="md-alert__desc">该药与柚子同服可能升高血药浓度，请在服药前后 2 小时避免食用。</p>
+                  </div>
+                </div>
+
+                <div style="display: flex; gap: 10px; margin-top: 20px">
+                  <button class="md-btn md-btn--ghost" type="button" style="flex: 1">稍后提醒</button>
+                  <button class="md-btn" type="button" style="flex: 1.4">确认已服用</button>
+                </div>
+
+                <p style="margin: 14px 0 0; text-align: center; font-size: 12px; color: var(--md-text-mute)">
+                  确认后会同步通知家属
+                </p>
+              </div>
+            </div>
+          </div>
+          <div class="md-device-caption">
+            <b>老人端 · 服药确认</b>
+            <span>核对、禁忌提示、一次确认</span>
+          </div>
+        </div>
+
+        <!-- ============================ 屏 3：家属端守护概览 ============================ -->
+        <div class="md-device-wrap">
+          <div class="md-device">
+            <div class="md-device__island"></div>
+            <div class="md-device__screen">
+              <div class="md-statusbar">
+                <span>9:41</span>
+                <span class="md-statusbar__icons"><i></i><i></i><i></i></span>
+              </div>
+
+              <div class="md-body">
+                <div class="md-greet">
+                  <div class="md-person">
+                    <div class="md-person__avatar">李</div>
+                    <div>
+                      <div class="md-person__name">李女士</div>
+                      <div class="md-person__meta">正在守护：王奶奶</div>
+                    </div>
+                  </div>
+                  <div class="md-greet__actions">
+                    <button class="md-icon-btn" type="button" aria-label="消息">
+                      <svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H8l-4 3v-5a8 8 0 1 1 17-6Z" /></svg>
+                      <span class="md-icon-btn__dot"></span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="md-family-hero">
+                  <div class="md-family-hero__top">
+                    <span class="md-hero__tag">本周守护报告</span>
+                    <span class="md-chip md-chip--mint" style="background: rgba(255, 255, 255, 0.22); color: #fff">
+                      <span class="md-chip__dot"></span>状态良好
+                    </span>
+                  </div>
+                  <p class="md-family-hero__quote">妈妈这周按时服药 20 次，<br />比上周多 3 次</p>
+                  <div class="md-family-hero__stats">
+                    <div class="md-family-hero__stat"><b>95%</b><span>依从率</span></div>
+                    <div class="md-family-hero__stat"><b>20 次</b><span>按时服药</span></div>
+                    <div class="md-family-hero__stat"><b>1 次</b><span>漏服提醒</span></div>
+                  </div>
+                </div>
+
+                <div class="md-section-head">
+                  <h3>关键指标</h3>
+                  <a href="#">详情</a>
+                </div>
+                <div class="md-metrics">
+                  <div class="md-metric">
+                    <div class="md-metric__label">连续达标</div>
+                    <div class="md-metric__value">12<small>天</small></div>
+                    <div class="md-metric__delta">↑ 2 天</div>
+                  </div>
+                  <div class="md-metric">
+                    <div class="md-metric__label">血压均值</div>
+                    <div class="md-metric__value">128<small>/82</small></div>
+                    <div class="md-metric__delta">↓ 4 mmHg</div>
+                  </div>
+                  <div class="md-metric">
+                    <div class="md-metric__label">待处理</div>
+                    <div class="md-metric__value">2<small>条</small></div>
+                    <div class="md-metric__delta is-down">需关注</div>
+                  </div>
+                </div>
+
+                <div class="md-section-head">
+                  <h3>近 7 天服药</h3>
+                  <a href="#">周报</a>
+                </div>
+                <div class="md-card">
+                  <div class="md-bars">
+                    <div class="md-bars__col"><div class="md-bars__bar" style="height: 62%"></div><span class="md-bars__day">周一</span></div>
+                    <div class="md-bars__col"><div class="md-bars__bar" style="height: 78%"></div><span class="md-bars__day">周二</span></div>
+                    <div class="md-bars__col is-low"><div class="md-bars__bar" style="height: 42%"></div><span class="md-bars__day">周三</span></div>
+                    <div class="md-bars__col"><div class="md-bars__bar" style="height: 88%"></div><span class="md-bars__day">周四</span></div>
+                    <div class="md-bars__col"><div class="md-bars__bar" style="height: 100%"></div><span class="md-bars__day">周五</span></div>
+                    <div class="md-bars__col"><div class="md-bars__bar" style="height: 92%"></div><span class="md-bars__day">周六</span></div>
+                    <div class="md-bars__col"><div class="md-bars__bar" style="height: 84%"></div><span class="md-bars__day">周日</span></div>
+                  </div>
+                </div>
+
+                <div class="md-section-head">
+                  <h3>需要关注</h3>
+                  <a href="#">全部 2 条</a>
+                </div>
+                <div class="md-alert">
+                  <div class="md-alert__icon">
+                    <svg viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5" /><circle cx="12" cy="12" r="9" /></svg>
+                  </div>
+                  <div>
+                    <p class="md-alert__title">周三 13:00 未按时服药</p>
+                    <p class="md-alert__desc">延迟 42 分钟后补服，已记录。建议调整午间提醒时间。</p>
+                    <div class="md-alert__time">2 天前</div>
+                  </div>
+                </div>
+              </div>
+
+              <nav class="md-tabbar" aria-label="底部导航">
+                <div class="md-tabbar__item is-active">
+                  <svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /></svg>
+                  <span>守护</span>
+                </div>
+                <div class="md-tabbar__item">
+                  <svg viewBox="0 0 24 24"><path d="M4 18V9m5 9V5m5 13v-7m5 7V8" /></svg>
+                  <span>报告</span>
+                </div>
+                <div class="md-tabbar__item">
+                  <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /></svg>
+                  <span>提醒</span>
+                </div>
+                <div class="md-tabbar__item">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4" /><path d="M5 20a7 7 0 0 1 14 0" /></svg>
+                  <span>我的</span>
+                </div>
+              </nav>
+            </div>
+          </div>
+          <div class="md-device-caption">
+            <b>家属端 · 守护概览</b>
+            <span>依从率优先，异常项单独成卡</span>
+          </div>
+        </div>
+
+        <!-- ============================ 屏 4：家属端预警与设置 ============================ -->
+        <div class="md-device-wrap">
+          <div class="md-device">
+            <div class="md-device__island"></div>
+            <div class="md-device__screen">
+              <div class="md-statusbar">
+                <span>9:41</span>
+                <span class="md-statusbar__icons"><i></i><i></i><i></i></span>
+              </div>
+
+              <div class="md-body">
+                <div class="md-greet">
+                  <div>
+                    <div class="md-greet__hello">按时间倒序</div>
+                    <div class="md-greet__name">预警中心</div>
+                  </div>
+                  <div class="md-greet__actions">
+                    <button class="md-icon-btn" type="button" aria-label="筛选">
+                      <svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div style="display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap">
+                  <span class="md-chip md-chip--rose"><span class="md-chip__dot"></span>未处理 2</span>
+                  <span class="md-chip md-chip--mint">已处理 12</span>
+                  <span class="md-chip md-chip--violet">跌倒 0</span>
+                  <span class="md-chip md-chip--sky">漏服 1</span>
+                </div>
+
+                <div style="display: grid; gap: 10px">
+                  <div class="md-alert">
+                    <div class="md-alert__icon">
+                      <svg viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5" /><circle cx="12" cy="12" r="9" /></svg>
+                    </div>
+                    <div style="flex: 1">
+                      <div style="display: flex; justify-content: space-between; gap: 10px">
+                        <p class="md-alert__title">血压异常升高</p>
+                        <span class="md-chip md-chip--rose">高</span>
+                      </div>
+                      <p class="md-alert__desc">今日 08:20 测量 162/98 mmHg，连续 2 次超出阈值。</p>
+                      <div class="md-alert__time">今天 08:24 · 未处理</div>
+                    </div>
+                  </div>
+
+                  <div class="md-alert">
+                    <div class="md-alert__icon" style="background: var(--md-amber)">
+                      <svg viewBox="0 0 24 24" style="stroke: var(--md-amber-ink)"><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></svg>
+                    </div>
+                    <div style="flex: 1">
+                      <div style="display: flex; justify-content: space-between; gap: 10px">
+                        <p class="md-alert__title">午间用药延迟 42 分钟</p>
+                        <span class="md-chip md-chip--amber">中</span>
+                      </div>
+                      <p class="md-alert__desc">已补服并记录，建议把提醒提前到 12:40。</p>
+                      <div class="md-alert__time">2 天前 · 未处理</div>
+                    </div>
+                  </div>
+
+                  <div class="md-alert">
+                    <div class="md-alert__icon" style="background: var(--md-mint-50)">
+                      <svg viewBox="0 0 24 24" style="stroke: var(--md-mint-600)"><path d="m5 12 5 5L19 7" /></svg>
+                    </div>
+                    <div style="flex: 1">
+                      <div style="display: flex; justify-content: space-between; gap: 10px">
+                        <p class="md-alert__title">本周守护报告已生成</p>
+                        <span class="md-chip md-chip--mint">低</span>
+                      </div>
+                      <p class="md-alert__desc">依从率 95%，较上周提升 3 个百分点。</p>
+                      <div class="md-alert__time">3 天前 · 已读</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="md-section-head">
+                  <h3>提醒设置</h3>
+                </div>
+                <div class="md-list">
+                  <div class="md-list__row">
+                    <span class="md-list__text">漏服即时通知</span>
+                    <span class="md-chip md-chip--mint">已开启</span>
+                    <svg class="md-list__arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+                  </div>
+                  <div class="md-list__row">
+                    <span class="md-list__text">血压异常提醒</span>
+                    <span class="md-chip md-chip--mint">已开启</span>
+                    <svg class="md-list__arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+                  </div>
+                  <div class="md-list__row">
+                    <span class="md-list__text">周报推送时间</span>
+                    <span class="md-list__value">每周一 09:00</span>
+                    <svg class="md-list__arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+                  </div>
+                  <div class="md-list__row">
+                    <span class="md-list__text">紧急联系人</span>
+                    <span class="md-list__value">李女士</span>
+                    <svg class="md-list__arrow" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" /></svg>
+                  </div>
+                </div>
+
+                <button class="md-btn md-btn--danger md-btn--block" type="button" style="margin-top: 18px">
+                  <svg viewBox="0 0 24 24" style="width: 18px; height: 18px; stroke: #fff; stroke-width: 2; fill: none; stroke-linecap: round">
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                  紧急联系社区医生
+                </button>
+              </div>
+
+              <nav class="md-tabbar" aria-label="底部导航">
+                <div class="md-tabbar__item">
+                  <svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /></svg>
+                  <span>守护</span>
+                </div>
+                <div class="md-tabbar__item">
+                  <svg viewBox="0 0 24 24"><path d="M4 18V9m5 9V5m5 13v-7m5 7V8" /></svg>
+                  <span>报告</span>
+                </div>
+                <div class="md-tabbar__item is-active">
+                  <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /></svg>
+                  <span>预警</span>
+                </div>
+                <div class="md-tabbar__item">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4" /><path d="M5 20a7 7 0 0 1 14 0" /></svg>
+                  <span>我的</span>
+                </div>
+              </nav>
+            </div>
+          </div>
+          <div class="md-device-caption">
+            <b>家属端 · 预警与设置</b>
+            <span>按严重等级分层，动作入口收敛</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
