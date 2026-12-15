@@ -3,7 +3,7 @@
 - 版本：V1.0
 - 日期：2026-12-15
 - 分支：`poc/config-center`
-- 关联文档：[阶段 3 治理方案](config-center-stage3-governance-plan.md)、[迁移台账](config-center-migration-ledger.md)、[阶段 2 总结报告](config-center-stage2-summary-report.md)
+- 关联文档：[阶段 3 治理方案](config-center-stage3-governance-plan.md)、[阶段 3 正式总结报告](config-center-stage3-official-report.md)、[迁移台账](config-center-migration-ledger.md)、[阶段 2 总结报告](config-center-stage2-summary-report.md)
 
 ## 1. 阶段目标完成情况
 

@@ -3,7 +3,7 @@
 - 版本：V1.0
 - 日期：2026-12-15
 - 分支：`poc/config-center`
-- 关联文档：[迁移台账](config-center-migration-ledger.md)、[阶段 2 总结报告](config-center-stage2-summary-report.md)、[成本评估](config-center-integration-cost-assessment.md)、[华为云部署说明](../../deploy/huawei-cloud/README.md)
+- 关联文档：[迁移台账](config-center-migration-ledger.md)、[阶段 2 总结报告](config-center-stage2-summary-report.md)、[阶段 3 总结报告](config-center-stage3-summary-report.md)、[阶段 3 正式总结报告](config-center-stage3-official-report.md)、[成本评估](config-center-integration-cost-assessment.md)、[华为云部署说明](../../deploy/huawei-cloud/README.md)
 
 ## 1. 目标与范围
 
@@ -182,6 +182,7 @@ spring:
 | --- | --- | --- |
 | 治理方案 | `docs/architecture/config-center-stage3-governance-plan.md` | 已完成（本文） |
 | 阶段 3 总结报告 | `docs/architecture/config-center-stage3-summary-report.md` | 已完成 |
+| 阶段 3 正式总结报告 | `docs/architecture/config-center-stage3-official-report.md` | 已完成 |
 | 治理脚本 | `deploy/nacos/nacos-governance.ps1` | 已完成（本地 Nacos 2.3.2 验证 `ns-list`/`audit`/`snapshot`/`rollback`） |
 | 告警规则 | `deploy/nacos/nacos-alert-rules.yaml` | 已完成（指标名需按实际版本核对） |
 | prod 接入开关 | `application-prod.yml`（`NACOS_ENABLED`） | 已完成 |
