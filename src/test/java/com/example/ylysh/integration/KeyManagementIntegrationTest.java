@@ -152,17 +152,17 @@ class KeyManagementIntegrationTest {
     }
 
     @Test
-    @DisplayName("正常流程：录入→连接测试→启用→中转，全链路审计")
+    @DisplayName("正常流程：录入→启用→连接测试→中转，全链路审计")
     void happyPathThroughRelay() throws Exception {
         startUpstream();
         Long id = adminController.create(request("deepseek", upstreamBase(), "deepseek-chat", SECRET))
                 .getData().getId();
+        adminController.changeStatus(id, status(ApiCredential.STATUS_ACTIVE));
 
         ApiCredentialTestResult testResult = adminController.test(id).getData();
         assertThat(testResult.isSuccess()).isTrue();
         assertThat(upstreamAuthorization.get()).isEqualTo("Bearer " + SECRET);
 
-        adminController.changeStatus(id, status(ApiCredential.STATUS_ACTIVE));
         ResponseEntity<String> response = relayController.proxy(relayRequest(id, "/chat/completions"));
 
         assertThat(response.getStatusCode().value()).isEqualTo(200);
