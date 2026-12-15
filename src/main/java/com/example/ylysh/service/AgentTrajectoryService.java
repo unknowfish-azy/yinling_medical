@@ -127,8 +127,43 @@ public class AgentTrajectoryService {
         return items;
     }
 
-    private List<AgentTrajectoryScorer.Sample> samples(List<AgentTrajectory> rows) {
-        List<AgentTrajectoryScorer.Sample> samples = new ArrayList<>();
+    /**
+     * 按会话ID取调用轨迹，供 AgentArts 侧的 {@code trace/{sessionId}} 查询。
+     * <p>
+     * 平台调用没有家属登录态，会话ID由运行时传入；这里只做查询，
+     * 是否限制账号由调用方决定（管理端可看全部，家属只能看自己的）。
+     *
+     * @param userId 非空时只返回该账号的轨迹
+     */
+    public List<Map<String, Object>> bySession(String sessionId, Long userId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return List.of();
+        }
+        List<AgentTrajectory> rows = mapper.selectList(Wrappers.<AgentTrajectory>lambdaQuery()
+                .eq(AgentTrajectory::getSessionId, sessionId.trim())
+                .eq(userId != null, AgentTrajectory::getUserId, userId)
+                .orderByAsc(AgentTrajectory::getCreatedAt)
+                .last("LIMIT 200"));
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (AgentTrajectory row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", row.getId());
+            item.put("question", row.getQuestion());
+            item.put("role", row.getRole());
+            item.put("channel", row.getChannel());
+            item.put("plannedTools", split(row.getPlannedTools()));
+            item.put("executedTools", split(row.getExecutedTools()));
+            item.put("failedTools", split(row.getFailedTools()));
+            item.put("grounded", row.getGrounded() != null && row.getGrounded() == 1);
+            item.put("latencyMs", row.getLatencyMs());
+            item.put("createdAt", row.getCreatedAt() == null ? null
+                    : row.getCreatedAt().format(TIME_FORMATTER));
+            items.add(item);
+        }
+        return items;
+    }
+
+    private List<AgentTrajectoryScorer.Sample> samples(List<AgentTrajectory> rows) {        List<AgentTrajectoryScorer.Sample> samples = new ArrayList<>();
         for (AgentTrajectory row : rows) {
             samples.add(new AgentTrajectoryScorer.Sample(
                     row.getQuestion(),

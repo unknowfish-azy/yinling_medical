@@ -142,7 +142,7 @@ Nacos 2.x 支持 Prometheus 指标（`/nacos/actuator/prometheus`，需服务端
 2. **快照备份**：每次 `publish`/`rollback` 前自动 `snapshot` 导出当前 namespace 全部配置（本地保留 30 份），发布单需归档快照路径；建议同步对象存储长期保留。
 3. **镜像回滚**：`kubectl -n ylysh rollout undo deploy/ylysh-api`（配置不受影响，可独立回滚）。
 4. **降级**：Nacos 不可达时 `optional:` 导入失败被容忍，应用回落本地 `application.yml` 默认值。
-5. **演练**：2026-12-30 前完成一次「发布 → 回滚 → 验证」演练并记录。
+5. **演练**：2026-12-24 前完成一次「发布 → 回滚 → 验证」演练并记录（见阶段 4 计划 §12.2）。
 
 回滚后必须核对：`/actuator/env` 或启动日志中的生效值、应用侧 `config_refresh_total` 计数、核心接口抽样。
 
@@ -186,16 +186,11 @@ spring:
 | 治理脚本 | `deploy/nacos/nacos-governance.ps1` | 已完成（本地 Nacos 2.3.2 验证 `ns-list`/`audit`/`snapshot`/`rollback`） |
 | 告警规则 | `deploy/nacos/nacos-alert-rules.yaml` | 已完成（指标名需按实际版本核对） |
 | prod 接入开关 | `application-prod.yml`（`NACOS_ENABLED`） | 已完成 |
-| 应用侧指标埋点 | `config/ConfigChangeMetrics` | 待实施 |
-| 生产实例交付 | 华为云 Nacos 集群 + MySQL | 待人工申请 |
-| 监控接入 | AOM 告警通道 | 待人工配置 |
+| 应用侧指标埋点 | `config/ConfigChangeMetrics` | 已移交阶段 4（2026-12-18 完成，见阶段 4 计划 §12.2） |
+| 生产实例交付 | 华为云 Nacos 集群 + MySQL | 已移交阶段 4（2026-12-21 交付，见阶段 4 计划 §12.2） |
+| 监控接入 | AOM 告警通道 | 已移交阶段 4（2026-12-22 接入，见阶段 4 计划 §12.2） |
 
-| 时间 | 节点 |
-| --- | --- |
-| 2026-12-16 | 阶段 3 启动：生产 Nacos 实例与 namespace/账号申请（本方案 + 脚本交付） |
-| 2026-12-19 | 监控告警与配置变更审计接入；应用侧指标埋点 |
-| 2026-12-23 | 灰度切流演练（dev → prod 只读 → 单副本 → 全量） |
-| 2026-12-30 | 回滚预案演练与阶段 3 验收 |
+**阶段 3 起止：2026-12-12 ~ 2026-12-15（方案与工具链交付，已完成）。** 上表三项生产侧执行项不属于方案交付范围，统一移交阶段 4 执行，节点以[阶段 4 治理计划 §12.2](config-center-stage4-governance-plan.md)为准。
 
 ## 11. 风险
 

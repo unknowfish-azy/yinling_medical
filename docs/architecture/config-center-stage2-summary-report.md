@@ -74,7 +74,7 @@
 | L1 | 59 处**构造器注入**的 `@Value` 无法运行时回写 | 这部分配置仍不具备热更能力 | 按方案批次 B/C 迁移到 `@ConfigurationProperties`（推荐）或 `@RefreshScope`（次选）；P1 项（`eda.*` 等）优先 |
 | L2 | 敏感/路径/静态配置未纳入动态刷新 | `huawei.*` 凭据、`jwt.secret`、`voice.upload-dir`、`spring.application.name` 等变更后不热更 | 属既定口径（保留 Secret/KMS/环境变量），无需改造，但需在运维手册中明确 |
 | L3 | 命令行 `spring.config.import=nacos:...` 依赖显式开启 | ConfigData 的 profile 阶段解析早于 `application-dev.yml` 加载，profile 内开关不可见 | 已统一在测试与部署脚本中以命令行传 `--spring.cloud.nacos.config.enabled=true` 与 `server-addr`；生产部署脚本需保持该写法 |
-| L4 | 阶段 3（生产 Nacos 实例、namespace 隔离、监控告警、变更审计、回滚预案）未启动 | 配置中心尚未具备生产级治理能力 | 按计划推进，见台账 §4.2 时间节点（2026-12-16 启动） |
+| L4 | 阶段 3 未启动 | 配置中心尚未具备生产级治理能力 | 阶段 3 方案与工具链已完成，生产上线与验收见阶段 4（2026-12-16 启动，台账 §4.2） |
 | L5 | 全量测试易受并发构建进程干扰 | 偶发 `ClassNotFoundException` / 加解密用例失败 | 非代码缺陷；CI 中避免同工作区并发构建，或固定 `target` 目录 |
 
 ## 5. 后续计划

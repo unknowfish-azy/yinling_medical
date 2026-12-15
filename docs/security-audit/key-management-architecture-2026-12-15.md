@@ -2,11 +2,11 @@
 
 ## 0. 文档信息
 
-- 日期：2026-12-15
+- 日期：2026-12-15（v1.2，R-01 / R-03 高风险已解除）
 - 模块：密钥管理中台（key-vault）
 - 承载工程：`E:\ICT\Medical`（`com.example.ylysh`）
 - 技术栈：Spring Boot 3.3.5、Java 17、MyBatis-Plus 3.5.7、MySQL 8、Flyway、Spring Cloud Alibaba（Nacos）
-- 关联文档：[密钥安全审计与三层密钥管理架构重构方案](key-management-refactor-plan-2026-12-14.md)、[密钥安全重构验证报告](key-management-verification-report-2026-12-14.md)
+- 关联文档：[密钥安全审计与三层密钥管理架构重构方案](key-management-refactor-plan-2026-12-14.md)、[密钥安全重构验证报告](key-management-verification-report-2026-12-14.md)、[JaCoCo 覆盖率复核报告](key-management-jacoco-review-2026-12-15.md)
 - 设计原则：密钥不出管理层、最小权限、默认关闭、密文落库、全链路审计、可观测、可扩展
 
 ---
@@ -449,15 +449,34 @@ security:
 
 ### 13.1 单元测试
 
-- 加密：`KeyVaultCryptoTest`（往返、独立 DEK、KEK 不匹配、篡改、掩码、非法 KEK）。
-- 服务：`ApiCredentialServiceImplTest`（CRUD、生命周期、删除擦除、更新轮换、解析约束、中转审计）。
-- 连接测试：`ApiCredentialConnectionTest`（成功、404 回退、失败审计、空地址）。
-- 中转：`CredentialRelayServiceImplTest`（注入、透传、异常、不可达）。
+- 加密：`KeyVaultCryptoTest`（往返、独立 DEK、KEK 不匹配、篡改、掩码、非法 KEK、非法密文）。
+- 服务：`ApiCredentialServiceImplTest`（CRUD、生命周期、删除擦除、更新轮换与「不传密钥不轮换」、列表排除 `DELETED` + `channel` 过滤、元数据正常返回与拒绝删除/缺失、状态审计、缺省值与 trim、解析约束、中转审计）。
+- 连接测试：`ApiCredentialConnectionTest`（成功、404 回退、401 失败、空地址、上游不可达、端点尾斜杠）。
+- 中转：`CredentialRelayServiceImplTest`（注入、透传、401、异常、不可达、方法归一化、空正文不带 Content-Type）。
 - 控制器：`CredentialAdminControllerTest`、`CredentialRelayControllerTest`。
-- 鉴权：`AuthInterceptorKeyRelayTest`、`CredentialAdminAccessTest`。
-- 调度：`CredentialHealthProbeTaskTest`、`CredentialTempCleanupTaskTest`。
-- 初始化：`CredentialSeedRunnerTest`。
+- 鉴权：`AuthInterceptorKeyRelayTest`（未配置/无效/有效令牌、常量时间比较）、`CredentialAdminAccessTest`（匿名/家属/社区/管理员）。
+- 调度：`CredentialHealthProbeTaskTest`（状态与地址过滤、成功/失败、`test` 与 `changeStatus` 异常隔离、空列表、失败日志脱敏）、`CredentialTempCleanupTaskTest`（开关、保留期、子目录递归、默认白名单目录、禁用）。
+- 装配：`KeyVaultConfigurationTest`（KMS 命中优先、provider 缺失回退、密钥名缺失/空白回退、无 KEK 返回 null）。
+- 初始化：`CredentialSeedRunnerTest`（空种子、非空跳过、迁入、缺 KEK 失败）。
 - 日志：`CredentialLogSafetyTest`。
+
+### 13.2 覆盖率指标（JaCoCo 0.8.12）
+
+核心 9 类聚合：**行 95.0%、分支 85.1%、指令 95.7%、方法 96.2%**（达到行 ≥ 95% / 分支 ≥ 85% 目标）。
+
+| 类 | 行 | 分支 |
+|---|---|---|
+| `KeyVaultCrypto` | 95.5% | 92.9% |
+| `CredentialSeedRunner` | 100% | 100% |
+| `CredentialHealthProbeTask` | 100% | 100% |
+| `CredentialTempCleanupTask` | 85.0% | 80.0% |
+| `ApiCredentialServiceImpl` | 96.7% | 80.7% |
+| `CredentialRelayServiceImpl` | 100% | 90.0% |
+| `CredentialAdminController` | 88.9% | — |
+| `CredentialRelayController` | 88.9% | 50.0% |
+| `KeyVaultConfiguration` | 83.3% | 100% |
+
+详见第 14 章与[覆盖率复核报告](key-management-jacoco-review-2026-12-15.md)。
 
 ### 13.2 集成测试
 
@@ -477,3 +496,51 @@ security:
 | V-08 缓存清理 | 临时文件策略 |
 | V-09 日志审计 | 无明文 |
 | V-10 回归 | 全量测试通过 |
+
+---
+
+## 14. JaCoCo 覆盖率复核与高风险区域
+
+> 本章数据来自 JaCoCo 0.8.12 实测，完整明细见附件[密钥管理模块 JaCoCo 覆盖率复核报告](key-management-jacoco-review-2026-12-15.md)。
+
+### 14.1 复核概述
+
+- 方式：JaCoCo agent 插桩运行 14 个密钥管理测试类（含集成测试），解析 `target/site/jacoco/jacoco.xml`。
+- 结果：85 项测试通过，0 失败；核心类聚合行覆盖 95.0%、分支 85.1%，达到行 ≥ 95% / 分支 ≥ 85% 目标。
+- 达标线：核心类行 ≥ 95%、分支 ≥ 85%。原高风险 R-01（列表过滤）、R-03（KEK 来源选择）已补测解除；剩余差距集中在 `update` 字段空值分支与清理任务异常分支。
+
+### 14.2 未覆盖路径与架构一致性
+
+| 区域 | 覆盖现状 | 架构设计目标 | 差距 |
+|---|---|---|---|
+| `ApiCredentialServiceImpl#list` | 4 / 4 行，4 / 4 分支（已补测） | 列表不得返回 `DELETED`，按 `channel` 过滤 | **无**：已验证排除 `DELETED`、`channel` 非空过滤、null/空白不过滤 |
+| `ApiCredentialServiceImpl#update` | 23 / 24 行，19 / 28 分支 | 未传 `secret` 不得清空密钥（6.5） | `secret` 分支已验证，其余字段空值分支缺失 |
+| `ApiCredentialServiceImpl#getMeta` | 1 / 1 行（已补测） | 详情不返回密文（6.3） | **无**：正常返回路径已验证 |
+| `KeyVaultConfiguration#resolveKek` | 4 / 4 行，6 / 6 分支（已补测） | KMS 优先、回退环境变量（5.1） | **无**：KMS 命中、provider 缺失、名称缺失/空白、无 KEK 均验证 |
+| `CredentialRelayServiceImpl#relay` | 19 / 19 行，14 / 16 分支 | 仅 `ACTIVE` 可解析（6.4） | `endpoint == null`、`method` 缺省分支缺失 |
+| `CredentialTempCleanupTask#cleanDirectory` | 14 / 18 行，5 / 6 分支 | 超期清理、失败降级（6.7） | `IOException` 分支缺失 |
+| `CredentialRelayController#proxy` | 8 / 9 行，1 / 2 分支 | 状态与正文透传（7.2） | `Content-Type` 分支缺失 |
+
+### 14.3 高风险区域与优化建议
+
+| 编号 | 区域 | 风险 | 建议 / 处置 |
+|---|---|---|---|
+| R-01 | `ApiCredentialServiceImpl#list` | ~~高~~ **已解除** | 已补测：排除 `DELETED` + `channel` 过滤（4/4 行、4/4 分支） |
+| R-02 | `ApiCredentialServiceImpl#update` 空值分支 | 高 | 补字段空值分支矩阵，重点验证不误清空密钥 |
+| R-03 | `KeyVaultConfiguration#resolveKek` | ~~高~~ **已解除** | 已补测：KMS 可用 / provider 不可用 / 名称缺失或空白 / 无 KEK（4/4 行、6/6 分支） |
+| R-04 | `CredentialRelayServiceImpl#relay` endpoint 空值 | 高 | 补 `endpoint == null` 与 `method` 缺省用例 |
+| R-05 | `CredentialTempCleanupTask` 异常分支 | 中 | 以可注入 `FileSystem` 或集成测试覆盖失败降级 |
+| R-06 | `CredentialRelayController` Content-Type | 中 | 补非空与非法值用例 |
+| R-07 | `AuthInterceptor#handleKeyRelay` 未配置分支 | 中 | 补断言 401 的用例 |
+| R-08 | `KeyVaultCrypto#encryptWith` 兜底 | 低 | 接受残余风险（正常路径无法触发） |
+
+### 14.4 架构优化建议
+
+1. **列表查询可测性**：`list` 的过滤条件已通过对 `LambdaQueryWrapper` 的 SQL 段与参数断言完成验证；若后续字段扩充，建议抽出可单测的谓词构造方法（如 `buildVisibleQuery(channel)`）以降低回归成本。
+2. **KEK 来源可测性**（已完成）：`resolveKek` 已由 `KeyVaultConfigurationTest` 直接调用覆盖；后续接入真实 KMS 时保持该用例为回归基线。
+3. **字段更新策略显式化**：`update` 的多字段空值分支建议以「字段级补丁」语义固化（仅非空字段生效），并通过参数化测试覆盖矩阵，避免后续字段扩充时回归。
+4. **残余风险接受**：`encryptWith` 的 `GeneralSecurityException` 兜底、`cleanDirectory` 的 `IOException` 分支在单元测试中难以自然触发，建议纳入故障演练或集成测试，并在报告中标注残余风险。
+
+### 14.5 一致性声明
+
+本章与[覆盖率复核报告](key-management-jacoco-review-2026-12-15.md)、`target/site/jacoco/jacoco.xml` 数据一致；第 1-12 章的架构设计未因复核结果发生变更，仅第 13、14 章补充了测试与覆盖率约束。

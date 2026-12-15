@@ -86,9 +86,11 @@
 
 ## 6. 下一阶段工作建议
 
-1. **生产资源落地**（2026-12-16 节点）：申请 Nacos 2.3.2 三节点集群 + MySQL，开启认证与内网隔离；用 `init` 初始化 namespace 与账号，核对权限资源格式。
-2. **监控接入**（2026-12-19 节点）：核对服务端指标名，导入 `nacos-alert-rules.yaml`；实施应用侧指标埋点（`config_refresh_total`、`config_refresh_duration_seconds`、`nacos_config_import_errors_total`、`config_change_listener_errors_total`）；配置 AOM 告警通道。
-3. **灰度切流演练**（2026-12-23 节点）：按方案 §7 执行 dev → prod 只读 → 单副本 → 全量。
-4. **回滚演练与验收**（2026-12-30 节点）：完成「发布 → 回滚 → 验证」演练，验收阶段 3。
+1. **生产资源落地**（申请 2026-12-16，交付 2026-12-21）：申请 Nacos 2.3.2 三节点集群 + MySQL，开启认证与内网隔离；用 `init` 初始化 namespace 与账号，核对权限资源格式。
+2. **监控接入**（埋点 2026-12-18，接入 2026-12-22）：核对服务端指标名，导入 `nacos-alert-rules.yaml`；实施应用侧指标埋点（`config_refresh_total`、`config_refresh_duration_seconds`、`nacos_config_import_errors_total`、`config_change_listener_errors_total`）；配置 AOM 告警通道。
+3. **灰度切流演练**（2026-12-23）：按方案 §7 执行 dev → prod 只读 → 单副本 → 全量。
+4. **回滚演练与验收**（演练 2026-12-24，验收 2026-12-28）：完成「发布 → 回滚 → 验证」演练，验收阶段 3。
 5. **批次 B/C 收尾**：迁移 59 处构造器注入到 `@ConfigurationProperties` / `@RefreshScope`，与阶段 3 并行推进。
 6. **长期治理**：快照同步对象存储、账号 90 天轮换、变更工单与审计留痕常态化。
+
+> 上述节点已统一至[阶段 4 治理计划 §12.2](config-center-stage4-governance-plan.md)。

@@ -42,6 +42,9 @@ public class CommunityUser {
     /** 0-停用，1-启用 */
     private Integer status;
 
+    /** 令牌版本号：改密/停用/强制下线时递增，使已签发的全部令牌立即失效 */
+    private Integer tokenVersion;
+
     /** 最后登录时间 */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime lastLoginAt;

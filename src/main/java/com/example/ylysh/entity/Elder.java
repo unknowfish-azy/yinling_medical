@@ -53,6 +53,9 @@ public class Elder {
     @JsonIgnore
     private String bindCode;
 
+    /** 令牌版本号：改密/停用/强制下线时递增，使已签发的全部令牌立即失效 */
+    private Integer tokenVersion;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createdAt;
 

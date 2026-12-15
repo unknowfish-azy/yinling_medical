@@ -468,6 +468,37 @@ springdoc:
     path: /swagger-ui.html
 
 
+# 华为云 AgentArts（智果）智能体平台接入
+# 两条路径同时支持：
+#   1) 本服务作为高代码 Agent 托管到 AgentArts 运行时：平台调用 GET /ping 与 POST /invocations；
+#   2) AgentArts 通过自定义 MCP 直连本服务的工具：POST /api/agent/mcp（X-Mcp-Api-Key 鉴权）。
+agentarts:
+  # 平台访问本服务的公网地址（网关/容器后必须显式配置，否则清单里是内网地址）
+  public-base-url: ${AGENTARTS_PUBLIC_BASE_URL:}
+  runtime:
+    # 关闭后 /invocations 返回 503；/ping 仍可用于存活探测
+    enabled: ${AGENTARTS_RUNTIME_ENABLED:true}
+    # 平台调用本服务的 API Key；留空表示未配置，调用一律拒绝（勿写入仓库）
+    api-key: ${AGENTARTS_RUNTIME_API_KEY:}
+    # 运行时绑定的家属账号 ID：工具的数据范围与写权限以它为准；0 表示未配置
+    user-id: ${AGENTARTS_RUNTIME_USER_ID:0}
+  mcp:
+    # AgentArts 自定义 MCP 的接入路径与鉴权
+    path: ${AGENTARTS_MCP_PATH:/api/agent/mcp}
+    api-key: ${AGENTARTS_MCP_API_KEY:}
+  client:
+    # 本服务主动调用平台上已发布智能体（runAgent）时启用
+    enabled: ${AGENTARTS_CLIENT_ENABLED:false}
+    endpoint: ${AGENTARTS_ENDPOINT:}
+    project-id: ${AGENTARTS_PROJECT_ID:}
+    agent-id: ${AGENTARTS_AGENT_ID:}
+    # IAM 用户 Token（X-Auth-Token）与 API Key 二选一
+    auth-token: ${AGENTARTS_AUTH_TOKEN:}
+    api-key: ${AGENTARTS_API_KEY:}
+    invoke-mode: ${AGENTARTS_INVOKE_MODE:published}
+    timeout-seconds: ${AGENTARTS_TIMEOUT_SECONDS:60}
+
+
 app:
   # 跨实例共享状态：memory-进程内（默认），redis-多副本共享限流配额
   shared-state: ${APP_SHARED_STATE:memory}

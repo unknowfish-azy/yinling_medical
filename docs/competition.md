@@ -275,10 +275,10 @@ sequenceDiagram
 | 智能体评测 | 142 条标注集离线回归（含对抗与安全用例）、分组交叉验证、反馈落库与差评回流、答案数字可溯源率 | 已实现，可现场复测 |
 | 效应估计与核验评测 | 双重差分 + 倾向得分匹配（SMD 平衡性检验、ATT 区间）；照片核验 100 例文本评测集（漏检率/误判率/统一率/复核率设门槛） | 已实现，`../scripts/ocr-benchmark/run.sh` 可复跑 |
 | 数据资产 | 语音、照片、位置、IoT 时序、工单与结局统一入库 | 已实现 |
-| 智能体平台部署 | AgentArts / ModelEngine Nexent 上的编排与运行 | 待补：按所选赛题迁移 |
+| 智能体平台部署（赛题二 AgentArts） | 高代码运行时契约 `GET /ping` + `POST /invocations`（API Key + 固定运行身份）、Agent 卡片 `GET /api/agent/agentarts/manifest`、MCP 平台直连（`X-Mcp-Api-Key`）、平台智能体调用客户端（runAgent + SSE） | 已实现接入层并可本机复测；控制台建档与发布待参赛账号执行，详见 `agent/AGENTARTS_INTEGRATION.md` |
 | 云上部署与开源 | CodeArts 快速开通、RDS/REDIS 关联、云上部署、GitCode/GitHub 开源 | 待补：按所选赛题执行 |
 
-对齐思路：本项目已经把「领域数据 → 工具（Skills）→ 检索推理 → 决策留痕 → 反馈进化」完整跑通，迁移到赛题指定平台时复用现有工具契约与业务接口即可，不需要重写业务逻辑。若报名赛题三，重点补齐领域本体半自动构建与 Nexent MCP/Skills 编排；若报名赛题一，重点补齐云上部署与开源材料。
+对齐思路：本项目已经把「领域数据 → 工具（Skills）→ 检索推理 → 决策留痕 → 反馈进化」完整跑通，迁移到赛题指定平台时复用现有工具契约与业务接口即可，不需要重写业务逻辑。赛题二（AgentArts）的接入层已补齐：运行时 `POST /invocations`、Agent 卡片、MCP 直连鉴权与平台客户端，见 `agent/AGENTARTS_INTEGRATION.md`；若报名赛题三，重点补齐领域本体半自动构建与 Nexent MCP/Skills 编排；若报名赛题一，重点补齐云上部署与开源材料。
 
 ---
 

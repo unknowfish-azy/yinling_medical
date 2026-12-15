@@ -66,7 +66,12 @@ public class McpServerService {
 
         switch (name) {
             case "initialize":
-                return id == null ? null : McpProtocol.initialize(id, params);
+                if (id == null) {
+                    return null;
+                }
+                Map<String, Object> initialized = McpProtocol.initialize(id, params);
+                recordInitialize(params);
+                return initialized;
             case "ping":
                 return id == null ? null : McpProtocol.ping(id);
             case "tools/list":
@@ -240,6 +245,34 @@ public class McpServerService {
         return toolRegistry.describe().stream()
                 .map(tool -> String.valueOf(tool.get("name")))
                 .toList();
+    }
+
+    /**
+     * 握手留痕：每次 initialize 记一条审计。
+     * <p>
+     * 这是「平台确实连过本服务」的服务端证据：即使调用方没有截图，
+     * 审计表里也能查到客户端名称、协议版本与时间。
+     * 记录失败不影响握手本身，避免因为审计表写不进去把平台挡在门外。
+     */
+    private void recordInitialize(Map<String, Object> params) {
+        try {
+            Object client = params == null ? null : params.get("clientInfo");
+            String clientName = "unknown";
+            String clientVersion = "";
+            if (client instanceof Map<?, ?> map) {
+                clientName = String.valueOf(map.get("name"));
+                Object version = map.get("version");
+                clientVersion = version == null ? "" : String.valueOf(version);
+            }
+            Object requested = params == null ? null : params.get("protocolVersion");
+            auditLogService.record("mcp.initialize", "agent", null,
+                    "MCP 握手：client=" + clientName + (clientVersion.isBlank() ? "" : "/" + clientVersion)
+                            + "，requestedProtocol=" + requested
+                            + "，negotiated=" + McpProtocol.negotiate(requested)
+                            + "，server=" + McpProtocol.SERVER_NAME, null);
+        } catch (Exception e) {
+            log.debug("MCP 握手审计写入失败，不影响握手：{}", e.getMessage());
+        }
     }
 
     private static Map<String, Object> castMap(Map<?, ?> map) {

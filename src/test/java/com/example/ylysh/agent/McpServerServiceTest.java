@@ -11,6 +11,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,7 +26,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -75,6 +78,21 @@ class McpServerServiceTest {
         Map<String, Object> request = Map.of("jsonrpc", "2.0", "method", "notifications/initialized");
         assertNull(service.handle(request));
         assertNull(service.handle(rpc(null, "tools/list", Map.of())));
+    }
+
+    @Test
+    @DisplayName("initialize 留痕：审计记录客户端、协议版本与协商结果")
+    void shouldAuditInitialize() {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("protocolVersion", "2025-06-18");
+        params.put("clientInfo", Map.of("name", "agentarts", "version", "1.0"));
+
+        assertNotNull(service.handle(rpc(1, "initialize", params)));
+
+        ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
+        verify(auditLogService).record(eq("mcp.initialize"), eq("agent"), isNull(), detail.capture(), isNull());
+        assertTrue(detail.getValue().contains("agentarts"), "审计里要能看到平台客户端名称");
+        assertTrue(detail.getValue().contains("2025-06-18"), "审计里要留协商的协议版本");
     }
 
     @Test

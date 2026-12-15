@@ -3,7 +3,7 @@
 - 版本：V1.0
 - 日期：2026-12-14
 - 分支：`poc/config-center`
-- 关联文档：[成本评估](config-center-integration-cost-assessment.md)、[阶段 0 POC 报告](config-center-poc-report.md)、[端到端与优先级验证报告](config-center-e2e-verification-report.md)、[阶段 2 动态刷新验证报告](config-center-dynamic-refresh-verification-report.md)、[阶段 2 总结报告](config-center-stage2-summary-report.md)、[阶段 3 治理方案](config-center-stage3-governance-plan.md)、[阶段 3 总结报告](config-center-stage3-summary-report.md)、[阶段 3 正式总结报告](config-center-stage3-official-report.md)
+- 关联文档：[成本评估](config-center-integration-cost-assessment.md)、[阶段 0 POC 报告](config-center-poc-report.md)、[端到端与优先级验证报告](config-center-e2e-verification-report.md)、[阶段 2 动态刷新验证报告](config-center-dynamic-refresh-verification-report.md)、[阶段 2 总结报告](config-center-stage2-summary-report.md)、[阶段 3 治理方案](config-center-stage3-governance-plan.md)、[阶段 3 总结报告](config-center-stage3-summary-report.md)、[阶段 3 正式总结报告](config-center-stage3-official-report.md)、[阶段 4 治理计划](config-center-stage4-governance-plan.md)
 
 ## 1. 迁移原则
 
@@ -128,7 +128,8 @@
 | 阶段 1 | ConfigMap 瘦身 | 部分完成，见 §5 |
 | 阶段 1 收尾 | P2 剩余静态项评估 | 建议保持本地，不迁 |
 | 阶段 2 | 动态刷新改造（`@Value` 字段热更注册器 + `ConfigChangeEvent` 事件机制） | **已完成**（实现 + 单测/集成/压测，见 §4.1） |
-| 阶段 3 | Nacos 生产实例、namespace 隔离、监控告警、回滚预案 | **进行中**（治理方案 + 治理脚本 + 告警规则已交付，见 §4.3） |
+| 阶段 3 | Nacos 生产实例、namespace 隔离、监控告警、回滚预案 | **进行中**（治理方案 + 治理脚本 + 告警规则 + 正式报告已交付，见 §4.3） |
+| 阶段 4 | 生产上线与验收（资源落地、应用接入、监控告警、灰度与回滚演练、发布门禁、验收） | **未启动**（计划已交付，见 §4.4） |
 
 合计已迁移 **69 项**（P1 47 + P2 22）。
 
@@ -161,20 +162,28 @@ profile 阶段解析，该阶段先于 `application-dev.yml` 加载，因此不�
 
 | 任务 | 说明 |
 | --- | --- |
-| 阶段 2 收尾-批次 B/C | 59 处构造器注入迁移到 `@ConfigurationProperties` / `@RefreshScope`，获得同等热更能力 |
-| 阶段 3 | 生产 Nacos 实例、namespace 隔离、监控告警、变更审计、回滚预案 |
+| 阶段 2 收尾-批次 B/C | 批次 B 已完成：B1 `eda.*` 13 处、B2 P2 参数 22 处、B3 华为云凭据 20 处，共 55 处迁移至 `@ConfigurationProperties`（B3 仅收敛不热更；P3 路径/密钥环类 4 处按方案不迁移）；批次 C 待启动 |
+| 阶段 3 | 方案与工具链已完成；生产侧执行项（实例、namespace、监控、演练）已移交阶段 4 |
 | 阶段 1 收尾 | P2 剩余静态项评估结论已出（建议保持本地）；`EDA_EVAL_EXECUTE` 需按 namespace 显式维护 |
+| 阶段 4 | 生产资源落地、应用 prod 接入、监控告警、灰度与回滚演练、发布门禁与验收（见 §4.4） |
 
-**整体进度：75%**（阶段 0/1/2 完成，共 4 个阶段；按迁移项维度为 69/73 ≈ 95%）。
+**整体进度：80%**（阶段 0/1/2 完成、阶段 3 方案与工具链完成，共 5 个阶段；按迁移项维度为 69/73 ≈ 95%）。
 
-**下一阶段计划时间节点**
+**下一阶段计划时间节点（阶段 4，全部落在工作日）**
 
 | 时间 | 节点 |
 | --- | --- |
-| 2026-12-16 | 阶段 3 启动：生产 Nacos 实例交付、namespace 与账号权限申请 |
-| 2026-12-19 | 监控告警与配置变更审计接入 |
-| 2026-12-23 | 灰度切流演练（dev → prod namespace 只读验证） |
-| 2026-12-30 | 回滚预案演练与阶段 3 验收 |
+| 2026-12-16 | 阶段 4 启动：提交 Nacos 集群 + MySQL 申请；本地预演；发布门禁基线 |
+| 2026-12-18 | 应用侧指标埋点完成提测；服务端指标名核对 |
+| 2026-12-21 | 生产资源交付与验收；连通性与断网降级验证 |
+| 2026-12-22 | namespace/RBAC 初始化；应用 prod 接入与降级验证；告警规则导入 + AOM 通道 + 测试告警 |
+| 2026-12-23 | 灰度切流演练（dev → prod 只读 → 单副本 → 全量 + 观察） |
+| 2026-12-24 | 回滚预案演练（≤30 分钟）；快照归档对象存储 |
+| 2026-12-25 | 发布门禁 G-01 ~ G-10 核验与整改 |
+| 2026-12-28 | 阶段 4 验收与签字（阶段 3 验收一并完成） |
+| 2026-12-29 ~ 2027-01-08 | 上线后观察期与缓冲；运营移交清单落地 |
+
+> 原阶段 3 节点中的 2026-12-19 为周六，已顺延至工作日；完整排期见[阶段 4 治理计划 §12](config-center-stage4-governance-plan.md)。
 
 ### 4.3 阶段 3 交付明细（生产治理）
 
@@ -185,7 +194,17 @@ profile 阶段解析，该阶段先于 `application-dev.yml` 加载，因此不�
 | 告警规则 | `deploy/nacos/nacos-alert-rules.yaml` | 服务端可用性、客户端刷新失败/耗时、导入失败、生产变更审计通知 |
 | prod 接入开关 | `application-prod.yml` | `NACOS_ENABLED`（默认 `false`）+ 连接参数；启用时由部署清单命令行注入 `spring.config.import` 与 `enabled=true` |
 
-**阶段 3 待人工推进**：生产 Nacos 集群与 MySQL 申请、AOM 告警通道配置、应用侧指标埋点（`config_refresh_total` 等）、灰度与回滚演练。
+**阶段 3 待人工推进**：生产 Nacos 集群与 MySQL 申请、AOM 告警通道配置、应用侧指标埋点（`config_refresh_total` 等）、灰度与回滚演练——**均已移交阶段 4 执行**（见 §4.4 与[阶段 4 治理计划 §12.2](config-center-stage4-governance-plan.md)）。
+
+### 4.4 阶段 4 交付明细（生产上线与验收）
+
+**起止时间：2026-12-16 ~ 2026-12-28（核心执行），2026-12-29 ~ 2027-01-08 观察期与缓冲。**
+
+| 交付物 | 路径 | 说明 |
+| --- | --- | --- |
+| 治理计划 | `docs/architecture/config-center-stage4-governance-plan.md` | 生产资源落地与交付验收、namespace/RBAC 初始化、应用 prod 接入与降级验证、监控告警接入、灰度切流执行计划、回滚演练、发布门禁（映射生产发布前最终检查清单）、验收标准与签字、时间节点 |
+
+**阶段 4 关键门禁**：G-01 ~ G-10 全绿（编译、全量测试、密钥扫描、DB 备份、迁移预演、回滚包、核心冒烟、告警通道、配置与环境一致性、分支与工作区），门禁全绿且签字完成方判定通过。
 
 ## 5. ConfigMap 变更记录
 
@@ -206,7 +225,7 @@ profile 阶段解析，该阶段先于 `application-dev.yml` 加载，因此不�
 
 ## 6. 风险与后续
 
-1. ~~**动态刷新能力**~~（阶段 2 已消除）：`RefreshableValueBeanPostProcessor` 在 `EnvironmentChangeEvent` 时按原表达式重注入全部单例 `@Value` 字段，EDA 参数（`eda.*`）在内的 131 处字段注入均已具备不重启热更能力；构造器注入（59 处）无法回写，按批次 B 迁移到 `@ConfigurationProperties` 或 `@RefreshScope` 后方可热更。
+1. ~~**动态刷新能力**~~（阶段 2 已消除）：`RefreshableValueBeanPostProcessor` 在 `EnvironmentChangeEvent` 时按原表达式重注入全部单例 `@Value` 字段，EDA 参数（`eda.*`）在内的 131 处字段注入均已具备不重启热更能力；构造器注入（59 处）无法回写，已按批次 B 迁移到 `@ConfigurationProperties`（B1 `eda.*`、B2 P2 参数、B3 华为云凭据仅收敛不热更；P3 路径/密钥环类 4 处按方案不迁移）。
 2. **配置编码**：Nacos 内容保持 ASCII；若必须含中文，需统一 JVM 字符集（验证报告 §8.1）。
 3. **多环境一致性**：`eda.eval.execute-tools` 类环境差异值需按 namespace 维护，禁止直接复用开发模板。
 4. **变更审计**：阶段 3 需接入 Nacos 配置变更历史与告警，保证可追溯。
