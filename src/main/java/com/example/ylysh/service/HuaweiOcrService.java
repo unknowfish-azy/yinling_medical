@@ -8,9 +8,9 @@ import com.huaweicloud.sdk.ocr.v1.model.GeneralTextWordsBlockList;
 import com.huaweicloud.sdk.ocr.v1.model.RecognizeGeneralTextRequest;
 import com.huaweicloud.sdk.ocr.v1.model.RecognizeGeneralTextResponse;
 import com.huaweicloud.sdk.ocr.v1.region.OcrRegion;
+import com.example.ylysh.config.HuaweiCloudProperties;
 import com.example.ylysh.service.ocr.OcrTextBlock;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -59,14 +59,26 @@ public class HuaweiOcrService {
     /** 懒加载：AK/SK 未配置时不阻断应用启动 */
     private volatile OcrClient ocrClient;
 
-    public HuaweiOcrService(@Value("${huawei.cloud.ak:}") String ak,
-                            @Value("${huawei.cloud.sk:}") String sk,
-                            @Value("${huawei.cloud.project-id:}") String projectId,
-                            @Value("${huawei.cloud.ocr.region:cn-north-4}") String region) {
-        this.ak = ak;
-        this.sk = sk;
-        this.projectId = projectId;
-        this.region = region;
+    public HuaweiOcrService(HuaweiCloudProperties properties) {
+        this.ak = properties.getAk();
+        this.sk = properties.getSk();
+        this.projectId = properties.getProjectId();
+        this.region = properties.getOcrRegion();
+    }
+
+    /** 测试用：直接给定凭据，等价于对应配置（仅收敛，不热更） */
+    HuaweiOcrService(String ak, String sk, String projectId, String region) {
+        this(propertiesOf(ak, sk, projectId, region));
+    }
+
+    private static HuaweiCloudProperties propertiesOf(String ak, String sk, String projectId,
+                                                      String region) {
+        HuaweiCloudProperties properties = new HuaweiCloudProperties();
+        properties.setAk(ak);
+        properties.setSk(sk);
+        properties.setProjectId(projectId);
+        properties.setOcrRegion(region);
+        return properties;
     }
 
     /**

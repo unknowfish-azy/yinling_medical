@@ -11,6 +11,7 @@ import com.huaweicloud.sdk.sis.v1.model.RunTtsRequest;
 import com.huaweicloud.sdk.sis.v1.model.RunTtsResponse;
 import com.huaweicloud.sdk.sis.v1.model.TtsConfig;
 import com.huaweicloud.sdk.sis.v1.region.SisRegion;
+import com.example.ylysh.config.HuaweiCloudProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -76,12 +77,13 @@ public class HuaweiCloudService {
     @Value("${care.agent.persona.tts-volume:50}")
     private int ttsVolume;
 
-    public HuaweiCloudService(@Value("${huawei.cloud.ak:}") String ak,
-                              @Value("${huawei.cloud.sk:}") String sk,
-                              @Value("${huawei.cloud.project-id:}") String projectId,
-                              @Value("${huawei.cloud.region:cn-north-4}") String region,
-                              @Value("${huawei.cloud.security-token:}") String securityToken,
-                              @Value("${huawei.cloud.tts.output-dir:}") String outputDir) {
+    public HuaweiCloudService(HuaweiCloudProperties properties) {
+        String ak = properties.getAk();
+        String sk = properties.getSk();
+        String projectId = properties.getProjectId();
+        String region = properties.getRegion();
+        String securityToken = properties.getSecurityToken();
+        String outputDir = properties.getTtsOutputDir();
         if (ak == null || ak.isBlank() || sk == null || sk.isBlank()) {
             log.warn("未配置 huawei.cloud.ak / huawei.cloud.sk，SIS 接口调用将失败");
         }
@@ -93,10 +95,29 @@ public class HuaweiCloudService {
         this.projectId = projectId;
         this.region = region;
         this.securityToken = securityToken;
-        this.ttsOutputDir = outputDir.isBlank()
+        this.ttsOutputDir = outputDir == null || outputDir.isBlank()
                 ? Paths.get(System.getProperty("java.io.tmpdir"), "tts")
                 : Paths.get(outputDir);
         log.info("HuaweiCloudService 配置就绪，region={}，TTS 输出目录={}", region, ttsOutputDir);
+    }
+
+    /** 测试用：直接给定凭据与输出目录，等价于对应配置（仅收敛，不热更） */
+    HuaweiCloudService(String ak, String sk, String projectId, String region,
+                       String securityToken, String outputDir) {
+        this(propertiesOf(ak, sk, projectId, region, securityToken, outputDir));
+    }
+
+    private static HuaweiCloudProperties propertiesOf(String ak, String sk, String projectId,
+                                                      String region, String securityToken,
+                                                      String outputDir) {
+        HuaweiCloudProperties properties = new HuaweiCloudProperties();
+        properties.setAk(ak);
+        properties.setSk(sk);
+        properties.setProjectId(projectId);
+        properties.setRegion(region);
+        properties.setSecurityToken(securityToken);
+        properties.setTtsOutputDir(outputDir);
+        return properties;
     }
 
     /** 是否配置了 AK/SK：未配置时云端调用必然失败，调用方应直接走本地降级 */

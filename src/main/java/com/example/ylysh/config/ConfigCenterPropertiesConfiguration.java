@@ -24,7 +24,8 @@ import org.springframework.context.annotation.Configuration;
         AgentReasoningProperties.class,
         RagAgenticProperties.class,
         KnowledgeProperties.class,
-        CorsProperties.class
+        CorsProperties.class,
+        HuaweiCloudProperties.class
 })
 public class ConfigCenterPropertiesConfiguration {
 }

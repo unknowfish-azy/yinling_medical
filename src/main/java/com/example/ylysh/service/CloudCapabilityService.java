@@ -1,8 +1,8 @@
 package com.example.ylysh.service;
 
+import com.example.ylysh.config.HuaweiCloudProperties;
 import com.example.ylysh.service.ModerationService.ModerationResult;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.imageio.ImageIO;
@@ -72,19 +72,38 @@ public class CloudCapabilityService {
     public CloudCapabilityService(HuaweiCloudService huaweiCloudService,
                                   HuaweiOcrService huaweiOcrService,
                                   ModerationService moderationService,
-                                  @Value("${huawei.cloud.ak:}") String ak,
-                                  @Value("${huawei.cloud.sk:}") String sk,
-                                  @Value("${huawei.cloud.project-id:}") String projectId,
-                                  @Value("${huawei.cloud.region:cn-north-4}") String region,
-                                  @Value("${huawei.cloud.security-token:}") String securityToken) {
+                                  HuaweiCloudProperties properties) {
+        String ak = properties.getAk();
+        String sk = properties.getSk();
         this.huaweiCloudService = huaweiCloudService;
         this.huaweiOcrService = huaweiOcrService;
         this.moderationService = moderationService;
         this.ak = ak;
-        this.projectId = projectId;
-        this.region = region;
-        this.securityToken = securityToken;
+        this.projectId = properties.getProjectId();
+        this.region = properties.getRegion();
+        this.securityToken = properties.getSecurityToken();
         this.configured = notBlank(ak) && notBlank(sk) && notBlank(projectId);
+    }
+
+    /** 测试用：直接给定凭据，等价于对应配置（仅收敛，不热更） */
+    CloudCapabilityService(HuaweiCloudService huaweiCloudService,
+                           HuaweiOcrService huaweiOcrService,
+                           ModerationService moderationService,
+                           String ak, String sk, String projectId, String region,
+                           String securityToken) {
+        this(huaweiCloudService, huaweiOcrService, moderationService,
+                propertiesOf(ak, sk, projectId, region, securityToken));
+    }
+
+    private static HuaweiCloudProperties propertiesOf(String ak, String sk, String projectId,
+                                                      String region, String securityToken) {
+        HuaweiCloudProperties properties = new HuaweiCloudProperties();
+        properties.setAk(ak);
+        properties.setSk(sk);
+        properties.setProjectId(projectId);
+        properties.setRegion(region);
+        properties.setSecurityToken(securityToken);
+        return properties;
     }
 
     /**

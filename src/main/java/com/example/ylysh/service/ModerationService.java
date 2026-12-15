@@ -8,8 +8,8 @@ import com.huaweicloud.sdk.moderation.v3.model.TextDetectionDataReq;
 import com.huaweicloud.sdk.moderation.v3.model.TextDetectionReq;
 import com.huaweicloud.sdk.moderation.v3.model.TextDetectionResult;
 import com.huaweicloud.sdk.moderation.v3.region.ModerationRegion;
+import com.example.ylysh.config.HuaweiCloudProperties;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -43,16 +43,28 @@ public class ModerationService {
     /** 懒加载：凭证未配置或错误时不阻断应用启动 */
     private volatile ModerationClient moderationClient;
 
-    public ModerationService(@Value("${huawei.cloud.ak:}") String ak,
-                             @Value("${huawei.cloud.sk:}") String sk,
-                             @Value("${huawei.cloud.project-id:}") String projectId,
-                             @Value("${huawei.cloud.region:cn-north-4}") String region,
-                             @Value("${huawei.cloud.security-token:}") String securityToken) {
-        this.ak = ak;
-        this.sk = sk;
-        this.projectId = projectId;
-        this.region = region;
-        this.securityToken = securityToken;
+    public ModerationService(HuaweiCloudProperties properties) {
+        this.ak = properties.getAk();
+        this.sk = properties.getSk();
+        this.projectId = properties.getProjectId();
+        this.region = properties.getRegion();
+        this.securityToken = properties.getSecurityToken();
+    }
+
+    /** 测试用：直接给定凭据，等价于对应配置（仅收敛，不热更） */
+    ModerationService(String ak, String sk, String projectId, String region, String securityToken) {
+        this(propertiesOf(ak, sk, projectId, region, securityToken));
+    }
+
+    private static HuaweiCloudProperties propertiesOf(String ak, String sk, String projectId,
+                                                      String region, String securityToken) {
+        HuaweiCloudProperties properties = new HuaweiCloudProperties();
+        properties.setAk(ak);
+        properties.setSk(sk);
+        properties.setProjectId(projectId);
+        properties.setRegion(region);
+        properties.setSecurityToken(securityToken);
+        return properties;
     }
 
     private ModerationClient client() {
