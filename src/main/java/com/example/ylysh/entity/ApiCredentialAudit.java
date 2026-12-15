@@ -46,6 +46,12 @@ public class ApiCredentialAudit {
     /** 明细（禁止明文） */
     private String detail;
 
+    /** 来源 IP：中转调用溯源，其他操作可为空 */
+    private String sourceIp;
+
+    /** 中转目标路径：仅记录路径，禁止携带密钥 */
+    private String requestPath;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createdAt;
 }

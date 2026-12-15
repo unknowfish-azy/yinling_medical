@@ -24,18 +24,30 @@ public class KeyVaultCrypto {
     private static final int KEK_LENGTH = 32;
 
     private final byte[] kek;
+    /** 上一代 KEK：仅用于解密历史 DEK，加密一律用当前 KEK */
+    private final byte[] previousKek;
     private final SecureRandom random = new SecureRandom();
 
     public KeyVaultCrypto(String kekBase64) {
+        this(kekBase64, null);
+    }
+
+    public KeyVaultCrypto(String kekBase64, String previousKekBase64) {
+        this.kek = requireKek(kekBase64, "security.key-vault.kek");
+        this.previousKek = previousKekBase64 == null || previousKekBase64.isBlank()
+                ? null : requireKek(previousKekBase64, "security.key-vault.previous-kek");
+    }
+
+    private static byte[] requireKek(String kekBase64, String label) {
         if (kekBase64 == null || kekBase64.isBlank()) {
             throw new IllegalStateException(
-                    "security.key-vault.kek 未配置：密钥中台需要 32 字节 Base64 主密钥（环境变量 KEY_VAULT_KEK）");
+                    label + " 未配置：密钥中台需要 32 字节 Base64 主密钥（环境变量 KEY_VAULT_KEK）");
         }
         byte[] decoded = Base64.getDecoder().decode(kekBase64.trim());
         if (decoded.length != KEK_LENGTH) {
-            throw new IllegalStateException("security.key-vault.kek 必须解码为 32 字节（AES-256）");
+            throw new IllegalStateException(label + " 必须解码为 32 字节（AES-256）");
         }
-        this.kek = decoded;
+        return decoded;
     }
 
     /**
@@ -54,7 +66,7 @@ public class KeyVaultCrypto {
      * 先解出 DEK，再解出业务密钥；任一环节失败即抛异常。
      */
     public String decrypt(String dekCipher, String secretCipher) {
-        byte[] dek = decryptWith(kek, dekCipher);
+        byte[] dek = decryptKekLayer(dekCipher);
         try {
             return new String(decryptWith(dek, secretCipher), StandardCharsets.UTF_8);
         } finally {
@@ -63,16 +75,29 @@ public class KeyVaultCrypto {
     }
 
     /**
-     * 掩码：保留前 7 位与后 2 位，其余打码；过短时整体打码。
+     * 掩码：仅保留前 4 位与后 2 位，其余打码；过短时整体打码。
+     * <p>比「前 7 后 2」更保守：API Key 前缀本身常是公开格式，暴露过多前缀等于降低爆破难度。
      */
     public String mask(String secret) {
         if (secret == null || secret.isEmpty()) {
             return "";
         }
-        if (secret.length() <= 9) {
+        if (secret.length() <= 8) {
             return "****";
         }
-        return secret.substring(0, 7) + "****" + secret.substring(secret.length() - 2);
+        return secret.substring(0, 4) + "****" + secret.substring(secret.length() - 2);
+    }
+
+    /** 先用当前 KEK 解 DEK；失败时回退上一代 KEK，实现密钥轮换期间历史凭证仍可解 */
+    private byte[] decryptKekLayer(String dekCipher) {
+        try {
+            return decryptWith(kek, dekCipher);
+        } catch (IllegalStateException e) {
+            if (previousKek == null) {
+                throw e;
+            }
+            return decryptWith(previousKek, dekCipher);
+        }
     }
 
     private String encryptWith(byte[] key, byte[] plain) {

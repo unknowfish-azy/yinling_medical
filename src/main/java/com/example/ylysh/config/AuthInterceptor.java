@@ -3,6 +3,7 @@ package com.example.ylysh.config;
 import com.example.ylysh.common.UserContext;
 import com.example.ylysh.entity.AdminUser;
 import com.example.ylysh.entity.CommunityUser;
+import com.example.ylysh.security.vault.KeyVaultProperties;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.CommunityUserService;
 import com.example.ylysh.service.TokenBlacklistService;
@@ -39,14 +40,12 @@ public class AuthInterceptor implements HandlerInterceptor {
     private final CommunityUserService communityUserService;
     private final AdminUserService adminUserService;
     private final TokenBlacklistService tokenBlacklistService;
+    /** 密钥中台配置：中转内部令牌唯一来源，避免 @Value 与 Properties 两处配置漂移 */
+    private final KeyVaultProperties keyVaultProperties;
 
     /** 验收通知服务间调用令牌；留空表示只接受社区/管理员登录态 */
     @Value("${app.acceptance.service-token:${ACCEPTANCE_SERVICE_TOKEN:}}")
     private String acceptanceServiceToken;
-
-    /** 密钥中转内部令牌；未配置时中转接口一律拒绝，避免出现无鉴权代理 */
-    @Value("${security.key-vault.relay-token:}")
-    private String keyRelayToken;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
@@ -223,12 +222,13 @@ public class AuthInterceptor implements HandlerInterceptor {
      * 令牌未配置或不一致时一律 401，绝不允许匿名代理转发。
      */
     private boolean handleKeyRelay(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if (keyRelayToken == null || keyRelayToken.isBlank()) {
+        String configured = keyVaultProperties.getRelayToken();
+        if (configured == null || configured.isBlank()) {
             return reject(response, 401, "密钥中转未启用或未配置内部令牌");
         }
         String token = request.getHeader("X-Key-Relay-Token");
         if (token == null || !MessageDigest.isEqual(
-                token.getBytes(StandardCharsets.UTF_8), keyRelayToken.getBytes(StandardCharsets.UTF_8))) {
+                token.getBytes(StandardCharsets.UTF_8), configured.getBytes(StandardCharsets.UTF_8))) {
             return reject(response, 401, "密钥中转内部令牌无效");
         }
         UserContext.setRole(UserContext.ROLE_SERVICE);

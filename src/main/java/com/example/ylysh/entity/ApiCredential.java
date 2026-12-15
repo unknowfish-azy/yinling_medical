@@ -59,8 +59,14 @@ public class ApiCredential {
     /** 密钥掩码，如 sk-28a7****37 */
     private String secretMask;
 
+    /** 允许调用中转的调用方标识（逗号分隔），为空表示不限制调用方 */
+    private String allowedCallers;
+
     /** 密钥版本 */
     private Integer keyVersion;
+
+    /** 健康探测连续失败次数，成功即清零；达阈值自动禁用 */
+    private Integer consecutiveFailures;
 
     /** ACTIVE / DISABLED / DELETED */
     private String status;

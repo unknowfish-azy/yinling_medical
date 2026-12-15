@@ -69,17 +69,6 @@ public class EdaConfigResolver {
                 plannerMode, appendix, rewrites);
     }
 
-    /** 读取某类当前生效候选的 payload，供重试策略等调用点使用 */
-    public Map<String, Object> activePayload(String kind, String taskNo) {
-        EdaCandidate candidate = activeCandidates(taskNo).get(kind);
-        if (candidate == null) {
-            return Map.of();
-        }
-        JsonNode payload = read(candidate.getPayloadJson());
-        return objectMapper.convertValue(payload, objectMapper.getTypeFactory()
-                .constructMapType(LinkedHashMap.class, String.class, Object.class));
-    }
-
     private Map<String, EdaCandidate> activeCandidates(String taskNo) {
         List<EdaPromotion> promotions = promotionMapper.selectList(Wrappers.<EdaPromotion>lambdaQuery()
                 .eq(EdaPromotion::getStatus, "ACTIVE"));

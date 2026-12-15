@@ -3,6 +3,7 @@ package com.example.ylysh.config;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.CommunityUserService;
 import com.example.ylysh.service.TokenBlacklistService;
+import com.example.ylysh.security.vault.KeyVaultProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,7 +46,8 @@ class AuthPathExclusionTest {
     @BeforeEach
     void setUp() {
         AuthInterceptor interceptor = new AuthInterceptor(
-                jwtUtil, communityUserService, adminUserService, tokenBlacklistService);
+                jwtUtil, communityUserService, adminUserService, tokenBlacklistService,
+                org.mockito.Mockito.mock(KeyVaultProperties.class));
         MappedInterceptor mapped = new MappedInterceptor(
                 new String[]{"/api/**"}, WebMvcConfig.PUBLIC_API_PATHS, interceptor);
         mockMvc = MockMvcBuilders.standaloneSetup(new ProbeController())

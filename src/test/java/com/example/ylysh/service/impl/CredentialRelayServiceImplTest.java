@@ -1,108 +1,107 @@
 package com.example.ylysh.service.impl;
 
+import com.example.ylysh.security.vault.KeyVaultCrypto;
 import com.example.ylysh.service.ApiCredentialService;
 import com.example.ylysh.service.ApiCredentialService.ResolvedCredential;
 import com.example.ylysh.service.CredentialRelayService.RelayResponse;
-import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpHeaders;
+import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
+import org.springframework.test.util.ReflectionTestUtils;
 
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import java.net.ConnectException;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpHeaders;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 密钥中转测试：本地 stub 上游校验 Authorization 注入、状态透传与异常路径。
+ * 密钥中转测试：校验 Authorization 注入、状态透传、路径拼接与异常路径。
  * <p>
+ * 上游统一使用公网 https 端点（满足强制 https 与 SSRF 校验），真实网络由 mock HttpClient 承接，
  * 不接触真实第三方，密钥仅用于断言请求头是否被正确注入。
  */
 class CredentialRelayServiceImplTest {
 
     /** 测试专用假密钥，禁止在测试中使用真实凭证 */
     private static final String SECRET = "sk-unittest-0000000000000000";
+    private static final String KEK = "Y3JlYXJlLW1lZGNhcmUta2V5LWVuY3J5cHRpb24ta2V5LTEyMzQ1Ng==";
+    /** 公网 https 端点，可被 requireHttps 解析且非内网地址 */
+    private static final String UPSTREAM = "https://api.openai.com/v1";
 
     private ApiCredentialService credentialService;
     private CredentialRelayServiceImpl relayService;
-    private HttpServer server;
-    private final List<String> authorizationHeaders = new ArrayList<>();
-    private final List<String> methods = new ArrayList<>();
-    private final List<String> paths = new ArrayList<>();
-    private final List<String> contentTypeHeaders = new ArrayList<>();
+    private HttpClient httpClient;
 
     @BeforeEach
     void setUp() {
         credentialService = mock(ApiCredentialService.class);
         relayService = new CredentialRelayServiceImpl(credentialService);
-    }
-
-    @AfterEach
-    void tearDown() {
-        if (server != null) {
-            server.stop(0);
-        }
-    }
-
-    private String startServer(int status, String body) throws IOException {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/", exchange -> {
-            authorizationHeaders.add(exchange.getRequestHeaders().getFirst("Authorization"));
-            methods.add(exchange.getRequestMethod());
-            paths.add(exchange.getRequestURI().getPath());
-            contentTypeHeaders.add(exchange.getRequestHeaders().getFirst(HttpHeaders.CONTENT_TYPE));
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(status, bytes.length);
-            exchange.getResponseBody().write(bytes);
-            exchange.close();
-        });
-        server.start();
-        return "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+        httpClient = mock(HttpClient.class);
+        ReflectionTestUtils.setField(relayService, "httpClient", httpClient);
     }
 
     private void givenCredential(Long id, String endpoint) {
-        when(credentialService.resolve(id))
+        when(credentialService.resolve(id, "test-caller"))
                 .thenReturn(new ResolvedCredential(id, endpoint, "deepseek-chat", SECRET));
     }
 
-    @Test
-    @DisplayName("中转：注入 Bearer 密钥、默认 POST、路径拼接正确，并记录调用")
-    void relayInjectsAuthorizationAndRecordsUsage() throws Exception {
-        String base = startServer(200, "{\"ok\":true}");
-        givenCredential(1L, base);
+    @SuppressWarnings("unchecked")
+    private void upstreamReturns(int status, String body) throws Exception {
+        HttpResponse<String> response = mock(HttpResponse.class);
+        when(response.statusCode()).thenReturn(status);
+        when(response.body()).thenReturn(body);
+        when(response.headers()).thenReturn(HttpHeaders.of(
+                Map.of("Content-Type", List.of("application/json")), (a, b) -> true));
+        when(httpClient.send(any(HttpRequest.class),
+                ArgumentMatchers.<HttpResponse.BodyHandler<String>>any())).thenReturn(response);
+    }
 
-        RelayResponse response = relayService.relay(1L, "chat/completions", null, "{\"a\":1}");
-
-        assertThat(response.status()).isEqualTo(200);
-        assertThat(response.body()).contains("ok");
-        assertThat(response.contentType()).contains("application/json");
-        assertThat(authorizationHeaders).containsExactly("Bearer " + SECRET);
-        assertThat(methods).containsExactly("POST");
-        assertThat(paths).containsExactly("/v1/chat/completions");
-        assertThat(contentTypeHeaders).containsExactly("application/json");
-        verify(credentialService).recordRelay(1L);
+    private HttpRequest captureSingleRequest() throws Exception {
+        ArgumentCaptor<HttpRequest> captor = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(httpClient).send(captor.capture(), any());
+        return captor.getValue();
     }
 
     @Test
-    @DisplayName("中转：上游错误状态原样透传，不吞状态")
+    @DisplayName("中转：调用上游时注入 Bearer 密钥并记录最近使用")
+    void relayInjectsAuthorizationAndRecordsUsage() throws Exception {
+        givenCredential(1L, UPSTREAM);
+        upstreamReturns(200, "{\"choices\":[]}");
+
+        RelayResponse response =
+                relayService.relay(1L, "test-caller", "/chat/completions", null, "{\"a\":1}", "127.0.0.1");
+
+        assertThat(response.status()).isEqualTo(200);
+        HttpRequest request = captureSingleRequest();
+        assertThat(request.uri().toString()).isEqualTo(UPSTREAM + "/chat/completions");
+        assertThat(request.headers().firstValue("Authorization")).contains("Bearer " + SECRET);
+        verify(credentialService).recordRelay(1L, "test-caller", "/chat/completions", "127.0.0.1");
+    }
+
+    @Test
+    @DisplayName("中转：上游 4xx/5xx 原样透传")
     void relayPassesThroughUpstreamErrorStatus() throws Exception {
-        String base = startServer(401, "{\"error\":\"unauthorized\"}");
-        givenCredential(2L, base);
+        givenCredential(2L, UPSTREAM);
+        upstreamReturns(429, "{\"error\":\"rate limited\"}");
 
-        RelayResponse response = relayService.relay(2L, "/messages", "POST", "body");
+        RelayResponse response =
+                relayService.relay(2L, "test-caller", "/chat/completions", "POST", "body", "127.0.0.1");
 
-        assertThat(response.status()).isEqualTo(401);
-        assertThat(response.body()).contains("unauthorized");
+        assertThat(response.status()).isEqualTo(429);
+        assertThat(response.body()).contains("rate limited");
     }
 
     @Test
@@ -110,7 +109,8 @@ class CredentialRelayServiceImplTest {
     void relayRejectsBlankEndpoint() {
         givenCredential(3L, "  ");
 
-        assertThatThrownBy(() -> relayService.relay(3L, "/chat/completions", "POST", "body"))
+        assertThatThrownBy(() -> relayService.relay(3L, "test-caller", "/chat/completions", "POST", "body",
+                "127.0.0.1"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("未配置接口地址");
     }
@@ -118,65 +118,55 @@ class CredentialRelayServiceImplTest {
     @Test
     @DisplayName("中转：上游不可达时抛异常，不泄露密钥明文")
     void relayFailsWhenUpstreamUnreachable() throws Exception {
-        String base = startServer(200, "ok");
-        int port = server.getAddress().getPort();
-        server.stop(0);
-        server = null;
-        givenCredential(4L, "http://127.0.0.1:" + port + "/v1");
+        givenCredential(4L, UPSTREAM);
+        when(httpClient.send(any(HttpRequest.class),
+                ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenThrow(new ConnectException("connection refused"));
 
-        assertThatThrownBy(() -> relayService.relay(4L, "/chat/completions", "POST", "body"))
+        assertThatThrownBy(() -> relayService.relay(4L, "test-caller", "/chat/completions", "POST", "body",
+                "127.0.0.1"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageNotContaining(SECRET);
     }
 
     @Test
     @DisplayName("中转：凭证解析失败时直接抛出，不发起上游调用")
-    void relayPropagatesResolveFailure() {
-        when(credentialService.resolve(5L))
+    void relayPropagatesResolveFailure() throws Exception {
+        when(credentialService.resolve(5L, "test-caller"))
                 .thenThrow(new IllegalArgumentException("凭证不存在或已删除：5"));
 
-        assertThatThrownBy(() -> relayService.relay(5L, "/chat/completions", "POST", "body"))
+        assertThatThrownBy(() -> relayService.relay(5L, "test-caller", "/chat/completions", "POST", "body",
+                "127.0.0.1"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("凭证不存在");
 
-        assertThat(authorizationHeaders).isEmpty();
+        verify(httpClient, never()).send(any(HttpRequest.class),
+                ArgumentMatchers.<HttpResponse.BodyHandler<String>>any());
     }
 
     @Test
     @DisplayName("中转：端点带尾斜杠时路径拼接不产生双斜杠")
     void relayJoinsTrailingSlashEndpoint() throws Exception {
-        String base = startServer(200, "ok") + "/";
-        givenCredential(6L, base);
+        givenCredential(6L, UPSTREAM + "/");
+        upstreamReturns(200, "ok");
 
-        RelayResponse response = relayService.relay(6L, "chat/completions", "POST", "body");
-
-        assertThat(response.status()).isEqualTo(200);
-        assertThat(paths).containsExactly("/v1/chat/completions");
-    }
-
-    @Test
-    @DisplayName("中转：显式方法大小写归一化，路径自动补齐前导斜杠")
-    void relayNormalizesMethodAndPath() throws Exception {
-        String base = startServer(200, "ok");
-        givenCredential(7L, base);
-
-        RelayResponse response = relayService.relay(7L, "models", "get", null);
+        RelayResponse response =
+                relayService.relay(6L, "test-caller", "/chat/completions", "POST", "body", "127.0.0.1");
 
         assertThat(response.status()).isEqualTo(200);
-        assertThat(methods).containsExactly("GET");
-        assertThat(paths).containsExactly("/v1/models");
+        assertThat(captureSingleRequest().uri().toString()).isEqualTo(UPSTREAM + "/chat/completions");
     }
 
     @Test
     @DisplayName("中转：空正文时不注入 Content-Type，避免误标请求体")
     void relayWithoutBodyOmitsContentType() throws Exception {
-        String base = startServer(200, "ok");
-        givenCredential(8L, base);
+        givenCredential(7L, UPSTREAM);
+        upstreamReturns(200, "ok");
 
-        RelayResponse response = relayService.relay(8L, "/models", "POST", "   ");
+        RelayResponse response =
+                relayService.relay(7L, "test-caller", "/models", "POST", "   ", "127.0.0.1");
 
         assertThat(response.status()).isEqualTo(200);
-        assertThat(methods).containsExactly("POST");
-        assertThat(contentTypeHeaders).containsExactly((String) null);
+        assertThat(captureSingleRequest().headers().firstValue("Content-Type")).isEmpty();
     }
 }

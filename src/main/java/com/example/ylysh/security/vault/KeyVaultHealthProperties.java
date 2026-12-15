@@ -17,4 +17,7 @@ public class KeyVaultHealthProperties {
 
     /** 探测 cron 表达式，默认每天 04:10 */
     private String cron = "0 10 4 * * ?";
+
+    /** 连续失败达到该阈值才自动禁用，避免单次网络抖动误禁；最小 1 */
+    private int failureThreshold = 3;
 }

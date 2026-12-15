@@ -12,21 +12,25 @@ import com.example.ylysh.security.vault.KeyVaultCrypto;
 import com.example.ylysh.dto.ApiCredentialTestResult;
 import com.example.ylysh.service.impl.ApiCredentialServiceImpl;
 import com.example.ylysh.service.impl.CredentialRelayServiceImpl;
-import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpHeaders;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -39,9 +43,9 @@ import static org.mockito.Mockito.when;
 
 /**
  * 密钥管理集成测试：真实加密层 + 服务层 + 中转层 + 控制器协同，
- * 持久化用内存态模拟，上游用本地 stub，覆盖正常流程、异常场景与边界条件。
+ * 持久化用内存态模拟，上游用 mock HttpClient 承接，覆盖正常流程、异常场景与边界条件。
  * <p>
- * 不使用真实第三方密钥，密钥仅为测试假值。
+ * 不使用真实第三方密钥，密钥仅为测试假值；上游统一为公网 https 端点，满足强制 https 与 SSRF 校验。
  */
 class KeyManagementIntegrationTest {
 
@@ -49,6 +53,8 @@ class KeyManagementIntegrationTest {
     private static final String SECRET = "sk-unittest-0000000000000000";
     private static final String ROTATED = "sk-unittest-rotated-00000000";
     private static final String KEK = Base64.getEncoder().encodeToString(new byte[32]);
+    /** 公网 https 端点，可被 requireHttps 解析且非内网地址 */
+    private static final String UPSTREAM = "https://api.openai.com/v1";
 
     private ApiCredentialMapper mapper;
     private ApiCredentialAuditMapper auditMapper;
@@ -56,16 +62,16 @@ class KeyManagementIntegrationTest {
     private CredentialRelayServiceImpl relayService;
     private CredentialAdminController adminController;
     private CredentialRelayController relayController;
-    private HttpServer upstream;
-    private int upstreamStatus = 200;
+    private HttpClient httpClient;
+    private final AtomicInteger upstreamStatus = new AtomicInteger(200);
+    private final AtomicReference<String> upstreamAuthorization = new AtomicReference<>();
 
     private final Map<Long, ApiCredential> store = new HashMap<>();
     private final List<ApiCredentialAudit> audits = new ArrayList<>();
     private final AtomicLong idGen = new AtomicLong();
-    private final AtomicReference<String> upstreamAuthorization = new AtomicReference<>();
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         mapper = mock(ApiCredentialMapper.class);
         auditMapper = mock(ApiCredentialAuditMapper.class);
 
@@ -87,8 +93,13 @@ class KeyManagementIntegrationTest {
             return 1;
         });
 
+        httpClient = mock(HttpClient.class);
+        stubUpstream();
+
         credentialService = new ApiCredentialServiceImpl(mapper, auditMapper, new KeyVaultCrypto(KEK));
+        ReflectionTestUtils.setField(credentialService, "httpClient", httpClient);
         relayService = new CredentialRelayServiceImpl(credentialService);
+        ReflectionTestUtils.setField(relayService, "httpClient", httpClient);
         adminController = new CredentialAdminController(credentialService);
         relayController = new CredentialRelayController(relayService);
 
@@ -99,26 +110,23 @@ class KeyManagementIntegrationTest {
     @AfterEach
     void tearDown() {
         UserContext.clear();
-        if (upstream != null) {
-            upstream.stop(0);
-        }
     }
 
-    private void startUpstream() throws IOException {
-        upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        upstream.createContext("/", exchange -> {
-            upstreamAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
-            byte[] bytes = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            exchange.sendResponseHeaders(upstreamStatus, bytes.length);
-            exchange.getResponseBody().write(bytes);
-            exchange.close();
-        });
-        upstream.start();
-    }
-
-    private String upstreamBase() {
-        return "http://127.0.0.1:" + upstream.getAddress().getPort() + "/v1";
+    /** 上游 stub：记录 Authorization 头并按当前状态码返回响应 */
+    @SuppressWarnings("unchecked")
+    private void stubUpstream() throws Exception {
+        when(httpClient.send(any(HttpRequest.class),
+                ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenAnswer(invocation -> {
+                    HttpRequest request = invocation.getArgument(0);
+                    upstreamAuthorization.set(request.headers().firstValue("Authorization").orElse(null));
+                    HttpResponse<String> response = mock(HttpResponse.class);
+                    when(response.statusCode()).thenReturn(upstreamStatus.get());
+                    when(response.body()).thenReturn("{\"ok\":true}");
+                    when(response.headers()).thenReturn(HttpHeaders.of(
+                            Map.of("Content-Type", List.of("application/json")), (a, b) -> true));
+                    return response;
+                });
     }
 
     private ApiCredentialRequest request(String name, String endpoint, String model, String secret) {
@@ -153,9 +161,8 @@ class KeyManagementIntegrationTest {
 
     @Test
     @DisplayName("正常流程：录入→启用→连接测试→中转，全链路审计")
-    void happyPathThroughRelay() throws Exception {
-        startUpstream();
-        Long id = adminController.create(request("deepseek", upstreamBase(), "deepseek-chat", SECRET))
+    void happyPathThroughRelay() {
+        Long id = adminController.create(request("deepseek", UPSTREAM, "deepseek-chat", SECRET))
                 .getData().getId();
         adminController.changeStatus(id, status(ApiCredential.STATUS_ACTIVE));
 
@@ -163,7 +170,8 @@ class KeyManagementIntegrationTest {
         assertThat(testResult.isSuccess()).isTrue();
         assertThat(upstreamAuthorization.get()).isEqualTo("Bearer " + SECRET);
 
-        ResponseEntity<String> response = relayController.proxy(relayRequest(id, "/chat/completions"));
+        ResponseEntity<String> response =
+                relayController.proxy(relayRequest(id, "/chat/completions"), new MockHttpServletRequest());
 
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getBody()).contains("ok");
@@ -174,25 +182,25 @@ class KeyManagementIntegrationTest {
 
     @Test
     @DisplayName("异常场景：禁用凭证后中转被拒绝")
-    void disabledCredentialCannotRelay() throws Exception {
-        startUpstream();
-        Long id = createEnabled(upstreamBase());
+    void disabledCredentialCannotRelay() {
+        Long id = createEnabled(UPSTREAM);
 
         adminController.changeStatus(id, status(ApiCredential.STATUS_DISABLED));
 
-        assertThatThrownBy(() -> relayController.proxy(relayRequest(id, "/chat/completions")))
+        assertThatThrownBy(() -> relayController.proxy(relayRequest(id, "/chat/completions"),
+                new MockHttpServletRequest()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("已禁用");
     }
 
     @Test
     @DisplayName("异常场景：上游 500 状态原样透传")
-    void upstreamErrorStatusPassesThrough() throws Exception {
-        startUpstream();
-        upstreamStatus = 500;
-        Long id = createEnabled(upstreamBase());
+    void upstreamErrorStatusPassesThrough() {
+        upstreamStatus.set(500);
+        Long id = createEnabled(UPSTREAM);
 
-        ResponseEntity<String> response = relayController.proxy(relayRequest(id, "/chat/completions"));
+        ResponseEntity<String> response =
+                relayController.proxy(relayRequest(id, "/chat/completions"), new MockHttpServletRequest());
 
         assertThat(response.getStatusCode().value()).isEqualTo(500);
         assertThat(response.getBody()).contains("ok");
@@ -200,9 +208,8 @@ class KeyManagementIntegrationTest {
 
     @Test
     @DisplayName("异常场景：删除后密文擦除且中转失败")
-    void deleteErasesAndBlocksRelay() throws Exception {
-        startUpstream();
-        Long id = createEnabled(upstreamBase());
+    void deleteErasesAndBlocksRelay() {
+        Long id = createEnabled(UPSTREAM);
 
         adminController.delete(id);
 
@@ -211,7 +218,8 @@ class KeyManagementIntegrationTest {
         assertThat(deleted.getDekCipher()).isEmpty();
         assertThat(deleted.getSecretCipher()).isEmpty();
         assertThat(deleted.getSecretMask()).isEmpty();
-        assertThatThrownBy(() -> relayController.proxy(relayRequest(id, "/chat/completions")))
+        assertThatThrownBy(() -> relayController.proxy(relayRequest(id, "/chat/completions"),
+                new MockHttpServletRequest()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("已删除");
     }
@@ -229,15 +237,14 @@ class KeyManagementIntegrationTest {
 
     @Test
     @DisplayName("边界条件：轮换密钥递增版本，且新密钥生效")
-    void keyRotationIncrementsVersion() throws Exception {
-        startUpstream();
-        Long id = createEnabled(upstreamBase());
+    void keyRotationIncrementsVersion() {
+        Long id = createEnabled(UPSTREAM);
 
-        ApiCredentialRequest rotation = request("deepseek", upstreamBase(), "deepseek-chat", ROTATED);
+        ApiCredentialRequest rotation = request("deepseek", UPSTREAM, "deepseek-chat", ROTATED);
         ApiCredential updated = adminController.update(id, rotation).getData();
 
         assertThat(updated.getKeyVersion()).isEqualTo(2);
-        relayController.proxy(relayRequest(id, "/chat/completions"));
+        relayController.proxy(relayRequest(id, "/chat/completions"), new MockHttpServletRequest());
         assertThat(upstreamAuthorization.get()).isEqualTo("Bearer " + ROTATED);
     }
 

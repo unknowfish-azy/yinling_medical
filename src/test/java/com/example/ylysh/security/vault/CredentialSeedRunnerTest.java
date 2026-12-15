@@ -8,8 +8,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -44,14 +42,14 @@ class CredentialSeedRunnerTest {
 
         runner.run(null);
 
-        verify(credentialService, never()).list(any());
+        verify(credentialService, never()).existsAny();
     }
 
     @Test
     @DisplayName("凭证表非空：不覆盖已有数据")
     void nonEmptyTableSkipsSeed() {
         properties.setSeedApiKey(SEED);
-        when(credentialService.list(null)).thenReturn(List.of(new ApiCredential()));
+        when(credentialService.existsAny()).thenReturn(true);
 
         runner.run(null);
 
@@ -65,7 +63,7 @@ class CredentialSeedRunnerTest {
         properties.setSeedName("migrated-settings");
         properties.setSeedEndpoint("https://api.deepseek.com/anthropic");
         properties.setSeedModel("deepseek-chat");
-        when(credentialService.list(null)).thenReturn(List.of());
+        when(credentialService.existsAny()).thenReturn(false);
 
         runner.run(null);
 
@@ -88,14 +86,14 @@ class CredentialSeedRunnerTest {
 
         runner.run(null);
 
-        verify(credentialService, never()).list(any());
+        verify(credentialService, never()).existsAny();
     }
 
     @Test
     @DisplayName("空表：迁入请求携带固定备注，密钥原样传入")
     void seedRequestCarriesFixedRemark() {
         properties.setSeedApiKey(SEED);
-        when(credentialService.list(null)).thenReturn(List.of());
+        when(credentialService.existsAny()).thenReturn(false);
 
         runner.run(null);
 

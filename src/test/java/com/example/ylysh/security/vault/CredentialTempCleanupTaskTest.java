@@ -96,7 +96,7 @@ class CredentialTempCleanupTaskTest {
         String original = System.getProperty("java.io.tmpdir");
         System.setProperty("java.io.tmpdir", tempDir.toString());
         try {
-            Path whitelisted = tempDir.resolve("ylysh-temp");
+            Path whitelisted = tempDir.resolve("voice");
             Path other = tempDir.resolve("other-app");
             Files.createDirectories(whitelisted);
             Files.createDirectories(other);

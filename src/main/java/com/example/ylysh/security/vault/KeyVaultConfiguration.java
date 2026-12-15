@@ -24,7 +24,8 @@ public class KeyVaultConfiguration {
     @ConditionalOnProperty(prefix = "security.key-vault", name = "enabled", havingValue = "true")
     public KeyVaultCrypto keyVaultCrypto(KeyVaultProperties properties,
             ObjectProvider<SecretProvider> secretProvider) {
-        return new KeyVaultCrypto(resolveKek(properties, secretProvider.getIfAvailable()));
+        return new KeyVaultCrypto(resolveKek(properties, secretProvider.getIfAvailable()),
+                properties.getPreviousKek());
     }
 
     /** 包私有便于测试：KMS 优先，未配置或不可用时回退本地 KEK。 */

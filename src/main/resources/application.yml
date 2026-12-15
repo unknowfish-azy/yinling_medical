@@ -132,6 +132,8 @@ agent:
     #   AGENT_LLM_ENDPOINT=https://api.modelarts-maas.com/v1
     #   AGENT_LLM_MODEL=deepseek-v3 / pangu-chat 等已开通的模型
     #   AGENT_LLM_API_KEY=控制台创建的 API Key（勿写入仓库）
+    # 说明：此处仅从环境变量注入，仓库内无明文；后续建议迁入 security.key-vault 凭证管理，
+    # 由密钥中台统一加密存储与轮换，避免密钥散落在部署环境变量与 .env 中。
     enabled: ${AGENT_LLM_ENABLED:false}
     provider: ${AGENT_LLM_PROVIDER:auto}
     endpoint: ${AGENT_LLM_ENDPOINT:}
@@ -502,6 +504,8 @@ security:
     kek: ${KEY_VAULT_KEK:}
     # KEK 的 KMS 密钥名称；配置且 security.kms.enabled=true 时 KEK 从 KMS 读取，优先级高于 kek
     kek-secret-name: ${KEY_VAULT_KEK_SECRET_NAME:}
+    # 上一代 KEK：仅用于解密轮换前落库的 DEK，加密一律用 kek；迁移完成后可留空
+    previous-kek: ${KEY_VAULT_PREVIOUS_KEK:}
     # 中转服务内部令牌；留空时 /keyrelay/** 一律拒绝
     relay-token: ${KEY_VAULT_RELAY_TOKEN:}
     # 一次性种子凭证：把历史明文配置中的密钥迁入密文库（仅凭证表为空时生效）
@@ -513,6 +517,8 @@ security:
     health:
       enabled: ${KEY_VAULT_HEALTH_ENABLED:true}
       cron: ${KEY_VAULT_HEALTH_CRON:0 10 4 * * ?}
+      # 连续失败达到该阈值才自动禁用，避免单次网络抖动误禁
+      failure-threshold: ${KEY_VAULT_HEALTH_FAILURE_THRESHOLD:3}
     # 临时文件定期清理：仅白名单目录，超过保留天数即删除
     cleanup:
       enabled: ${KEY_VAULT_CLEANUP_ENABLED:true}

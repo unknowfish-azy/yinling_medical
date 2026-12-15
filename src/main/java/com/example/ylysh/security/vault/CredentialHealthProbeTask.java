@@ -37,18 +37,26 @@ public class CredentialHealthProbeTask {
                 .filter(c -> ApiCredential.STATUS_ACTIVE.equals(c.getStatus()))
                 .filter(c -> c.getEndpoint() != null && !c.getEndpoint().isBlank())
                 .toList();
+        int threshold = Math.max(1, properties.getFailureThreshold());
         int disabled = 0;
         for (ApiCredential credential : actives) {
             try {
                 ApiCredentialTestResult result = credentialService.test(credential.getId(), OPERATOR);
+                int failures = credentialService.registerProbeResult(credential.getId(), result.isSuccess());
                 if (result.isSuccess()) {
+                    continue;
+                }
+                if (failures < threshold) {
+                    log.warn("凭证健康探测失败（连续 {}/{} 次，未达禁用阈值）：id={}, name={}, httpStatus={}, message={}",
+                            failures, threshold, credential.getId(), credential.getName(),
+                            result.getHttpStatus(), result.getMessage());
                     continue;
                 }
                 credentialService.changeStatus(credential.getId(),
                         ApiCredential.STATUS_DISABLED, OPERATOR);
                 disabled++;
-                log.warn("凭证健康探测失败，已自动禁用：id={}, name={}, httpStatus={}, message={}",
-                        credential.getId(), credential.getName(),
+                log.warn("凭证健康探测连续失败达到阈值，已自动禁用：id={}, name={}, failures={}, httpStatus={}, message={}",
+                        credential.getId(), credential.getName(), failures,
                         result.getHttpStatus(), result.getMessage());
             } catch (Exception e) {
                 // 单个凭证异常不影响其余凭证探测

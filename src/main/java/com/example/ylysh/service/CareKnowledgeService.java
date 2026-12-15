@@ -551,7 +551,7 @@ public class CareKnowledgeService {
             result.add(hit);
         }
         double best = scored.isEmpty() ? 0 : scored.get(0).score();
-        if (recordGap && best < USABLE_SCORE && gapService != null) {
+        if (recordGap && best < USABLE_SCORE) {
             gapService.record(query, normalized, scene, elderId, userId, Math.max(best, 0), scored.size());
         }
         return result;

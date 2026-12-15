@@ -24,6 +24,9 @@ public class KeyVaultProperties {
      */
     private String kekSecretName;
 
+    /** 上一代 KEK，仅用于解密历史 DEK；来源环境变量 KEY_VAULT_PREVIOUS_KEK，留空表示无历史版本 */
+    private String previousKek;
+
     /** 中转服务内部令牌；来源环境变量 KEY_VAULT_RELAY_TOKEN */
     private String relayToken;
 

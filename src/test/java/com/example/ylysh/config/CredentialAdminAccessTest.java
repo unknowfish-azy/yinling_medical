@@ -5,6 +5,7 @@ import com.example.ylysh.entity.AdminUser;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.CommunityUserService;
 import com.example.ylysh.service.TokenBlacklistService;
+import com.example.ylysh.security.vault.KeyVaultProperties;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,8 +27,10 @@ class CredentialAdminAccessTest {
     private final CommunityUserService communityUserService = mock(CommunityUserService.class);
     private final AdminUserService adminUserService = mock(AdminUserService.class);
     private final TokenBlacklistService tokenBlacklistService = mock(TokenBlacklistService.class);
+    private final KeyVaultProperties keyVaultProperties = mock(KeyVaultProperties.class);
     private final AuthInterceptor interceptor =
-            new AuthInterceptor(jwtUtil, communityUserService, adminUserService, tokenBlacklistService);
+            new AuthInterceptor(jwtUtil, communityUserService, adminUserService, tokenBlacklistService,
+                    keyVaultProperties);
 
     @BeforeEach
     void setUp() {

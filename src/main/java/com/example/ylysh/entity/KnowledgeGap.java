@@ -39,6 +39,27 @@ public class KnowledgeGap {
     /** 命中条数 */
     private Integer hits;
 
+    /**
+     * 缺口状态：OPEN / IN_PROGRESS / RESOLVED / IGNORED。
+     * 未处理的新缺口落库即 OPEN，运营补录知识后流转到 RESOLVED。
+     */
+    private String status;
+
+    /**
+     * 缺口类目：未收录 / 未给推荐量 / 误路由 / 虚假前提 / 概念混淆 / 其他。
+     * 记录时按命中情况推断，运营可修正。
+     */
+    private String category;
+
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime resolvedAt;
+
+    /** 处理说明 */
+    private String resolutionNote;
+
+    /** 处理人账号 */
+    private Long resolvedBy;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createdAt;
 }

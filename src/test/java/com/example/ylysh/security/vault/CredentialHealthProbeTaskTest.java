@@ -50,12 +50,13 @@ class CredentialHealthProbeTaskTest {
     }
 
     @Test
-    @DisplayName("探测失败：自动禁用并写审计，操作人为 system:health-check")
+    @DisplayName("探测连续失败达到阈值：自动禁用并写审计，操作人为 system:health-check")
     void probeFailureDisablesCredential() {
         when(credentialService.list(null)).thenReturn(List.of(
                 credential(1L, ApiCredential.STATUS_ACTIVE, "https://api.example.com")));
         when(credentialService.test(eq(1L), eq("system:health-check")))
                 .thenReturn(new ApiCredentialTestResult(false, 401, 5, "鉴权失败"));
+        when(credentialService.registerProbeResult(eq(1L), eq(false))).thenReturn(3);
 
         task.probe();
 
@@ -63,15 +64,32 @@ class CredentialHealthProbeTaskTest {
     }
 
     @Test
-    @DisplayName("探测成功：不禁用")
+    @DisplayName("探测失败但未达阈值：不禁用，避免单次网络抖动误禁")
+    void probeFailureBelowThresholdKeepsEnabled() {
+        when(credentialService.list(null)).thenReturn(List.of(
+                credential(4L, ApiCredential.STATUS_ACTIVE, "https://api.example.com")));
+        when(credentialService.test(eq(4L), eq("system:health-check")))
+                .thenReturn(new ApiCredentialTestResult(false, 502, 5, "网关抖动"));
+        when(credentialService.registerProbeResult(eq(4L), eq(false))).thenReturn(1);
+
+        task.probe();
+
+        verify(credentialService, never()).changeStatus(anyLong(), eq(ApiCredential.STATUS_DISABLED),
+                eq("system:health-check"));
+    }
+
+    @Test
+    @DisplayName("探测成功：登记成功并清零失败计数，不禁用")
     void probeSuccessKeepsEnabled() {
         when(credentialService.list(null)).thenReturn(List.of(
                 credential(2L, ApiCredential.STATUS_ACTIVE, "https://api.example.com")));
         when(credentialService.test(eq(2L), eq("system:health-check")))
                 .thenReturn(new ApiCredentialTestResult(true, 200, 20, "连通"));
+        when(credentialService.registerProbeResult(eq(2L), eq(true))).thenReturn(0);
 
         task.probe();
 
+        verify(credentialService).registerProbeResult(2L, true);
         verify(credentialService, never()).changeStatus(anyLong(), eq(ApiCredential.STATUS_DISABLED),
                 eq("system:health-check"));
     }
@@ -162,6 +180,7 @@ class CredentialHealthProbeTaskTest {
                 credential(2L, ApiCredential.STATUS_ACTIVE, "https://api.example.com")));
         when(credentialService.test(eq(1L), eq("system:health-check")))
                 .thenReturn(new ApiCredentialTestResult(false, 500, 5, "服务端错误"));
+        when(credentialService.registerProbeResult(eq(1L), eq(false))).thenReturn(3);
         when(credentialService.test(eq(2L), eq("system:health-check")))
                 .thenReturn(new ApiCredentialTestResult(true, 200, 20, "连通"));
         when(credentialService.changeStatus(eq(1L), eq(ApiCredential.STATUS_DISABLED), anyString()))

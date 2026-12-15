@@ -35,11 +35,26 @@ public interface ApiCredentialService {
     /** 连接测试：用真实密钥探测第三方接口，结果写审计 */
     ApiCredentialTestResult test(Long id, String operator);
 
-    /** 中转解析：仅返回内存态明文，供中转服务使用 */
-    ResolvedCredential resolve(Long id);
+    /**
+     * 中转解析并校验调用方：凭证配置了 allowed_callers 时，调用方必须命中白名单。
+     * 白名单为空表示不限制调用方（仅内部令牌鉴权）。
+     */
+    ResolvedCredential resolve(Long id, String caller);
 
-    /** 记录一次中转调用（最近使用时间与审计） */
-    void recordRelay(Long id);
+    /**
+     * 记录一次中转调用并溯源：操作人记为 {@code relay:<caller>}，审计含来源 IP 与目标路径。
+     */
+    void recordRelay(Long id, String caller, String path, String sourceIp);
+
+    /**
+     * 登记一次健康探测结果。
+     *
+     * @return 连续失败次数（成功返回 0）
+     */
+    int registerProbeResult(Long id, boolean success);
+
+    /** 是否存在任何凭证（含已删除）：用于判断种子凭证是否已迁入 */
+    boolean existsAny();
 
     /**
      * 中转解析结果：仅在管理层内部使用，禁止序列化返回给任务层。

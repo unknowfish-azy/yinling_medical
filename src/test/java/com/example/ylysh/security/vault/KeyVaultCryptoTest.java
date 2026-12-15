@@ -69,9 +69,23 @@ class KeyVaultCryptoTest {
     void maskKeepsPrefixAndSuffix() {
         KeyVaultCrypto crypto = new KeyVaultCrypto(KEK);
 
-        assertThat(crypto.mask(SECRET)).isEqualTo("sk-unit****00");
+        assertThat(crypto.mask(SECRET)).isEqualTo("sk-u****00");
         assertThat(crypto.mask("sk-12")).isEqualTo("****");
         assertThat(crypto.mask(null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("KEK 轮换：上一代 KEK 仍可解密历史 DEK，加密仍用当前 KEK")
+    void previousKekCanDecryptHistoricalDek() {
+        KeyVaultCrypto oldCrypto = new KeyVaultCrypto(KEK);
+        KeyVaultCrypto.CipherPair pair = oldCrypto.encrypt(SECRET);
+
+        KeyVaultCrypto rotated = new KeyVaultCrypto(base64KeyFilled(32, 1), KEK);
+        assertThat(rotated.decrypt(pair.dekCipher(), pair.secretCipher())).isEqualTo(SECRET);
+
+        KeyVaultCrypto withoutPrevious = new KeyVaultCrypto(base64KeyFilled(32, 1));
+        assertThatThrownBy(() -> withoutPrevious.decrypt(pair.dekCipher(), pair.secretCipher()))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

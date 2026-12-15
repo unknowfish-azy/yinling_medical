@@ -8,6 +8,7 @@ import com.example.ylysh.entity.ApiCredentialAudit;
 import com.example.ylysh.mapper.ApiCredentialAuditMapper;
 import com.example.ylysh.mapper.ApiCredentialMapper;
 import com.example.ylysh.security.vault.KeyVaultCrypto;
+import com.example.ylysh.security.vault.KeyVaultEndpoints;
 import com.example.ylysh.service.ApiCredentialService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -49,12 +50,14 @@ public class ApiCredentialServiceImpl implements ApiCredentialService {
         entity.setName(request.getName().trim());
         entity.setProvider(blankToDefault(request.getProvider(), ApiCredential.PROVIDER_CUSTOM));
         entity.setChannel(blankToDefault(request.getChannel(), "llm"));
-        entity.setEndpoint(trimToNull(request.getEndpoint()));
+        entity.setEndpoint(requireHttpsOrNull(request.getEndpoint()));
         entity.setModel(trimToNull(request.getModel()));
+        entity.setAllowedCallers(trimToEmpty(request.getAllowedCallers()));
         entity.setRemark(trimToEmpty(request.getRemark()));
         entity.setCreatedBy(operator);
         entity.setStatus(ApiCredential.STATUS_DISABLED);
         entity.setKeyVersion(1);
+        entity.setConsecutiveFailures(0);
         KeyVaultCrypto.CipherPair pair = crypto.encrypt(request.getSecret());
         entity.setDekCipher(pair.dekCipher());
         entity.setSecretCipher(pair.secretCipher());
@@ -71,7 +74,7 @@ public class ApiCredentialServiceImpl implements ApiCredentialService {
     @Transactional
     public ApiCredential update(Long id, ApiCredentialRequest request, String operator) {
         ApiCredential entity = getExisting(id);
-        if (entity.getName() != null && !request.getName().isBlank()) {
+        if (!request.getName().isBlank()) {
             entity.setName(request.getName().trim());
         }
         if (request.getProvider() != null && !request.getProvider().isBlank()) {
@@ -81,10 +84,13 @@ public class ApiCredentialServiceImpl implements ApiCredentialService {
             entity.setChannel(request.getChannel());
         }
         if (request.getEndpoint() != null) {
-            entity.setEndpoint(trimToNull(request.getEndpoint()));
+            entity.setEndpoint(requireHttpsOrNull(request.getEndpoint()));
         }
         if (request.getModel() != null) {
             entity.setModel(trimToNull(request.getModel()));
+        }
+        if (request.getAllowedCallers() != null) {
+            entity.setAllowedCallers(trimToEmpty(request.getAllowedCallers()));
         }
         if (request.getRemark() != null) {
             entity.setRemark(trimToEmpty(request.getRemark()));
@@ -148,7 +154,7 @@ public class ApiCredentialServiceImpl implements ApiCredentialService {
 
     @Override
     public ApiCredentialTestResult test(Long id, String operator) {
-        ResolvedCredential resolved = resolve(id);
+        ResolvedCredential resolved = resolve(id, "admin-test");
         ApiCredentialTestResult result = probe(resolved);
         audit(id, ApiCredentialAudit.ACTION_TEST, operator,
                 result.isSuccess() ? ApiCredentialAudit.RESULT_SUCCESS : ApiCredentialAudit.RESULT_FAIL,
@@ -158,7 +164,7 @@ public class ApiCredentialServiceImpl implements ApiCredentialService {
     }
 
     @Override
-    public ResolvedCredential resolve(Long id) {
+    public ResolvedCredential resolve(Long id, String caller) {
         ApiCredential entity = mapper.selectById(id);
         if (entity == null || ApiCredential.STATUS_DELETED.equals(entity.getStatus())) {
             throw new IllegalArgumentException("凭证不存在或已删除：" + id);
@@ -166,18 +172,52 @@ public class ApiCredentialServiceImpl implements ApiCredentialService {
         if (!ApiCredential.STATUS_ACTIVE.equals(entity.getStatus())) {
             throw new IllegalStateException("凭证已禁用，无法用于中转：" + id);
         }
+        requireAllowedCaller(entity.getAllowedCallers(), caller);
         String secret = crypto.decrypt(entity.getDekCipher(), entity.getSecretCipher());
         return new ResolvedCredential(entity.getId(), entity.getEndpoint(), entity.getModel(), secret);
     }
 
     @Override
-    public void recordRelay(Long id) {
+    public void recordRelay(Long id, String caller, String path, String sourceIp) {
         ApiCredential touch = new ApiCredential();
         touch.setId(id);
         touch.setLastUsedAt(LocalDateTime.now());
         mapper.updateById(touch);
-        audit(id, ApiCredentialAudit.ACTION_RELAY, "relay", ApiCredentialAudit.RESULT_SUCCESS,
-                "relay-forwarded");
+        String operator = "relay:" + (caller == null || caller.isBlank() ? "unknown" : caller.trim());
+        audit(id, ApiCredentialAudit.ACTION_RELAY, operator, ApiCredentialAudit.RESULT_SUCCESS,
+                "path=" + (path == null ? "" : path), sourceIp, path);
+    }
+
+    @Override
+    @Transactional
+    public int registerProbeResult(Long id, boolean success) {
+        ApiCredential entity = getExisting(id);
+        int failures = success ? 0
+                : (entity.getConsecutiveFailures() == null ? 1 : entity.getConsecutiveFailures() + 1);
+        entity.setConsecutiveFailures(failures);
+        mapper.updateById(entity);
+        return failures;
+    }
+
+    @Override
+    public boolean existsAny() {
+        return mapper.selectCount(Wrappers.<ApiCredential>lambdaQuery()) > 0;
+    }
+
+    /** 调用方白名单校验：白名单非空时 caller 必须命中，避免内部令牌泄露后被任意调用方滥用 */
+    private void requireAllowedCaller(String allowedCallers, String caller) {
+        if (allowedCallers == null || allowedCallers.isBlank()) {
+            return;
+        }
+        if (caller == null || caller.isBlank()) {
+            throw new IllegalStateException("该凭证限制调用方，请求未携带调用方标识");
+        }
+        for (String allowed : allowedCallers.split(",")) {
+            if (allowed.trim().equals(caller.trim())) {
+                return;
+            }
+        }
+        throw new IllegalStateException("调用方不在该凭证的允许列表中");
     }
 
     /**
@@ -249,13 +289,28 @@ public class ApiCredentialServiceImpl implements ApiCredentialService {
     }
 
     private void audit(Long credentialId, String action, String operator, String result, String detail) {
+        audit(credentialId, action, operator, result, detail, null, null);
+    }
+
+    private void audit(Long credentialId, String action, String operator, String result, String detail,
+                       String sourceIp, String requestPath) {
         ApiCredentialAudit audit = new ApiCredentialAudit();
         audit.setCredentialId(credentialId);
         audit.setAction(action);
         audit.setOperator(operator);
         audit.setResult(result);
         audit.setDetail(detail == null ? "" : detail);
+        audit.setSourceIp(sourceIp == null ? "" : sourceIp);
+        audit.setRequestPath(requestPath == null ? "" : requestPath);
         auditMapper.insert(audit);
+    }
+
+    /** 端点可选，但一旦填写必须 https 且非内网 */
+    private static String requireHttpsOrNull(String endpoint) {
+        if (endpoint == null || endpoint.isBlank()) {
+            return null;
+        }
+        return KeyVaultEndpoints.requireHttps(endpoint);
     }
 
     private static void requireText(String value, String label) {

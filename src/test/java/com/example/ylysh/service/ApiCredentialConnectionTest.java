@@ -8,18 +8,20 @@ import com.example.ylysh.mapper.ApiCredentialAuditMapper;
 import com.example.ylysh.mapper.ApiCredentialMapper;
 import com.example.ylysh.security.vault.KeyVaultCrypto;
 import com.example.ylysh.service.impl.ApiCredentialServiceImpl;
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
+import org.springframework.test.util.ReflectionTestUtils;
 
-import java.io.IOException;
-import java.net.InetSocketAddress;
-import java.nio.charset.StandardCharsets;
+import java.net.ConnectException;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpHeaders;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,18 +34,21 @@ import static org.mockito.Mockito.when;
 /**
  * 连接测试（V-05）：OpenAI 兼容探测、404 回退 Anthropic、失败审计与空地址分支。
  * <p>
- * 使用本地 stub 上游，不接触真实第三方，测试密钥仅用于断言请求头注入。
+ * 上游统一使用公网 https 端点（满足强制 https 与 SSRF 校验），真实网络由 mock HttpClient 承接，
+ * 不接触真实第三方，测试密钥仅用于断言请求头注入。
  */
 class ApiCredentialConnectionTest {
 
     /** 测试专用假密钥，禁止在测试中使用真实凭证 */
     private static final String SECRET = "sk-unittest-0000000000000000";
     private static final String KEK = Base64.getEncoder().encodeToString(new byte[32]);
+    /** 公网 https 端点，可被 requireHttps 解析且非内网地址 */
+    private static final String UPSTREAM = "https://api.openai.com/v1";
 
     private ApiCredentialMapper mapper;
     private ApiCredentialAuditMapper auditMapper;
     private ApiCredentialServiceImpl service;
-    private HttpServer server;
+    private HttpClient httpClient;
     private final AtomicReference<ApiCredential> saved = new AtomicReference<>();
     private final AtomicReference<String> chatAuthorization = new AtomicReference<>();
     private final AtomicReference<String> messagesApiKey = new AtomicReference<>();
@@ -51,10 +56,13 @@ class ApiCredentialConnectionTest {
     private int messagesStatus = 200;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         mapper = mock(ApiCredentialMapper.class);
         auditMapper = mock(ApiCredentialAuditMapper.class);
         service = new ApiCredentialServiceImpl(mapper, auditMapper, new KeyVaultCrypto(KEK));
+        httpClient = mock(HttpClient.class);
+        ReflectionTestUtils.setField(service, "httpClient", httpClient);
+        stubUpstream();
         when(mapper.insert(any(ApiCredential.class))).thenAnswer(invocation -> {
             ApiCredential entity = invocation.getArgument(0);
             entity.setId(1L);
@@ -65,40 +73,29 @@ class ApiCredentialConnectionTest {
         when(mapper.selectById(1L)).thenAnswer(invocation -> saved.get());
     }
 
-    @AfterEach
-    void tearDown() {
-        if (server != null) {
-            server.stop(0);
-        }
-    }
-
-    private void startServer() throws IOException {
-        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/", exchange -> {
-            String path = exchange.getRequestURI().getPath();
-            if (path.endsWith("/chat/completions")) {
-                chatAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
-                respond(exchange, chatStatus);
-            } else if (path.endsWith("/messages")) {
-                messagesApiKey.set(exchange.getRequestHeaders().getFirst("x-api-key"));
-                respond(exchange, messagesStatus);
-            } else {
-                respond(exchange, 404);
-            }
-        });
-        server.start();
-    }
-
-    private void respond(HttpExchange exchange, int status) throws IOException {
-        byte[] bytes = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().add("Content-Type", "application/json");
-        exchange.sendResponseHeaders(status, bytes.length);
-        exchange.getResponseBody().write(bytes);
-        exchange.close();
-    }
-
-    private String baseUrl() {
-        return "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+    /** 上游 stub：按请求路径记录注入头并返回对应状态码 */
+    @SuppressWarnings("unchecked")
+    private void stubUpstream() throws Exception {
+        when(httpClient.send(any(HttpRequest.class),
+                ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenAnswer(invocation -> {
+                    HttpRequest request = invocation.getArgument(0);
+                    String path = request.uri().getPath();
+                    int status = 404;
+                    if (path.endsWith("/chat/completions")) {
+                        chatAuthorization.set(request.headers().firstValue("Authorization").orElse(null));
+                        status = chatStatus;
+                    } else if (path.endsWith("/messages")) {
+                        messagesApiKey.set(request.headers().firstValue("x-api-key").orElse(null));
+                        status = messagesStatus;
+                    }
+                    HttpResponse<String> response = mock(HttpResponse.class);
+                    when(response.statusCode()).thenReturn(status);
+                    when(response.body()).thenReturn("{\"ok\":true}");
+                    when(response.headers()).thenReturn(HttpHeaders.of(
+                            Map.of("Content-Type", List.of("application/json")), (a, b) -> true));
+                    return response;
+                });
     }
 
     private void createActive(String endpoint) {
@@ -114,9 +111,8 @@ class ApiCredentialConnectionTest {
 
     @Test
     @DisplayName("连通：走 /chat/completions，注入 Bearer，审计记 TEST/SUCCESS")
-    void testSuccessUsesChatCompletions() throws Exception {
-        startServer();
-        createActive(baseUrl());
+    void testSuccessUsesChatCompletions() {
+        createActive(UPSTREAM);
 
         ApiCredentialTestResult result = service.test(1L, "admin:1");
 
@@ -132,11 +128,10 @@ class ApiCredentialConnectionTest {
 
     @Test
     @DisplayName("回退：chat 404 时改走 /messages，用 x-api-key 注入")
-    void testFallsBackToMessagesOn404() throws Exception {
-        startServer();
+    void testFallsBackToMessagesOn404() {
         chatStatus = 404;
         messagesStatus = 200;
-        createActive(baseUrl());
+        createActive(UPSTREAM);
 
         ApiCredentialTestResult result = service.test(1L, "admin:1");
 
@@ -147,10 +142,9 @@ class ApiCredentialConnectionTest {
 
     @Test
     @DisplayName("失败：非 2xx 记 TEST/FAIL 审计")
-    void testFailureRecordsAudit() throws Exception {
-        startServer();
+    void testFailureRecordsAudit() {
         chatStatus = 401;
-        createActive(baseUrl());
+        createActive(UPSTREAM);
 
         ApiCredentialTestResult result = service.test(1L, "admin:1");
 
@@ -174,11 +168,10 @@ class ApiCredentialConnectionTest {
 
     @Test
     @DisplayName("回退仍失败：chat 404 后 messages 非 2xx，整体失败且回退结果被保留")
-    void fallbackFailureReportsChatStatus() throws Exception {
-        startServer();
+    void fallbackFailureReportsChatStatus() {
         chatStatus = 404;
         messagesStatus = 401;
-        createActive(baseUrl());
+        createActive(UPSTREAM);
 
         ApiCredentialTestResult result = service.test(1L, "admin:1");
 
@@ -190,10 +183,9 @@ class ApiCredentialConnectionTest {
 
     @Test
     @DisplayName("不回退：chat 返回 500（非 404）时不再探测 messages")
-    void non404ErrorDoesNotFallback() throws Exception {
-        startServer();
+    void non404ErrorDoesNotFallback() {
         chatStatus = 500;
-        createActive(baseUrl());
+        createActive(UPSTREAM);
 
         ApiCredentialTestResult result = service.test(1L, "admin:1");
 
@@ -208,7 +200,7 @@ class ApiCredentialConnectionTest {
         ApiCredentialRequest request = new ApiCredentialRequest();
         request.setName("deepseek");
         request.setChannel("llm");
-        request.setEndpoint("http://127.0.0.1:1/v1");
+        request.setEndpoint(UPSTREAM);
         request.setModel("deepseek-chat");
         request.setSecret(SECRET);
         service.create(request, "admin:1");
@@ -221,10 +213,10 @@ class ApiCredentialConnectionTest {
     @Test
     @DisplayName("上游不可达：返回失败结果而非抛异常，并记 TEST/FAIL 审计")
     void unreachableUpstreamReturnsFailure() throws Exception {
-        HttpServer probe = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        int unusedPort = probe.getAddress().getPort();
-        probe.stop(0);
-        createActive("http://127.0.0.1:" + unusedPort + "/v1");
+        when(httpClient.send(any(HttpRequest.class),
+                ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenThrow(new ConnectException("connection refused"));
+        createActive(UPSTREAM);
 
         ApiCredentialTestResult result = service.test(1L, "admin:1");
 
@@ -238,9 +230,8 @@ class ApiCredentialConnectionTest {
 
     @Test
     @DisplayName("端点带尾斜杠：拼接探测路径不产生双斜杠")
-    void trailingSlashEndpointJoinsOnce() throws Exception {
-        startServer();
-        createActive(baseUrl() + "/");
+    void trailingSlashEndpointJoinsOnce() {
+        createActive(UPSTREAM + "/");
 
         ApiCredentialTestResult result = service.test(1L, "admin:1");
 

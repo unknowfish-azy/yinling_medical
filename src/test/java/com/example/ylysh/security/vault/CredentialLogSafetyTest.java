@@ -73,7 +73,7 @@ class CredentialLogSafetyTest {
 
         service.create(request, "admin:1");
         service.changeStatus(1L, ApiCredential.STATUS_ACTIVE, "admin:1");
-        service.resolve(1L);
+        service.resolve(1L, "audit-test");
         service.delete(1L, "admin:1");
 
         assertThat(appender.list)

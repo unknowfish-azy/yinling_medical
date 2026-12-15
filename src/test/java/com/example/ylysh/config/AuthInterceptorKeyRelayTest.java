@@ -1,26 +1,34 @@
 package com.example.ylysh.config;
 
 import com.example.ylysh.common.UserContext;
+import com.example.ylysh.security.vault.KeyVaultProperties;
 import com.example.ylysh.service.AdminUserService;
 import com.example.ylysh.service.CommunityUserService;
 import com.example.ylysh.service.TokenBlacklistService;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * 密钥中转鉴权测试：只认内部令牌，匿名、错误令牌与未配置一律拒绝。
  */
 class AuthInterceptorKeyRelayTest {
 
+    private final KeyVaultProperties keyVaultProperties = mock(KeyVaultProperties.class);
     private final AuthInterceptor interceptor = new AuthInterceptor(
             mock(JwtUtil.class), mock(CommunityUserService.class),
-            mock(AdminUserService.class), mock(TokenBlacklistService.class));
+            mock(AdminUserService.class), mock(TokenBlacklistService.class), keyVaultProperties);
+
+    @BeforeEach
+    void setUp() {
+        when(keyVaultProperties.getRelayToken()).thenReturn("relay-secret");
+    }
 
     @AfterEach
     void tearDown() {
@@ -29,8 +37,6 @@ class AuthInterceptorKeyRelayTest {
 
     @Test
     void correctTokenPassesAsServiceRole() throws Exception {
-        ReflectionTestUtils.setField(interceptor, "keyRelayToken", "relay-secret");
-
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/keyrelay/v1/proxy");
         request.addHeader("X-Key-Relay-Token", "relay-secret");
 
@@ -40,8 +46,6 @@ class AuthInterceptorKeyRelayTest {
 
     @Test
     void missingOrWrongTokenRejected() throws Exception {
-        ReflectionTestUtils.setField(interceptor, "keyRelayToken", "relay-secret");
-
         MockHttpServletRequest missing = new MockHttpServletRequest("POST", "/keyrelay/v1/proxy");
         MockHttpServletResponse missingResponse = new MockHttpServletResponse();
         assertThat(interceptor.preHandle(missing, missingResponse, new Object())).isFalse();
@@ -56,8 +60,6 @@ class AuthInterceptorKeyRelayTest {
 
     @Test
     void userBearerTokenCannotUseRelay() throws Exception {
-        ReflectionTestUtils.setField(interceptor, "keyRelayToken", "relay-secret");
-
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/keyrelay/v1/proxy");
         request.addHeader("Authorization", "Bearer user-token");
 
@@ -68,7 +70,7 @@ class AuthInterceptorKeyRelayTest {
 
     @Test
     void relayTokenNotConfiguredRejected() throws Exception {
-        ReflectionTestUtils.setField(interceptor, "keyRelayToken", "");
+        when(keyVaultProperties.getRelayToken()).thenReturn("");
 
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/keyrelay/v1/proxy");
         request.addHeader("X-Key-Relay-Token", "anything");

@@ -70,12 +70,12 @@ class ApiCredentialServiceImplTest {
         assertThat(entity.getId()).isEqualTo(1L);
         assertThat(entity.getSecretCipher()).isNotBlank().doesNotContain(SECRET);
         assertThat(entity.getDekCipher()).isNotBlank().doesNotContain(SECRET);
-        assertThat(entity.getSecretMask()).isEqualTo("sk-unit****00");
+        assertThat(entity.getSecretMask()).isEqualTo("sk-u****00");
         assertThat(entity.getStatus()).isEqualTo(ApiCredential.STATUS_DISABLED);
         assertThat(entity.getKeyVersion()).isEqualTo(1);
         verify(auditMapper).insert(ArgumentMatchers.argThat(
                 (ApiCredentialAudit audit) -> "CREATE".equals(audit.getAction())
-                        && audit.getDetail().contains("mask=sk-unit****00")
+                        && audit.getDetail().contains("mask=sk-u****00")
                         && !audit.getDetail().contains(SECRET)));
     }
 
@@ -104,7 +104,7 @@ class ApiCredentialServiceImplTest {
         assertThat(entity.getModel()).isEqualTo("deepseek-chat-v3");
         assertThat(entity.getSecretCipher()).isNotEqualTo(oldCipher);
         service.changeStatus(1L, ApiCredential.STATUS_ACTIVE, "admin:1");
-        assertThat(service.resolve(1L).secret()).isEqualTo(ROTATED_SECRET);
+        assertThat(service.resolve(1L, "test-caller").secret()).isEqualTo(ROTATED_SECRET);
     }
 
     @Test
@@ -121,20 +121,20 @@ class ApiCredentialServiceImplTest {
         verify(auditMapper).insert(ArgumentMatchers.argThat(
                 (ApiCredentialAudit audit) -> "DELETE".equals(audit.getAction())
                         && audit.getDetail().contains("cipher-erased")));
-        assertThatThrownBy(() -> service.resolve(1L)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.resolve(1L, "test-caller")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     @DisplayName("启用后才能被中转解析，禁用与删除一律拒绝")
     void resolveRequiresActiveStatus() {
         service.create(request(SECRET), "admin:1");
-        assertThatThrownBy(() -> service.resolve(1L)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.resolve(1L, "test-caller")).isInstanceOf(IllegalStateException.class);
 
         service.changeStatus(1L, ApiCredential.STATUS_ACTIVE, "admin:1");
-        assertThat(service.resolve(1L).secret()).isEqualTo(SECRET);
+        assertThat(service.resolve(1L, "test-caller").secret()).isEqualTo(SECRET);
 
         service.changeStatus(1L, ApiCredential.STATUS_DISABLED, "admin:1");
-        assertThatThrownBy(() -> service.resolve(1L)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.resolve(1L, "test-caller")).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -150,7 +150,7 @@ class ApiCredentialServiceImplTest {
     void recordRelayWritesAudit() {
         service.create(request(SECRET), "admin:1");
 
-        service.recordRelay(1L);
+        service.recordRelay(1L, "agent-a", "/v1/chat/completions", "127.0.0.1");
 
         verify(mapper).updateById(ArgumentMatchers.argThat(
                 (ApiCredential credential) -> credential.getLastUsedAt() != null));
@@ -171,7 +171,7 @@ class ApiCredentialServiceImplTest {
         assertThat(unchanged.getDekCipher()).isEqualTo(dek);
         assertThat(unchanged.getKeyVersion()).isEqualTo(1);
         service.changeStatus(1L, ApiCredential.STATUS_ACTIVE, "admin:1");
-        assertThat(service.resolve(1L).secret()).isEqualTo(SECRET);
+        assertThat(service.resolve(1L, "test-caller").secret()).isEqualTo(SECRET);
 
         ApiCredentialRequest blankSecret = request(SECRET);
         blankSecret.setSecret("   ");
@@ -227,5 +227,62 @@ class ApiCredentialServiceImplTest {
         assertThat(entity.getProvider()).isEqualTo(ApiCredential.PROVIDER_CUSTOM);
         assertThat(entity.getChannel()).isEqualTo("llm");
         assertThat(entity.getRemark()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("中转解析：调用方白名单未命中一律拒绝")
+    void resolveEnforcesCallerAllowlist() {
+        ApiCredentialRequest req = request(SECRET);
+        req.setAllowedCallers("agent-a, agent-b");
+        service.create(req, "admin:1");
+        service.changeStatus(1L, ApiCredential.STATUS_ACTIVE, "admin:1");
+
+        assertThat(service.resolve(1L, "agent-a").secret()).isEqualTo(SECRET);
+        assertThatThrownBy(() -> service.resolve(1L, "attacker"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.resolve(1L, null))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("新增：明文 http 端点拒绝，防密钥明文外发")
+    void createRejectsHttpEndpoint() {
+        ApiCredentialRequest req = request(SECRET);
+        req.setEndpoint("http://api.deepseek.com");
+        assertThatThrownBy(() -> service.create(req, "admin:1"))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(mapper, org.mockito.Mockito.never()).insert(ArgumentMatchers.any(ApiCredential.class));
+    }
+
+    @Test
+    @DisplayName("中转审计：操作人带调用方标识，并记录来源 IP 与目标路径")
+    void recordRelayTracesCallerAndSourceIp() {
+        service.create(request(SECRET), "admin:1");
+
+        service.recordRelay(1L, "agent-a", "/v1/chat/completions", "10.0.0.9");
+
+        verify(auditMapper).insert(ArgumentMatchers.argThat(
+                (ApiCredentialAudit audit) -> "relay:agent-a".equals(audit.getOperator())
+                        && "10.0.0.9".equals(audit.getSourceIp())
+                        && "/v1/chat/completions".equals(audit.getRequestPath())));
+    }
+
+    @Test
+    @DisplayName("健康探测结果：失败累加、成功清零")
+    void probeResultTracksConsecutiveFailures() {
+        service.create(request(SECRET), "admin:1");
+
+        assertThat(service.registerProbeResult(1L, false)).isEqualTo(1);
+        assertThat(service.registerProbeResult(1L, false)).isEqualTo(2);
+        assertThat(service.registerProbeResult(1L, true)).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("存在性判断：含已删除凭证，避免种子凭证重复迁入")
+    void existsAnyCountsDeleted() {
+        when(mapper.selectCount(any())).thenReturn(0L);
+        assertThat(service.existsAny()).isFalse();
+        when(mapper.selectCount(any())).thenReturn(1L);
+        assertThat(service.existsAny()).isTrue();
     }
 }

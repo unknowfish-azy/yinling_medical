@@ -29,7 +29,8 @@ public class CredentialSeedRunner implements ApplicationRunner {
         if (seed == null || seed.isBlank()) {
             return;
         }
-        if (!credentialService.list(null).isEmpty()) {
+        // 只要曾经迁入过（含已删除凭证）就不再重复迁入，避免清理后每次启动都重建种子凭证
+        if (credentialService.existsAny()) {
             return;
         }
         ApiCredentialRequest request = new ApiCredentialRequest();

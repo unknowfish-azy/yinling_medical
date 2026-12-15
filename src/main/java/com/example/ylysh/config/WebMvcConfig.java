@@ -46,8 +46,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        // /keyrelay/** 必须纳入拦截器，否则中转端点事实匿名可达（内部令牌分支形同虚设）
         registry.addInterceptor(authInterceptor)
-                .addPathPatterns("/api/**", "/acapi/**")
+                .addPathPatterns("/api/**", "/acapi/**", "/keyrelay/**")
                 .excludePathPatterns(PUBLIC_API_PATHS);
         // 上传安全校验必须先于控制器执行，所有 multipart 请求统一收口
         registry.addInterceptor(uploadSecurityInterceptor)

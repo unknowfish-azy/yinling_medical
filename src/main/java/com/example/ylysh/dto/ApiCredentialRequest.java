@@ -26,6 +26,9 @@ public class ApiCredentialRequest {
     /** 模型标识 */
     private String model;
 
+    /** 允许调用中转的调用方标识（逗号分隔），为空表示不限制 */
+    private String allowedCallers;
+
     /** 明文密钥；更新时留空表示不更换密钥 */
     @JsonIgnore
     private String secret;

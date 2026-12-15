@@ -31,6 +31,8 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
 
     private static final Set<String> MUTATING_METHODS = Set.of("POST", "PUT", "DELETE", "PATCH");
     private static final String KEY_PREFIX = "global:write:";
+    /** 密钥中转单独计数，避免与业务写接口共享额度导致互相挤占 */
+    private static final String KEY_RELAY_PREFIX = "keyrelay:write:";
 
     private final RateLimitService rateLimitService;
 
@@ -47,13 +49,15 @@ public class GlobalRateLimitFilter extends OncePerRequestFilter {
             return true;
         }
         String uri = request.getRequestURI();
-        return !uri.startsWith("/api/") && !uri.startsWith("/acapi/");
+        return !uri.startsWith("/api/") && !uri.startsWith("/acapi/") && !uri.startsWith("/keyrelay/");
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        String key = KEY_PREFIX + ClientIpUtils.resolve(request);
+        String prefix = request.getRequestURI().startsWith("/keyrelay/")
+                ? KEY_RELAY_PREFIX : KEY_PREFIX;
+        String key = prefix + ClientIpUtils.resolve(request);
         if (!rateLimitService.tryAcquire(key, limit, windowSeconds * 1000)) {
             response.setStatus(429);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
